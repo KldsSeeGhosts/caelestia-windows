@@ -20,6 +20,9 @@ Item {
     property matrix4x4 focusTransformMatrix: identityFocusTransform
 
     readonly property bool shouldBeActive: screenState.launcher && Config.launcher.enabled
+    // Like the session and popouts, keep requesting the companion until the
+    // exit animation has finished. The companion stops taking input on close.
+    readonly property bool retainsFocusWindow: focusWindow !== null && (shouldBeActive || visible)
     readonly property bool usesFocusWindow: focusWindow?.surface === "launcher"
 
     readonly property real maxHeight: {
