@@ -38,18 +38,26 @@ StyledWindow {
     StyledWindow {
         id: drawerFocusWindow
 
+        // The open launcher takes keyboard and pointer input. After a close
+        // request it keeps its pixels here until the exit animation ends, so
+        // close and a rapid reopen never move the card between D3D11 windows
+        // mid-animation. Input stops at the close request.
         readonly property bool launcherFocus: root.interactionEnabled
             && root.screenState.launcher && root.contentItem.Config.launcher.enabled
+        readonly property bool launcherRetained: root.interactionEnabled
+            && (panels.launcher.retainsFocusWindow ?? false)
         readonly property bool sessionFocus: root.interactionEnabled
             && panels.session.usesFocusWindow
         readonly property bool popoutFocus: root.interactionEnabled
             && panels.popouts.usesFocusWindow
         readonly property string surface: launcherFocus ? "launcher"
-            : sessionFocus ? "session" : popoutFocus ? "popouts" : ""
+            : sessionFocus ? "session" : popoutFocus ? "popouts"
+            : launcherRetained ? "launcher" : ""
         readonly property Item target: surface === "launcher" ? panels.launcher
             : surface === "session" ? panels.sessionWrapper
             : surface === "popouts" ? panels.popoutsWrapper : null
         readonly property bool active: surface !== "" && target !== null
+        readonly property bool acceptsInput: active && (surface !== "launcher" || launcherFocus)
         readonly property int fullscreenWidthClearance: 64
         readonly property int minimumFullscreenWidthClearance: 32
         readonly property int nonFullscreenWidth: Math.max(1, Math.round(screen.width - fullscreenWidthClearance))
@@ -139,13 +147,16 @@ StyledWindow {
             }
             return null;
         }
-        readonly property rect inputBounds: inputItem?.inputBounds ?? Qt.rect(0, 0, 0, 0)
-        readonly property rect inputRegionBounds: inputItem?.inputRegionBounds ?? Qt.rect(0, 0, 0, 0)
+        // An exiting launcher keeps drawing but gets an empty mask, so clicks
+        // reach the window underneath and hover cannot hold or reopen it.
+        readonly property var maskItem: acceptsInput ? inputItem : null
+        readonly property rect inputBounds: maskItem?.inputBounds ?? Qt.rect(0, 0, 0, 0)
+        readonly property rect inputRegionBounds: maskItem?.inputRegionBounds ?? Qt.rect(0, 0, 0, 0)
         readonly property bool pointerHovered: {
-            if (!active || !inputItem || !cardHover.hovered)
+            if (!maskItem || !cardHover.hovered)
                 return false;
             const pos = cardHover.point.scenePosition;
-            return inputItem.containsPoint(pos.x, pos.y);
+            return maskItem.containsPoint(pos.x, pos.y);
         }
 
         readonly property alias contentHost: focusContent
@@ -188,7 +199,7 @@ StyledWindow {
             id: focusInputSlices
 
             model: {
-                const count = drawerFocusWindow.inputItem?.inputMaskSlices.length ?? 0;
+                const count = drawerFocusWindow.maskItem?.inputMaskSlices.length ?? 0;
                 const indices = [];
                 for (let i = 0; i < count; i++)
                     indices.push(i);
@@ -197,7 +208,7 @@ StyledWindow {
 
             Region {
                 required property int modelData
-                readonly property rect slice: drawerFocusWindow.inputItem?.inputMaskSlices[modelData] ?? Qt.rect(0, 0, 0, 0)
+                readonly property rect slice: drawerFocusWindow.maskItem?.inputMaskSlices[modelData] ?? Qt.rect(0, 0, 0, 0)
 
                 x: slice.x
                 y: slice.y
@@ -358,9 +369,10 @@ StyledWindow {
             return false;
         }
         // The companion is hidden for the sidebar, dashboard and nested tray
-        // menus. Target the monitor-sized host in that case so the native grab
-        // still starts; it remains WindowDoesNotAcceptFocus and WS_EX_NOACTIVATE.
-        windows: drawerFocusWindow.active ? [drawerFocusWindow] : [root]
+        // menus, and takes no input while the launcher exits. Target the
+        // monitor-sized host in those cases so the native grab still starts; it
+        // remains WindowDoesNotAcceptFocus and WS_EX_NOACTIVATE.
+        windows: drawerFocusWindow.acceptsInput ? [drawerFocusWindow] : [root]
         onCleared: {
             root.screenState.launcher = false;
             root.screenState.session = false;
