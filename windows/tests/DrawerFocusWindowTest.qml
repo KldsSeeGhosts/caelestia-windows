@@ -38,6 +38,24 @@ ShellRoot {
     property real lastWallpaperWidth: -1
     property string selectedAppId: ""
     property var wallpaperFixture: []
+    // Launcher exit, rapid reopen and typing stress (#196).
+    property int launcherExitSamples: 0
+    property int reopenSamples: 0
+    property int stressIndex: 0
+    property int stressSettledFrames: 0
+    property int longNameIndex: -1
+    property bool reopenRequested: false
+    // Render mode keeps Quickshell's production scene-graph context and
+    // animation driver, saves companion frames, and reports the graphics API
+    // Qt actually used. It skips the sidebar and dashboard, whose media
+    // animations warn under that driver; the fast suite still covers them.
+    readonly property bool renderMode: Quickshell.env("CAELESTIA_DRAWER_FOCUS_RENDER") === "1"
+    readonly property string captureDir: Quickshell.env("CAELESTIA_DRAWER_FOCUS_CAPTURE_DIR") ?? ""
+    property int pendingCaptures: 0
+    property var captures: []
+    readonly property var stressKeys: [Qt.Key_W, Qt.Key_I, Qt.Key_N, Qt.Key_D,
+        Qt.Key_Backspace, Qt.Key_Backspace, Qt.Key_Backspace, Qt.Key_Backspace]
+    readonly property var stressLengths: [1, 2, 3, 4, 3, 2, 1, 0]
 
     readonly property var win: content
     readonly property var focusWindow: content.focusWindow
@@ -472,6 +490,109 @@ ShellRoot {
         checkInputTracking(label);
     }
 
+    function capture(name): void {
+        if (!renderMode || captureDir.length === 0)
+            return;
+        const target = captureDir + "/" + name + ".png";
+        pendingCaptures++;
+        const grabbed = focusWindow.contentHost.grabToImage(result => {
+            if (!result.saveToFile(target))
+                console.error("CAELESTIA_DRAWER_FOCUS_FAIL capture save failed for " + name);
+            pendingCaptures--;
+        });
+        if (!grabbed) {
+            pendingCaptures--;
+            check(false, "render capture " + name + " was refused");
+        }
+        captures.push(name);
+    }
+
+    function launcherSearch(): var {
+        return findObject(focusWindow.contentHost, "launcherSearch");
+    }
+
+    function launcherOpenSettled(): bool {
+        const search = launcherSearch();
+        const appList = findLauncherAppList(focusWindow.contentHost);
+        return focusWindow.surface === "launcher" && focusWindow.acceptsInput
+            && content.interactionWrapper.panels.launcher.offsetScale <= 0.001
+            && !!search && search.activeFocus && !!appList;
+    }
+
+    // The exiting launcher keeps drawing in the companion but takes no input.
+    function checkLauncherExiting(label): void {
+        const launcher = content.interactionWrapper.panels.launcher;
+        launcherExitSamples++;
+        check(!content.screenState.launcher, label + ": close was requested");
+        check(launcher.retainsFocusWindow, label + ": launcher keeps requesting the companion");
+        check(focusWindow.surface === "launcher", label + ": companion keeps the launcher surface during exit");
+        check(focusWindow.visible, label + ": companion stays visible during exit");
+        check(!focusWindow.acceptsInput, label + ": companion stops accepting input at the close request");
+        check(focusWindow.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None && !focusWindow.focusable,
+            label + ": companion gives up keyboard focus during exit");
+        check(win.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None && !win.focusable,
+            label + ": monitor-sized window stays unfocusable");
+        check(focusWindow.inputRegion.width === 0 && focusWindow.inputRegion.height === 0
+            && focusWindow.inputBounds.width === 0 && focusInputSliceCount() === 0,
+            label + ": companion input mask is empty during exit");
+        check(!focusWindow.pointerHovered, label + ": exiting card does not report hover");
+        checkGrabTarget(win, label);
+        const proxy = focusWindow.inputItem;
+        check(proxy !== null && proxy.parent === focusWindow.contentHost,
+            label + ": launcher card stays parented to the companion");
+        const search = launcherSearch();
+        check(search !== null && search.Window.window === focusWindow.contentHost.Window.window,
+            label + ": launcher content stays in the companion scene");
+        checkNativeGeometryStable(label);
+    }
+
+    function focusInputSliceCount(): int {
+        return focusWindow.inputRegion.regions?.length ?? 0;
+    }
+
+    function checkLauncherReleased(label): void {
+        const launcher = content.interactionWrapper.panels.launcher;
+        check(!launcher.visible && !launcher.retainsFocusWindow,
+            label + ": launcher releases the companion after its exit animation");
+        check(!focusWindow.visible, label + ": companion hides once the exit finishes");
+        check(launcherSearch() === null, label + ": launcher content leaves the companion");
+        checkClosed(label);
+    }
+
+    function graphicsApiName(api): string {
+        switch (api) {
+        case GraphicsInfo.Software:
+            return "software";
+        case GraphicsInfo.Direct3D11:
+            return "d3d11";
+        case GraphicsInfo.Direct3D12:
+            return "d3d12";
+        case GraphicsInfo.OpenGL:
+            return "opengl";
+        case GraphicsInfo.Vulkan:
+            return "vulkan";
+        default:
+            return "other:" + api;
+        }
+    }
+
+    function finish(): void {
+        if (pendingCaptures > 0)
+            return;
+        Apps.launchEnabledOverride = null;
+        Apps.enabledOverride = null;
+        Apps.catalogOverride = null;
+        Apps.frequencyStoreOverride = null;
+        console.log("CAELESTIA_DRAWER_FOCUS_PASS " + JSON.stringify({
+            assertions: assertions,
+            render: renderMode,
+            graphicsApi: graphicsApiName(focusWindow.contentHost.GraphicsInfo.api),
+            captures: captures
+        }));
+        Qt.quit();
+        step = 999;
+    }
+
     function resetNativeGeometryBaseline(): void {
         nativeGeometry = null;
     }
@@ -489,6 +610,12 @@ ShellRoot {
             entries.push(entryComponent.createObject(root, { id: "alpha-" + i, name: "Alpha " + i }));
         entries.push(entryComponent.createObject(root, { id: "window-0", name: "Window zero" }));
         entries.push(entryComponent.createObject(root, { id: "window-1", name: "Window one" }));
+        // No "w": the filtered Window results stay at two.
+        entries.push(entryComponent.createObject(root, {
+            id: "long-name",
+            name: "Long Application Name For Elision Testing Purposes Extended Edition Beta",
+            comment: "A long comment that must elide inside the fixed launcher row instead of clipping"
+        }));
         appCatalog.applications = ({ values: entries });
         appCatalog.scanCompleted = true;
         Apps.catalogOverride = appCatalog;
@@ -543,7 +670,7 @@ ShellRoot {
     }
 
     function advance(): void {
-        if (++attempts > 900)
+        if (++attempts > 2400)
             throw new Error("timed out at step " + step);
 
         if (step === 0) {
@@ -575,7 +702,8 @@ ShellRoot {
             checkGeometry(launcher, "launcher");
             check(search.Window.window === focusWindow.contentHost.Window.window,
                 "launcher: search lives in the companion");
-            check(appList.count === 7, "launcher: unfiltered result count is seven");
+            check(appList.count === 8, "launcher: unfiltered result count is eight");
+            capture("launcher-open");
             input.parent = focusWindow.contentHost;
             hoverInsideAttempts = 0;
             step = 2;
@@ -647,6 +775,7 @@ ShellRoot {
             check(wallpaperList.count === wallpaperFixture.length,
                 "launcher wallpaper: fixture entries fill the picker");
             checkLauncherBandContains(bounds, expectedWidth, "launcher wallpaper");
+            capture("wallpaper-mode");
             search.text = "";
             step = 31;
         } else if (step === 31) {
@@ -680,8 +809,11 @@ ShellRoot {
 
             const height = launcher.height;
             const delta = lastFilterHeight < 0 ? Infinity : Math.abs(height - lastFilterHeight);
-            if (height < launcherHeightBeforeFilter - 1 && delta > 0.01)
+            if (height < launcherHeightBeforeFilter - 1 && delta > 0.01) {
                 intermediateFilterSamples++;
+                if (intermediateFilterSamples === 2)
+                    capture("filter-row-displacement");
+            }
             if (appList.count === 2 && height < launcherHeightBeforeFilter - 1) {
                 if (delta <= 0.01)
                     settledFilterFrames++;
@@ -725,6 +857,7 @@ ShellRoot {
             if (!highlightIsAligned(appList))
                 return;
             checkHighlightAligned(appList, "launcher keyboard selection");
+            capture("keyboard-selection");
             const filtered = Apps.search("W");
             check(filtered.length === 2, "launcher: keyboard selection uses the filtered result model");
             selectedAppId = filtered[appList.currentIndex]?.id ?? "";
@@ -734,11 +867,262 @@ ShellRoot {
                 "launcher: Enter launches the keyboard-selected application; requests "
                 + Apps.launchRequests + " state " + Apps.lastLaunchState + " error " + Apps.lastLaunchError);
             check(!content.screenState.launcher, "launcher: confirmed selection closes the drawer");
+            launcherExitSamples = 0;
             step = 8;
         } else if (step === 8) {
-            if (content.screenState.launcher || focusWindow.surface !== "")
+            if (focusWindow.surface === "launcher") {
+                checkLauncherExiting("launcher launch exit");
+                if (launcherExitSamples === 3)
+                    capture("launch-exit-mid");
                 return;
-            checkClosed("launcher closed");
+            }
+            check(launcherExitSamples >= 2, "launcher launch exit: the exit animation was sampled in the companion");
+            checkLauncherReleased("launcher closed");
+            content.screenState.launcher = true;
+            step = 40;
+        } else if (step === 40) {
+            if (focusWindow.surface === "launcher")
+                checkNativeGeometryStable("launcher reopen");
+            if (!launcherOpenSettled())
+                return;
+            checkOpen("launcher", "launcher reopen");
+            checkInputTracking("launcher reopen");
+            check(launcherSearch().text === "", "launcher reopen: a fully closed launcher starts with an empty search");
+            stressIndex = 0;
+            step = 41;
+        } else if (step === 41) {
+            // One key per frame, faster than the filter and height animations.
+            const search = launcherSearch();
+            const appList = findLauncherAppList(focusWindow.contentHost);
+            input.keyClick(stressKeys[stressIndex]);
+            check(search.text.length === stressLengths[stressIndex],
+                "launcher rapid typing: key " + stressIndex + " reaches the search field");
+            checkNativeGeometryStable("launcher rapid typing");
+            checkInputTracking("launcher rapid typing");
+            checkSearchInside(search, "launcher rapid typing");
+            checkHighlightAligned(appList, "launcher rapid typing");
+            if (++stressIndex === 3)
+                capture("rapid-typing");
+            if (stressIndex >= stressKeys.length) {
+                stressSettledFrames = 0;
+                lastFilterHeight = -1;
+                step = 42;
+            }
+        } else if (step === 42) {
+            const search = launcherSearch();
+            const appList = findLauncherAppList(focusWindow.contentHost);
+            const launcher = content.interactionWrapper.panels.launcher;
+            checkNativeGeometryStable("launcher rapid deletion");
+            checkInputTracking("launcher rapid deletion");
+            checkSearchInside(search, "launcher rapid deletion");
+            const height = launcher.height;
+            const settled = appList && appList.count === initialLauncherCount
+                && Math.abs(height - lastFilterHeight) <= 0.01 && highlightIsAligned(appList);
+            lastFilterHeight = height;
+            stressSettledFrames = settled ? stressSettledFrames + 1 : 0;
+            if (stressSettledFrames < 3)
+                return;
+            check(Math.abs(height - launcherHeightBeforeFilter) <= 1,
+                "launcher rapid deletion: the card returns to its unfiltered height");
+            check(appList.currentIndex === 0, "launcher rapid deletion: selection resets to the first row");
+            for (const key of [Qt.Key_Z, Qt.Key_Z, Qt.Key_Q])
+                input.keyClick(key);
+            check(search.text.length === 3, "launcher zero results: query reaches the search field");
+            stressSettledFrames = 0;
+            lastFilterHeight = -1;
+            step = 43;
+        } else if (step === 43) {
+            const search = launcherSearch();
+            const appList = findLauncherAppList(focusWindow.contentHost);
+            const launcher = content.interactionWrapper.panels.launcher;
+            checkNativeGeometryStable("launcher zero results");
+            checkInputTracking("launcher zero results");
+            checkSearchInside(search, "launcher zero results");
+            const height = launcher.height;
+            const settled = appList && appList.count === 0 && Math.abs(height - lastFilterHeight) <= 0.01;
+            lastFilterHeight = height;
+            stressSettledFrames = settled ? stressSettledFrames + 1 : 0;
+            if (stressSettledFrames < 3)
+                return;
+            check(appList.count === 0, "launcher zero results: the list is empty");
+            check(height < launcherHeightBeforeFilter - 1 && height > search.height,
+                "launcher zero results: the card shrinks to the empty state, not below the search");
+            check(!appList.currentItem && (appList.highlightItem?.implicitHeight ?? 0) === 0,
+                "launcher zero results: no stale highlight remains");
+            check(focusWindow.inputBounds.height > 0 && focusWindow.inputRegion.height > 0,
+                "launcher zero results: the empty card keeps an input region");
+            check(search.activeFocus, "launcher zero results: the search keeps focus");
+            capture("zero-results");
+            for (let i = 0; i < 3; i++)
+                input.keyClick(Qt.Key_Backspace);
+            check(search.text === "", "launcher zero results: deletion clears the query");
+            stressSettledFrames = 0;
+            lastFilterHeight = -1;
+            step = 44;
+        } else if (step === 44) {
+            const appList = findLauncherAppList(focusWindow.contentHost);
+            const launcher = content.interactionWrapper.panels.launcher;
+            checkNativeGeometryStable("launcher results return");
+            checkInputTracking("launcher results return");
+            const height = launcher.height;
+            const settled = appList && appList.count === initialLauncherCount
+                && Math.abs(height - lastFilterHeight) <= 0.01 && highlightIsAligned(appList);
+            lastFilterHeight = height;
+            stressSettledFrames = settled ? stressSettledFrames + 1 : 0;
+            if (stressSettledFrames < 3)
+                return;
+            checkHighlightAligned(appList, "launcher results return");
+            check(appList.currentIndex === 0, "launcher results return: selection starts at the first row");
+            const values = appList.model.values ?? [];
+            longNameIndex = values.findIndex(entry => entry?.id === "long-name");
+            check(longNameIndex >= 0, "launcher long name: the long entry is listed");
+            for (let i = 0; i < longNameIndex; i++)
+                input.keyClick(Qt.Key_Down);
+            check(appList.currentIndex === longNameIndex, "launcher long name: rapid Down presses select the long row");
+            step = 45;
+        } else if (step === 45) {
+            const appList = findLauncherAppList(focusWindow.contentHost);
+            checkNativeGeometryStable("launcher long name");
+            if (!highlightIsAligned(appList))
+                return;
+            checkHighlightAligned(appList, "launcher long name");
+            const row = appList.currentItem;
+            check(row.width <= appList.width + 1,
+                "launcher long name: the row stays within the list width");
+            const rowBounds = itemBoundsInHost(row, focusWindow.contentHost);
+            const card = focusWindow.inputBounds;
+            check(rowBounds.x >= card.x - 1 && rowBounds.x + rowBounds.width <= card.x + card.width + 1,
+                "launcher long name: the row stays inside the card");
+            capture("long-name-selection");
+            input.keyClick(Qt.Key_Escape);
+            check(!content.screenState.launcher, "launcher: Escape requests close");
+            launcherExitSamples = 0;
+            reopenRequested = false;
+            step = 46;
+        } else if (step === 46) {
+            const launcher = content.interactionWrapper.panels.launcher;
+            check(focusWindow.surface === "launcher", "launcher Escape exit: the exit is still running");
+            checkLauncherExiting("launcher Escape exit");
+            if (launcherExitSamples < 2 || launcher.offsetScale < 0.25)
+                return;
+            check(launcher.offsetScale < 1, "launcher Escape exit: reopen lands mid-animation");
+            capture("escape-exit-mid");
+            content.screenState.launcher = true;
+            reopenSamples = 0;
+            step = 47;
+        } else if (step === 47) {
+            reopenSamples++;
+            check(focusWindow.surface === "launcher", "launcher rapid reopen: the companion never released the launcher");
+            const proxy = focusWindow.inputItem;
+            check(proxy !== null && proxy.parent === focusWindow.contentHost,
+                "launcher rapid reopen: the card never reparents to the monitor-sized window");
+            const search = launcherSearch();
+            check(search !== null && search.Window.window === focusWindow.contentHost.Window.window,
+                "launcher rapid reopen: content stays in the companion scene");
+            checkNativeGeometryStable("launcher rapid reopen");
+            if (!launcherOpenSettled())
+                return;
+            check(reopenSamples >= 2, "launcher rapid reopen: the reverse animation was sampled");
+            checkOpen("launcher", "launcher rapid reopen");
+            checkInputTracking("launcher rapid reopen");
+            check(search.text === "", "launcher rapid reopen: the retained content keeps its query");
+            capture("rapid-reopen");
+            hoverInsideAttempts = 0;
+            step = 48;
+        } else if (step === 48) {
+            const bounds = focusWindow.inputBounds;
+            if (!focusWindow.pointerHovered) {
+                check(hoverInsideAttempts < 8, "launcher rapid reopen: hover inside the card reaches the companion");
+                hoverInsideAttempts++;
+                input.mouseMove(focusWindow.contentHost, bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+                return;
+            }
+            check(focusWindow.maskItem !== null, "launcher rapid reopen: hit-testing uses the card again");
+            input.keyClick(Qt.Key_W);
+            check(launcherSearch().text.length === 1, "launcher rapid reopen: typing reaches the search field");
+            step = 49;
+        } else if (step === 49) {
+            // Close one frame after typing, while the filter animations run.
+            content.screenState.launcher = false;
+            launcherExitSamples = 0;
+            step = 50;
+        } else if (step === 50) {
+            if (focusWindow.surface === "launcher") {
+                checkLauncherExiting("launcher filter close exit");
+                if (launcherExitSamples === 3)
+                    capture("filter-close-mid");
+                return;
+            }
+            check(launcherExitSamples >= 2, "launcher filter close: the exit was sampled in the companion");
+            checkLauncherReleased("launcher filter close");
+            content.screenState.launcher = true;
+            step = 51;
+        } else if (step === 51) {
+            if (!launcherOpenSettled())
+                return;
+            checkOpen("launcher", "launcher mode switch");
+            checkNativeGeometryStable("launcher mode switch");
+            launcherSearch().text = GlobalConfig.launcher.actionPrefix;
+            step = 52;
+        } else if (step === 52) {
+            const appList = findLauncherAppList(focusWindow.contentHost);
+            checkNativeGeometryStable("launcher actions mode");
+            checkInputTracking("launcher actions mode");
+            if (!appList || appList.state !== "actions" || appList.opacity < 1 || appList.count === 0)
+                return;
+            checkSearchInside(launcherSearch(), "launcher actions mode");
+            capture("actions-mode");
+            launcherSearch().text = GlobalConfig.launcher.actionPrefix + "wallpaper ";
+            wallpaperSettledFrames = 0;
+            lastWallpaperWidth = -1;
+            step = 53;
+        } else if (step === 53) {
+            restoreWallpaperFixture();
+            const wallpaperList = findObject(focusWindow.contentHost, "launcherWallpaperList");
+            checkNativeGeometryStable("launcher wallpaper switch");
+            checkInputTracking("launcher wallpaper switch");
+            if (!wallpaperList || wallpaperList.count !== wallpaperFixture.length)
+                return;
+            const bounds = focusWindow.inputBounds;
+            const expectedWidth = expectedWallpaperCardWidth(wallpaperList);
+            const widthDelta = lastWallpaperWidth < 0 ? Infinity : Math.abs(bounds.width - lastWallpaperWidth);
+            wallpaperSettledFrames = Math.abs(bounds.width - expectedWidth) <= 1 && widthDelta <= 0.01
+                ? wallpaperSettledFrames + 1 : 0;
+            lastWallpaperWidth = bounds.width;
+            if (wallpaperSettledFrames < 3)
+                return;
+            checkLauncherBandContains(bounds, expectedWidth, "launcher wallpaper switch");
+            launcherSearch().text = "";
+            stressSettledFrames = 0;
+            lastFilterHeight = -1;
+            step = 54;
+        } else if (step === 54) {
+            const search = launcherSearch();
+            const appList = findLauncherAppList(focusWindow.contentHost);
+            const launcher = content.interactionWrapper.panels.launcher;
+            checkNativeGeometryStable("launcher apps return");
+            checkInputTracking("launcher apps return");
+            const height = launcher.height;
+            const settled = appList && appList.state === "apps" && appList.opacity >= 1
+                && appList.count === initialLauncherCount
+                && Math.abs(height - lastFilterHeight) <= 0.01 && highlightIsAligned(appList);
+            lastFilterHeight = height;
+            stressSettledFrames = settled ? stressSettledFrames + 1 : 0;
+            if (stressSettledFrames < 3)
+                return;
+            check(search.activeFocus, "launcher apps return: the search keeps focus across mode switches");
+            checkHighlightAligned(appList, "launcher apps return");
+            capture("apps-mode-return");
+            input.keyClick(Qt.Key_Escape);
+            launcherExitSamples = 0;
+            step = 55;
+        } else if (step === 55) {
+            if (focusWindow.surface === "launcher") {
+                checkLauncherExiting("launcher final exit");
+                return;
+            }
+            check(launcherExitSamples >= 2, "launcher final exit: the exit was sampled in the companion");
+            checkLauncherReleased("launcher final close");
             resetNativeGeometryBaseline();
             sessionOpenSamples = 0;
             content.screenState.session = true;
@@ -793,6 +1177,10 @@ ShellRoot {
                 return;
             check(!session.usesFocusWindow, "session closed: companion request released");
             checkClosed("session closed");
+            if (renderMode) {
+                step = 15;
+                return;
+            }
             content.screenState.sidebar = true;
             step = 11;
         } else if (step === 11) {
@@ -820,12 +1208,9 @@ ShellRoot {
             if (dashboard.offsetScale < 1)
                 return;
             checkDrawerHostGrab("drawers closed");
-            Apps.launchEnabledOverride = null;
-            Apps.enabledOverride = null;
-            Apps.catalogOverride = null;
-            Apps.frequencyStoreOverride = null;
-            console.log("CAELESTIA_DRAWER_FOCUS_PASS " + assertions);
-            Qt.quit();
+            step = 15;
+        } else if (step === 15) {
+            finish();
         }
     }
 }
