@@ -101,8 +101,12 @@ test("native shell actions forward their parent before closing and honor the res
 test("launcher clicks and keyboard activation forward screen state, and refusals toast", () => {
     const facade = read("windows/services/apps/Apps.qml");
     assert.match(read("modules/launcher/items/AppItem.qml"), /Apps\.launchWithFeedback\(root\.modelData, root\.screenState\)/);
+    // Keyboard and pointer activation share AppList's typed contract (#198).
     assert.match(read("windows/shell/adapters/modules/launcher/Content.qml"),
-        /Apps\.launchWithFeedback\(currentItem\.modelData, root\.screenState\)/);
+        /onAccepted: list\.activateCurrent\("normal"\)/);
+    assert.match(read("modules/launcher/AppList.qml"), /Apps\.launchWithFeedback\(plan\.entry, screenState\)/);
+    assert.match(read("windows/shell/adapters/modules/launcher/items/AppItem.qml"),
+        /Apps\.launchWithFeedback\(root\.modelData, root\.screenState\)/);
     assert.match(facade, /onAsynchronousLaunchFailed: message => showLaunchFailure\(message\)/);
     const messages = [];
     const context = vm.createContext({Tr: {tr: value => value}, Toast: {Error: "error"},

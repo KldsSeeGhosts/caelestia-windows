@@ -16,10 +16,10 @@ test("Nexus and launcher picks do not infer a target from their window", () => {
             `${file} still scopes a pick to its window`);
         assert.match(source, /Wallpapers\.setWallpaper\([^\n]*root\.nState\.wallpaperTarget/);
     }
-    const content = read(base + "modules/launcher/Content.qml");
+    const content = read(base + "modules/launcher/ContentList.qml");
     const list = read(base + "modules/launcher/WallpaperList.qml");
     const tile = read(base + "modules/launcher/items/WallpaperItem.qml");
-    assert.match(content, /list\.currentList\?\.applyCurrent\(\)/);
+    assert.match(content, /wallpaperList\.item\.applyCurrent\(\)/);
     assert.match(list, /function applyCurrent\(\): void \{ apply\(highlightedEntry\); \}/);
     assert.match(tile, /onClicked: root\.clicked\(\)/);
     assert.match(list, /onClicked: root\.apply\(tile\.modelData\)/);

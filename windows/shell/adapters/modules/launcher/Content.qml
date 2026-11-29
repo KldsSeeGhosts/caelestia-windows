@@ -56,6 +56,7 @@ Item {
         ContentList {
             id: list
 
+            objectName: "launcherContentList"
             content: root
             screenState: root.screenState
             panels: root.panels

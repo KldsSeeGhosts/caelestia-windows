@@ -192,8 +192,11 @@ test("launcher app rows expose native actions and close only after elevation sta
 
 test("launcher Ctrl+Shift+Enter and Ctrl+Shift+Return invoke only app-row elevation", () => {
     assert.ok(launcherContent.includes("function launchCurrentAppElevated(): bool"));
-    assert.ok(launcherContent.includes('view?.state !== "apps"'));
-    assert.ok(launcherContent.includes('typeof item.launchElevated !== "function"'));
+    // The presented list decides whether the row is an app row (#198).
+    assert.ok(launcherContent.includes('return list.activateCurrent("elevated");'));
+    const activation = read("windows/shell/adapters/modules/launcher/LauncherActivation.js");
+    assert.ok(activation.includes('typeof item.launchElevated !== "function"'));
+    assert.ok(activation.includes('return { handler: "none", reason: "elevation-unsupported" };'));
     assert.ok(launcherContent.includes("function isElevationKeyEvent(event): bool"));
     assert.ok(launcherContent.includes("keypadModifier: Qt.KeypadModifier"));
     assert.ok(launcherContent.includes("root.isElevationKeyEvent(event)"));
