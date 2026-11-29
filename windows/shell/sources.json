@@ -349,6 +349,7 @@
   "windows/shell/adapters/modules/drawers/WindowsHoverRegions.qml": "modules/drawers/WindowsHoverRegions.qml",
   "windows/shell/adapters/modules/launcher/Content.qml": "modules/launcher/Content.qml",
   "windows/shell/adapters/modules/launcher/ContentList.qml": "modules/launcher/ContentList.qml",
+  "windows/shell/adapters/modules/launcher/LauncherActivation.js": "modules/launcher/LauncherActivation.js",
   "windows/shell/adapters/modules/launcher/items/CalcItem.qml": "modules/launcher/items/CalcItem.qml",
   "windows/shell/adapters/modules/launcher/items/WallpaperItem.qml": "modules/launcher/items/WallpaperItem.qml",
   "windows/shell/adapters/modules/launcher/services/Actions.qml": "modules/launcher/services/Actions.qml",

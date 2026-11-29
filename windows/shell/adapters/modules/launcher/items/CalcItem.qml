@@ -39,7 +39,13 @@ Item {
 
     StateLayer {
         radius: Tokens.rounding.large
-        onClicked: root.onClicked()
+        // Route through the list so only a presented calculator row copies.
+        onClicked: {
+            if (typeof root.list?.activateIndex === "function")
+                root.list.activateIndex(0, "normal");
+            else
+                root.onClicked();
+        }
     }
 
     RowLayout {

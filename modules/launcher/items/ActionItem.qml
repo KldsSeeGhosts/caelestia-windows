@@ -7,6 +7,7 @@ Item {
     id: root
 
     required property var modelData
+    required property int index
     required property var list
 
     implicitHeight: Tokens.sizes.launcher.itemHeight
@@ -26,7 +27,14 @@ Item {
 
     StateLayer {
         radius: Tokens.rounding.large
-        onClicked: root.modelData?.onClicked(root.list)
+        // Route through the list so a row left over from the previous mode
+        // during a transition cannot run its handler (#198).
+        onClicked: {
+            if (typeof root.list?.activateIndex === "function")
+                root.list.activateIndex(root.index, "normal");
+            else
+                root.modelData?.onClicked(root.list);
+        }
     }
 
     Item {

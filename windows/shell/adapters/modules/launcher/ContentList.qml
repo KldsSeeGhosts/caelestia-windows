@@ -7,6 +7,7 @@ import qs.components
 import qs.components.controls
 import qs.components.wallpaper
 import qs.services
+import "LauncherActivation.js" as LauncherActivation
 
 Item {
     id: root
@@ -22,6 +23,81 @@ Item {
     readonly property bool showWallpapers: search.text.startsWith(`${GlobalConfig.launcher.actionPrefix}wallpaper `)
     readonly property var currentList: showWallpapers ? wallpaperList.item : appList.item // Can be either ListView or PathView, so can't type properly
     property string animState: showWallpapers ? "wallpapers" : "apps"
+    readonly property string requestedMode: showWallpapers ? "wallpapers" : "apps"
+
+    // Activation contract (#198). The search requests a query generation at
+    // once; the visible view catches up only after its fade. Keyboard
+    // activation during that gap waits as one pending request for the
+    // requested generation and is dropped if the query changes or the
+    // launcher closes. Activation never infers a handler from the text.
+    property int queryGeneration: 0
+    property var pendingActivation: null
+    readonly property bool presentationCurrent: {
+        if (animState !== requestedMode)
+            return false;
+        if (requestedMode === "wallpapers")
+            return wallpaperList.status === Loader.Ready && wallpaperList.visible;
+        return appList.item?.presentationCurrent === true;
+    }
+
+    function dispatchActivation(kind: string): bool {
+        if (requestedMode === "wallpapers") {
+            if (kind !== "normal" || !wallpaperList.item)
+                return false;
+            wallpaperList.item.applyCurrent();
+            return true;
+        }
+        return appList.item?.activateCurrent(kind) === true;
+    }
+
+    // kind is "normal" or "elevated". Returns true when a handler ran now.
+    function activateCurrent(kind: string): bool {
+        pendingActivation = null;
+        if (!screenState.launcher)
+            return false;
+        if (presentationCurrent)
+            return dispatchActivation(kind);
+        pendingActivation = LauncherActivation.makePending(queryGeneration, kind);
+        return false;
+    }
+
+    function flushPendingActivation(): void {
+        const action = LauncherActivation.pendingAction(pendingActivation, queryGeneration,
+            screenState.launcher, presentationCurrent);
+        if (action === "cancel") {
+            pendingActivation = null;
+        } else if (action === "run") {
+            const kind = pendingActivation.kind;
+            pendingActivation = null;
+            dispatchActivation(kind);
+        }
+    }
+
+    function requestQuery(): void {
+        queryGeneration++;
+        pendingActivation = null;
+    }
+
+    onPresentationCurrentChanged: {
+        if (presentationCurrent && pendingActivation)
+            Qt.callLater(root.flushPendingActivation);
+    }
+
+    Connections {
+        function onTextChanged(): void {
+            root.requestQuery();
+        }
+
+        target: root.search
+    }
+
+    Connections {
+        function onLauncherChanged(): void {
+            root.requestQuery();
+        }
+
+        target: root.screenState
+    }
 
     anchors.horizontalCenter: parent.horizontalCenter
     anchors.bottom: parent.bottom
