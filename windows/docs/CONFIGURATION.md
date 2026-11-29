@@ -47,7 +47,7 @@ The following global options are read only from the root `%LOCALAPPDATA%\caelest
 - `paths`: `lyricsDir`, `wallpaperDir`
 - `services`: `audioIncrement`, `brightnessIncrement`, `clockFormat`, `dataUnits`, `defaultPlayer`, `gpuType`, `lyricsBackend`, `maxVolume`, `playerAliases`, `sensorUnits`, `smartScheme`, `visualiserBars`, `weatherLocation`, `weatherUnits`
 - `utilities`: `toasts.*`, `vpn.*`
-- `windows`: `capture.thumbnail` (default `true`) and `capture.thumbnailSeconds` (default `6`, `0` never closes), `clipboard.*`, `focusFollowsMouse.*`, `tiling.*` (Windows extensions). The retired `capture.ui` setting is ignored; saved profiles are not rewritten.
+- `windows`: `capture.thumbnail` (default `true`) and `capture.thumbnailSeconds` (default `6`, `0` never closes), `clipboard.*`, `focusFollowsMouse.*`, `surfaces.*`, `tiling.*` (Windows extensions). The retired `capture.ui` setting is ignored; saved profiles are not rewritten.
 
 ---
 
@@ -590,6 +590,34 @@ Add the key bind separately; binding `Super+V` replaces Windows' own Win+V panel
 for that chord. See [KEYBINDS.md](KEYBINDS.md).
 
 ---
+
+## Windows surfaces configuration
+
+`windows.surfaces` chooses whether Caelestia or Windows answers the shortcuts
+for each native surface. Settings > Window management > Windows surfaces edits
+the same values.
+
+```json
+{"windows":{"surfaces":{"start":"caelestia","search":"windows","notifications":"caelestia","quickSettings":"windows","widgets":"windows","powerMenu":"windows"}}}
+```
+
+| Field | Values | Default | Shortcuts |
+| --- | --- | --- | --- |
+| `start` | `caelestia`, `windows` | `caelestia` | Win, Ctrl+Esc |
+| `search` | `caelestia`, `windows` | `windows` | Win+S, Win+Q |
+| `notifications` | `caelestia`, `windows` | `caelestia` | Win+N |
+| `quickSettings` | `caelestia`, `windows` | `windows` | Win+A |
+| `widgets` | `windows`, `off` | `windows` | Win+W |
+| `powerMenu` | `caelestia`, `windows` | `windows` | Win+X |
+
+A missing or invalid value uses the default. The shell applies the choice as an
+in-memory shortcut overlay in the backend and never writes `keybinds.json`, the
+registry or Explorer settings. A Caelestia surface stays on Windows until its
+panel is ready, and Windows gets every native shortcut back when Caelestia stops.
+An explicit bind in `keybinds.json` on one of these chords wins, and Settings
+names the bind that overrides the surface. While an elevated app has the
+foreground, Windows handles these shortcuts; use Win+Shift+Space to open the
+Caelestia launcher there.
 
 ## Focus follows mouse configuration
 

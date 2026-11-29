@@ -149,6 +149,26 @@ ShellRoot {
         }
     }
 
+    // Native surface policy (#199): Caelestia claims Start, Search and the
+    // other surface chords only while this generation is live and its drawers
+    // have presented. Smoke runs never claim them. The facade clears the
+    // backend overlay on teardown and quit.
+    Binding {
+        target: WindowsSurfaces
+        property: "running"
+        value: root.parityEnabled
+    }
+    Binding {
+        target: WindowsSurfaces
+        property: "shellReady"
+        value: readiness.ready
+    }
+    Binding {
+        target: WindowsSurfaces
+        property: "panelsReady"
+        value: readiness.ready && drawers.instances.length > 0
+    }
+
     Binding {
         target: Notifs
         property: "centerVisible"

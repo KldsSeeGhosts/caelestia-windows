@@ -1,8 +1,12 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Layouts
 import Caelestia.Config
 import Caelestia.I18n
+import qs.components
 import qs.components.controls
+import qs.services
 import qs.modules.nexus.common
 
 // Windows-only page; no upstream counterpart.
@@ -32,6 +36,34 @@ PageBase {
         const windows = JSON.parse(JSON.stringify(GlobalConfig.windows ?? {}));
         windows[group] = Object.assign(windows[group] ?? {}, { [key]: value });
         GlobalConfig.windows = windows;
+    }
+
+    function surfaceModeLabel(mode: string): string {
+        if (mode === "caelestia")
+            return Tr.tr("Caelestia");
+        if (mode === "off")
+            return Tr.tr("Off");
+        return Tr.tr("Windows");
+    }
+
+    // Collisions with explicit user keybinds, and why a Caelestia surface is
+    // still on Windows (not ready, unsupported backend). Empty when the
+    // configured mode is in effect without conflicts.
+    function surfaceNote(state: var): string {
+        if (!state)
+            return "";
+        const lines = (state.collisions ?? []).filter(item => item.kind === "user").map(item => item.message);
+        if (state.mode !== "windows" && state.effectiveMode !== state.mode && lines.length === 0 && state.reason)
+            lines.push(state.reason);
+        return lines.join("\n");
+    }
+
+    readonly property string surfacesBanner: {
+        if (!WindowsSurfaces.supported)
+            return Tr.tr("This Caelestia backend cannot route surface shortcuts, so Windows handles all of them.");
+        if (WindowsSurfaces.status === "refused")
+            return Tr.tr("The backend refused the surface shortcuts, so Windows handles all of them.");
+        return "";
     }
 
     ColumnLayout {
@@ -154,6 +186,115 @@ PageBase {
             subtext: Tr.tr("Bring the focused window to the front")
             checked: GlobalConfig.windows?.focusFollowsMouse?.raise ?? false
             onToggled: root.setWindowsOption("focusFollowsMouse", "raise", checked)
+        }
+
+        // Windows surfaces (#199). Choices apply at once through an in-memory
+        // shortcut overlay; Windows gets every native shortcut back when
+        // Caelestia stops.
+        SectionHeader {
+            text: Tr.tr("Windows surfaces")
+        }
+
+        ConnectedRect {
+            readonly property bool shown: root.surfacesBanner !== ""
+
+            Layout.topMargin: shown ? 0 : -parent.spacing
+            Layout.fillWidth: true
+            visible: shown
+            implicitHeight: shown ? bannerText.implicitHeight + Tokens.padding.large * 2 : 0
+            first: true
+
+            StyledText {
+                id: bannerText
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Tokens.padding.large
+                text: root.surfacesBanner
+                color: Colours.palette.m3error
+                font: Tokens.font.body.small
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        Repeater {
+            model: WindowsSurfaces.surfaceDefinitions
+
+            ColumnLayout {
+                id: surfaceRow
+
+                required property var modelData
+                required property int index
+                readonly property var surfaceState: WindowsSurfaces.surface(modelData.id)
+                readonly property string mode: surfaceState?.mode ?? modelData.defaultMode
+                readonly property string note: root.surfaceNote(surfaceState)
+                readonly property list<MenuItem> modeItems: [
+                    MenuItem {
+                        text: root.surfaceModeLabel(surfaceRow.modelData.modes[0])
+                    },
+                    MenuItem {
+                        text: root.surfaceModeLabel(surfaceRow.modelData.modes[1])
+                    }
+                ]
+
+                Layout.fillWidth: true
+                spacing: Tokens.spacing.extraSmall / 2
+
+                SelectRow {
+                    first: surfaceRow.index === 0 && root.surfacesBanner === ""
+                    label: surfaceRow.modelData.label
+                    subtext: surfaceRow.modelData.description
+                    menuItems: surfaceRow.modeItems
+                    active: surfaceRow.mode === surfaceRow.modelData.modes[1] ? surfaceRow.modeItems[1] : surfaceRow.modeItems[0]
+                    onSelected: item => WindowsSurfaces.setMode(surfaceRow.modelData.id,
+                        surfaceRow.modelData.modes[item === surfaceRow.modeItems[1] ? 1 : 0])
+                }
+
+                // Live collision and readiness explanation for this surface.
+                ConnectedRect {
+                    readonly property bool shown: surfaceRow.note !== ""
+
+                    Layout.fillWidth: true
+                    visible: shown
+                    implicitHeight: shown ? noteText.implicitHeight + Tokens.padding.medium * 2 : 0
+
+                    StyledText {
+                        id: noteText
+
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.margins: Tokens.padding.medium
+                        anchors.leftMargin: Tokens.padding.largeIncreased
+                        anchors.rightMargin: Tokens.padding.largeIncreased
+                        text: surfaceRow.note
+                        color: Colours.palette.m3onSurfaceVariant
+                        font: Tokens.font.label.small
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+        }
+
+        // The keyboard hook cannot see keys over elevated windows.
+        ConnectedRect {
+            Layout.fillWidth: true
+            implicitHeight: elevatedText.implicitHeight + Tokens.padding.large * 2
+            last: true
+
+            StyledText {
+                id: elevatedText
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Tokens.padding.large
+                text: WindowsSurfaces.elevatedNote
+                color: Colours.palette.m3onSurfaceVariant
+                font: Tokens.font.body.small
+                wrapMode: Text.WordWrap
+            }
         }
     }
 }
