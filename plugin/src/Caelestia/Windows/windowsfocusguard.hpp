@@ -55,7 +55,7 @@ signals:
     // Emitted for each result, even when the status text did not change.
     void outcome(const QString& status);
     // The foreground moved outside the drawer after the opening grace window,
-    // or Windows denied activation.
+    // or Windows denied desktop activation while another process has focus.
     void dismissRequested();
 
 private slots:

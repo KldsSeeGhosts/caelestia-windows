@@ -2,6 +2,7 @@
 
 #include <dwmapi.h>
 
+#include <qguiapplication.h>
 #include <qloggingcategory.h>
 #include <qtimer.h>
 
@@ -250,11 +251,19 @@ void WindowsFocusGuard::queueActivation(quint64 generation) {
         // One ordinary native request. Windows owns the foreground permission;
         // never use AttachThreadInput, synthetic input or a retry loop.
         const bool accepted = SetForegroundWindow(native.hwnd) != FALSE;
-        const bool foreground = GetForegroundWindow() == native.hwnd;
+        const HWND foregroundHwnd = GetForegroundWindow();
+        const bool foreground = foregroundHwnd == native.hwnd;
         if (!accepted && !foreground) {
-            // Close through the host's usual state change. The external window
-            // keeps focus, and the host still owns the drawer's exit animation.
-            requestDismissal(QStringLiteral("activation-denied"), true);
+            // Offscreen windows cannot take desktop focus. On the desktop,
+            // close only if a real window in another process has the foreground.
+            if (QGuiApplication::platformName() != QLatin1String("offscreen")) {
+                const auto external = identify(foregroundHwnd);
+                if (external.hwnd && external.process != GetCurrentProcessId()) {
+                    requestDismissal(QStringLiteral("activation-denied"), true);
+                    return;
+                }
+            }
+            report(QStringLiteral("activation-denied"), true);
             return;
         }
         report(foreground ? QStringLiteral("activation-succeeded")
