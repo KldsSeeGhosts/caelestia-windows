@@ -44,6 +44,45 @@ function body(source, name) {
     return `function ${name}(${match[2].replace(/: \w+/g, "")}) ${match[3]}`;
 }
 
+test("launcher shortcut closes the open screen before opening on the cursor screen", () => {
+    const shortcuts = read("windows/shell/adapters/daemons/Shortcuts.qml");
+    const handler = shortcuts.match(/name: "launcher"\n[\s\S]*?onReleased: (\{[\s\S]*?\n        \})/);
+    assert.ok(handler, "missing launcher shortcut release handler");
+
+    const screens = [{name: "A"}, {name: "B"}];
+    const states = new Map(screens.map(screen => [screen, {launcher: false}]));
+    let cursor = "B";
+    const root = {launcherInterrupted: false, logState() {}};
+    const context = vm.createContext({
+        root,
+        Quickshell: {screens},
+        ShellState: {forScreen: screen => states.get(screen)},
+        Native: {Input: {cursorScreenForFocus: () => cursor}},
+        Hypr: {focusedMonitor: null}
+    });
+    vm.runInContext(`${body(shortcuts, "screenState")}\nfunction release() ${handler[1]}`, context);
+    root.screenState = context.screenState;
+    const launchers = () => screens.map(screen => states.get(screen).launcher);
+
+    context.release();
+    assert.deepEqual(launchers(), [false, true], "opens on B");
+
+    cursor = "A";
+    root.launcherInterrupted = true;
+    context.release();
+    assert.deepEqual(launchers(), [false, true], "interrupted release leaves B open");
+    assert.equal(root.launcherInterrupted, false);
+
+    context.release();
+    assert.deepEqual(launchers(), [false, false], "closes B without opening A");
+    context.release();
+    assert.deepEqual(launchers(), [true, false], "next release opens on A");
+
+    states.get(screens[1]).launcher = true;
+    context.release();
+    assert.deepEqual(launchers(), [false, false], "closes both if both were open");
+});
+
 test("drawer toggles return nothing and media playback and capabilities are public", () => {
     const state = {quota: false};
     const root = {
