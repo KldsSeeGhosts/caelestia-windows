@@ -9,6 +9,7 @@ import qs.components.controls
 import qs.services
 import qs.modules.launcher.items
 import qs.modules.launcher.services
+import "LauncherActivation.js" as LauncherActivation
 
 StyledListView {
     id: root
@@ -38,9 +39,72 @@ StyledListView {
     readonly property string requestedState: stateForText(search.text)
     readonly property string displayState: stateForText(displayText)
 
+    // Activation follows the presented rows, not the raw search text (#198).
+    // Every search/launcher change requests a new generation; the list stamps
+    // the generation and mode whose delegate it actually shows.
+    property int requestedGeneration: 0
+    property int presentedGeneration: 0
+    property string presentedState: ""
+    property bool presenting: false
+    property int committingGeneration: 0
+    readonly property bool presentationCurrent: LauncherActivation.isPresentationCurrent({
+        presenting: presenting && modeTransition.running,
+        requestedGeneration: requestedGeneration,
+        presentedGeneration: presentedGeneration,
+        presentedState: presentedState,
+        state: state
+    })
+
+    function stampPresented(generation: int): void {
+        presentedGeneration = generation;
+        presentedState = stateForText(displayText);
+        presenting = false;
+    }
+
     function syncDisplayText(): void {
-        if (screenState.launcher && requestedState === displayState)
+        if (screenState.launcher && requestedState === displayState) {
             displayText = search.text;
+            if (!presenting || !modeTransition.running)
+                stampPresented(requestedGeneration);
+        }
+    }
+
+    function requestGeneration(): void {
+        requestedGeneration++;
+        syncDisplayText();
+    }
+
+    // Typed activation contract. kind is "normal" or "elevated". Returns true
+    // only when a handler ran for a row of the current generation.
+    function activateIndex(index: int, kind: string): bool {
+        if (!presentationCurrent)
+            return false;
+        const entries = model?.values ?? [];
+        const plan = LauncherActivation.resolve(state, kind, entries, index, itemAtIndex(index));
+        switch (plan.handler) {
+        case "appElevated":
+            return plan.item.launchElevated() !== false;
+        case "appItem":
+            plan.item.launchNormal();
+            return true;
+        case "app":
+            if (typeof Apps.launchWithFeedback !== "function")
+                return false;
+            Apps.launchWithFeedback(plan.entry, screenState);
+            return true;
+        case "action":
+            plan.entry.onClicked(root);
+            return true;
+        case "calc":
+            plan.item.onClicked();
+            return true;
+        default:
+            return false;
+        }
+    }
+
+    function activateCurrent(kind: string): bool {
+        return activateIndex(currentIndex, kind);
     }
 
     function stateForText(text: string): string {
@@ -121,7 +185,10 @@ StyledListView {
             Schemes.reload();
     }
 
-    Component.onCompleted: displayText = search.text
+    Component.onCompleted: {
+        displayText = search.text;
+        stampPresented(requestedGeneration);
+    }
 
     states: [
         State {
@@ -162,7 +229,12 @@ StyledListView {
     ]
 
     transitions: Transition {
+        id: modeTransition
+
         SequentialAnimation {
+            ScriptAction {
+                script: root.presenting = true
+            }
             ParallelAnimation {
                 Anim {
                     target: root
@@ -187,11 +259,17 @@ StyledListView {
                 value: null
             }
             ScriptAction {
-                script: root.displayText = root.search.text
+                script: {
+                    root.committingGeneration = root.requestedGeneration;
+                    root.displayText = root.search.text;
+                }
             }
             PropertyAction {
                 target: root
                 property: "delegate"
+            }
+            ScriptAction {
+                script: root.stampPresented(root.committingGeneration)
             }
             ParallelAnimation {
                 Anim {
@@ -321,7 +399,7 @@ StyledListView {
 
     Connections {
         function onTextChanged() {
-            root.syncDisplayText();
+            root.requestGeneration();
         }
 
         target: root.search
@@ -329,7 +407,7 @@ StyledListView {
 
     Connections {
         function onLauncherChanged() {
-            root.syncDisplayText();
+            root.requestGeneration();
         }
 
         target: root.screenState

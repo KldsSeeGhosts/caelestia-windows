@@ -13,6 +13,7 @@
         "Test-HotplugTeardown": 3,
         "Test-IdleInhibitStatus": 2,
         "Test-LauncherHoverClose": 3,
+        "Test-LauncherModelGeneration": 8,
         "Test-NexusWindow": 4,
         "Test-PerMonitorFullscreen": 3,
         "Test-PinnedPopoutFocus": 3,

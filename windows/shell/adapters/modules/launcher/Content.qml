@@ -23,14 +23,11 @@ Item {
 
     // Ctrl+Shift+Enter is elevation-only for an application row. The row itself
     // passes a live QQuickItem to the backend before it closes the launcher.
+    // The list decides from its presented model whether the row is an app.
     function launchCurrentAppElevated(): bool {
         if (Apps.launchEnabled !== true)
             return false;
-        const view = list.currentList;
-        const item = view?.currentItem ?? null;
-        if (view?.state !== "apps" || !item || typeof item.launchElevated !== "function")
-            return false;
-        return item.launchElevated();
+        return list.activateCurrent("elevated");
     }
 
     function isElevationKeyEvent(event): bool {
@@ -59,6 +56,7 @@ Item {
         ContentList {
             id: list
 
+            objectName: "launcherContentList"
             content: root
             screenState: root.screenState
             panels: root.panels
@@ -90,23 +88,8 @@ Item {
 
         placeholderText: Tr.tr("Type \"%1\" for commands").arg(GlobalConfig.launcher.actionPrefix)
 
-        onAccepted: {
-            if (list.showWallpapers) {
-                list.currentList?.applyCurrent();
-                return;
-            }
-            const currentItem = list.currentList?.currentItem;
-            if (currentItem) {
-                if (text.startsWith(GlobalConfig.launcher.actionPrefix)) {
-                    if (text.startsWith(`${GlobalConfig.launcher.actionPrefix}calc `))
-                        currentItem.onClicked();
-                    else
-                        currentItem.modelData.onClicked(list.currentList);
-                } else {
-                    Apps.launchWithFeedback(currentItem.modelData, root.screenState);
-                }
-            }
-        }
+        // Return and keypad Enter. The presented list owns the handler.
+        onAccepted: list.activateCurrent("normal")
 
         Keys.onUpPressed: list.currentList?.decrementCurrentIndex()
         Keys.onDownPressed: list.currentList?.incrementCurrentIndex()

@@ -18,6 +18,7 @@ Item {
     id: root
 
     required property var modelData
+    required property int index
     required property ScreenState screenState
 
     implicitHeight: Tokens.sizes.launcher.itemHeight
@@ -134,7 +135,13 @@ Item {
             }
             if (event.button !== Qt.LeftButton)
                 return;
-            root.launchNormal();
+            // The list launches only a row of the presented generation, so a
+            // stale app row cannot launch while the next mode fades in (#198).
+            const view = root.ListView.view;
+            if (typeof view?.activateIndex === "function")
+                view.activateIndex(root.index, "normal");
+            else
+                root.launchNormal();
         }
     }
 
