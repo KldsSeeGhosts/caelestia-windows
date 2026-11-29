@@ -168,7 +168,8 @@ def check_native_outputs(build, record):
     build = Path(build)
     rows = record.get("nativeInputs")
     require(isinstance(rows, list) and len(rows) >= 3, "missing-native-inventory")
-    expected = {"quickshell/qs.exe", "install/caelestia-capture.exe", "install/DesktopTakeover.dll"}
+    expected = {"quickshell/qs.exe", "quickshell/caelestia-elevated-helper.exe",
+                "install/caelestia-capture.exe", "install/DesktopTakeover.dll"}
     expected.update(path.relative_to(build).as_posix() for path in (build / "install/qml").rglob("*") if path.is_file())
     seen = set()
     for row in rows:

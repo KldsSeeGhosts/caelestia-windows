@@ -471,7 +471,7 @@ function Get-SourceReferenceOwners($Files) {
     foreach ($file in $Files) {
         $p = [string]$file.path
         $owner = 'shell'
-        if ($p -eq 'payload/qs.exe' -or $p -like 'payload/qml/Quickshell/*' -or $p -like 'payload/licenses/Quickshell*' -or
+        if ($p -in @('payload/qs.exe', 'payload/caelestia-elevated-helper.exe') -or $p -like 'payload/qml/Quickshell/*' -or $p -like 'payload/licenses/Quickshell*' -or
             $p -match '^payload/licenses/(MaterialColor-LICENSE|LGPL-3.0.txt|GPL-3.0.txt)$') { $owner = 'backend' }
         elseif ($p -in @('payload/glazier.exe', 'payload/caelestia-capture.exe', 'payload/licenses/Caelestia-Capture-ORIGIN.md') -or
             $p -like 'payload/licenses/Glazier-*') { $owner = 'capture' }

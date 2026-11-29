@@ -42,6 +42,10 @@
              product-name="Caelestia Windows" product-version="${productVersion}">
       <authenticode-sign hash-algorithm="sha256" description="Caelestia Windows capture host" description-url="https://github.com/KldsSeeGhosts/caelestia-windows" />
     </pe-file>
+    <pe-file path="caelestia-windows-*-windows-x64/payload/caelestia-elevated-helper.exe"
+             product-name="Caelestia Windows" product-version="${productVersion}">
+      <authenticode-sign hash-algorithm="sha256" description="Caelestia Windows elevated helper" description-url="https://github.com/KldsSeeGhosts/caelestia-windows" />
+    </pe-file>
     <pe-file path="caelestia-windows-*-windows-x64/payload/DesktopTakeover.dll"
              product-name="Caelestia Windows" product-version="${productVersion}">
       <authenticode-sign hash-algorithm="sha256" description="Caelestia Windows desktop supervisor" description-url="https://github.com/KldsSeeGhosts/caelestia-windows" />

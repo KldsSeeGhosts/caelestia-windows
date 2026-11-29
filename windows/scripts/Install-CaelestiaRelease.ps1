@@ -665,6 +665,14 @@ function Test-ReleaseBundle([string]$Root, [string]$ExpectedHash = '') {
     }
     # Additive contract. Historical preview bundles remain verifiable, while
     # updater-enabled bundles cannot omit their root router dependencies.
+    if ($manifest.PSObject.Properties['elevatedHelper'] -or
+        $manifest.backendRevision -ceq '2965cccd7964a00cbe07ada947d4a739e645c723' -or
+        $listed.ContainsKey('payload/caelestia-elevated-helper.exe')) {
+        if ($manifest.elevatedHelper -cne 'scheduled-task-v1' -or
+            -not $listed.ContainsKey('payload/caelestia-elevated-helper.exe')) {
+            throw 'Incomplete elevated helper package contract.'
+        }
+    }
     if ($manifest.PSObject.Properties['appVersion']) {
         if ($manifest.appVersion -cnotmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' -or
             $manifest.profileSchema -ne 1) { throw 'Unsupported app/profile version contract.' }

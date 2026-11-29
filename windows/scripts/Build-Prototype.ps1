@@ -466,6 +466,7 @@ try {
 
     Invoke-BuildCommand 'configure-backend' (@('-S', $backendPath,
         '-B', "$BuildRoot\quickshell") + $common + @("-DCMAKE_C_COMPILER:FILEPATH=$LlvmBin\clang-cl.exe",
+        "-DCMAKE_RUNTIME_OUTPUT_DIRECTORY:PATH=$BuildRoot/quickshell",
         "-DCLI11_INCLUDE_DIR=$Cli11Include", '-DCRASH_HANDLER=ON', '-DBUILD_TESTING=OFF', '-DINSTALL_QMLDIR=qml',
         "-DQS_ICON_FILE:FILEPATH=$repoRoot/assets/caelestia.ico",
         "-DQS_VERSION_FILE:FILEPATH=$nativeVersionPath",
@@ -617,6 +618,7 @@ if ($LASTEXITCODE -ne 0) {
     throw 'Production supervisor ABI verification failed.'
 }
 $nativeFiles = @((Get-Item -LiteralPath "$BuildRoot\quickshell\qs.exe"),
+    (Get-Item -LiteralPath "$BuildRoot\quickshell\caelestia-elevated-helper.exe"),
     (Get-Item -LiteralPath $supervisorAssembly))
 if (-not $SkipCapture) { $nativeFiles += Get-Item -LiteralPath "$installRoot\caelestia-capture.exe" }
 $nativeFiles += @(Get-ChildItem -LiteralPath "$installRoot\qml" -File -Recurse)

@@ -274,13 +274,15 @@ try {
     # this expected list changes with it. Check a real build with
     # Test-AuthenticodeSignatures.ps1 -BundleRoot once the bundle exists.
     $nativeInputs = Get-NativePackagerInputs (Join-Path $PSScriptRoot 'New-CaelestiaRelease.ps1')
-    $expectedNative = @('install/DesktopTakeover.dll', 'install/caelestia-capture.exe', 'install/qml', 'quickshell/qs.exe') |
+    $expectedNative = @('install/DesktopTakeover.dll', 'install/caelestia-capture.exe', 'install/qml',
+        'quickshell/qs.exe', 'quickshell/caelestia-elevated-helper.exe') |
         Sort-Object -CaseSensitive
     Assert-True (($nativeInputs -join '|') -ceq (@($expectedNative) -join '|')) `
         "native packaging inputs changed without a signed-inventory update: $($nativeInputs -join ', ')"
     $signedPe = @($realExpected.signed | Where-Object { $_ -cmatch '\.(exe|dll)$' })
-    Assert-True (@($signedPe | Where-Object { $_ -cin @('payload/caelestia-capture.exe', 'payload/DesktopTakeover.dll') }).Count -eq 2) `
-        'the native capture host and supervisor are signed'
+    Assert-True (@($signedPe | Where-Object { $_ -cin @('payload/caelestia-capture.exe',
+        'payload/DesktopTakeover.dll', 'payload/caelestia-elevated-helper.exe') }).Count -eq 3) `
+        'the native capture host, elevated helper and supervisor are signed'
     $rootHelpers = @($signedPe | Where-Object { $_ -cmatch '^payload/caelestia-[^/]+\.dll$' })
     $libHelpers = @($signedPe | Where-Object { $_ -cmatch '^payload/qml/Caelestia/lib/caelestia-[^/]+\.dll$' })
     Assert-True ($rootHelpers.Count -gt 0 -and $rootHelpers.Count -eq $libHelpers.Count) `

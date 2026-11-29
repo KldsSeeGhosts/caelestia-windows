@@ -86,7 +86,8 @@ function New-CaseTemplate([string]$Case) {
     # Source installer preflight runs against data-only prerequisites. Tests
     # either refuse busy, or throw at its first post-lock external boundary,
     # before assembly, deployment or compilation can execute.
-    foreach ($relative in @('source-build\quickshell\qs.exe', 'source-build\install\caelestia-capture.exe',
+    foreach ($relative in @('source-build\quickshell\qs.exe', 'source-build\quickshell\caelestia-elevated-helper.exe',
+        'source-build\install\caelestia-capture.exe',
         'source-build\install\qml\Caelestia\Windows\qmldir', 'source-build\install\qml\M3Shapes\qmldir',
         'source-qt\bin\windeployqt.exe', 'source-crt\msvcp140.dll',
         'source-crt\vcruntime140.dll', 'source-crt\vcruntime140_1.dll', 'source-repo\fixture.txt')) {

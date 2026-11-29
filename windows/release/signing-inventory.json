@@ -27,6 +27,7 @@
     "payload/caelestia-components.dll",
     "payload/caelestia-config.dll",
     "payload/caelestia-core.dll",
+    "payload/caelestia-elevated-helper.exe",
     "payload/caelestia-i18n.dll",
     "payload/caelestia-images.dll",
     "payload/caelestia-models.dll",

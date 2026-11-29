@@ -678,7 +678,7 @@ class Evidence(unittest.TestCase):
                                  "-BuildRoot", str(self.build), "-PairResults", str(self.results),
                                  "-OutputDirectory", str(transfer)], capture_output=True, text=True)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        expected_build = {"logs/build.json", "quickshell/qs.exe", "install/caelestia-capture.exe",
+        expected_build = {"logs/build.json", "quickshell/qs.exe", "quickshell/caelestia-elevated-helper.exe", "install/caelestia-capture.exe",
                           "install/DesktopTakeover.dll"}
         expected_build.update(path.relative_to(self.build).as_posix()
                               for path in (self.build / "install/qml").rglob("*") if path.is_file())
@@ -712,7 +712,8 @@ class Evidence(unittest.TestCase):
         with self.assertRaises(ValueError): self.verify()
 
     def test_native_outputs_bound_before_validation_not_only_at_packaging(self):
-        for name in ("quickshell/qs.exe", "install/DesktopTakeover.dll", "install/qml/Fixture/plugin.dll"):
+        for name in ("quickshell/qs.exe", "quickshell/caelestia-elevated-helper.exe",
+                     "install/DesktopTakeover.dll", "install/qml/Fixture/plugin.dll"):
             path = self.build / name
             original = path.read_bytes()
             path.write_bytes(b"not the tested output")

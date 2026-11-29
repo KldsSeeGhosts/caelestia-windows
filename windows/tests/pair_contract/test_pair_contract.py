@@ -1011,7 +1011,7 @@ class PairTests(unittest.TestCase):
         self.commit(self.shell)
         build = self.root / "build"
         rows = []
-        for name in ("quickshell/qs.exe", "install/caelestia-capture.exe",
+        for name in ("quickshell/qs.exe", "quickshell/caelestia-elevated-helper.exe", "install/caelestia-capture.exe",
                      "install/DesktopTakeover.dll", "install/qml/Fixture/plugin.dll"):
             file = build / name
             file.parent.mkdir(parents=True, exist_ok=True)

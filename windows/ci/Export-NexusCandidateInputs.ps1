@@ -31,6 +31,7 @@ function Copy-TransferFile([string]$Root, [string]$Relative, [string]$Directory)
 # Native inventory is independently re-hashed against logs/build.json after
 # restore. No CMake state, object files, PDBs or unrelated install files.
 foreach ($relative in @('logs/build.json', 'quickshell/qs.exe',
+    'quickshell/caelestia-elevated-helper.exe',
     'install/caelestia-capture.exe', 'install/DesktopTakeover.dll')) {
     Copy-TransferFile $BuildRoot $relative 'b-public'
 }
