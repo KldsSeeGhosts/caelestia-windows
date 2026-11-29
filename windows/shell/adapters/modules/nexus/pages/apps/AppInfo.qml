@@ -39,7 +39,11 @@ PageBase {
         });
     }
 
-    readonly property var actionInfo: {
+    // info() answers at once; a Properties lookup it could not finish arrives
+    // later through appInfoUpdated (#79). Older runtimes have no signal.
+    property var actionInfo: ({})
+
+    function readActionInfo(): var {
         if (!root.app?.id || typeof root.appActions?.info !== "function")
             return ({});
         try {
@@ -49,16 +53,29 @@ PageBase {
         }
     }
 
-    function isTerminalEntry(entry): bool {
-        if (!entry)
-            return false;
-        const command = Array.isArray(entry.command) ? entry.command.join(" ") : "";
-        const text = [entry.id ?? "", entry.name ?? "", entry.execString ?? "", command]
-            .join(" ").toLowerCase();
-        return text.indexOf("windowsterminal") >= 0 || /(^|[\s\/\\])wt\.exe(\s|$)/.test(text);
+    function refreshActionInfo(): void {
+        root.actionInfo = root.readActionInfo();
     }
 
-    property bool inlineSudoAvailable: isTerminalEntry(root.app)
+    readonly property Connections appInfoUpdates: Connections {
+        target: root.appActions
+        ignoreUnknownSignals: true
+        function onAppInfoUpdated(entryId, requestId, catalogGeneration, info): void {
+            const merged = ElevationLogic.mergeAppInfo(root.actionInfo, root.app?.id ?? "",
+                entryId, requestId, catalogGeneration, info);
+            if (merged)
+                root.actionInfo = merged;
+        }
+        function onCatalogGenerationChanged(): void {
+            root.refreshActionInfo();
+        }
+    }
+
+    // Inline sudo needs a shell entry (PowerShell 7, Windows PowerShell or
+    // Command Prompt). Windows Terminal itself names no shell, so it keeps
+    // only the separate elevated window instead of a guessed one.
+    readonly property var inlineSudoShell: ElevationLogic.inlineSudoShell(root.app)
+    property bool inlineSudoAvailable: root.inlineSudoShell !== null
         && ElevationLogic.isInlineSudoEnabled(root.appActions)
     readonly property bool propertiesAvailable: Boolean(actionInfo.canOpenProperties)
         && typeof root.appActions.openProperties === "function"
@@ -122,7 +139,7 @@ PageBase {
     }
 
     function refreshInlineSudoAvailable(): void {
-        root.inlineSudoAvailable = isTerminalEntry(root.app)
+        root.inlineSudoAvailable = ElevationLogic.inlineSudoShell(root.app) !== null
             && ElevationLogic.isInlineSudoEnabled(root.appActions);
     }
 
@@ -165,8 +182,11 @@ PageBase {
             nState.closeSubPage();
             return;
         }
+        root.refreshActionInfo();
         root.refreshInlineSudoAvailable();
     }
+    onAppActionsChanged: root.refreshActionInfo()
+    Component.onCompleted: root.refreshActionInfo()
 
     title: Tr.tr("App info")
     isSubPage: true
@@ -301,7 +321,7 @@ PageBase {
             objectName: "appInfoInlineSudo"
             visible: root.inlineSudoAvailable && root.launchActionsEnabled
             icon: "terminal"
-            text: Tr.tr("Admin tab (inline sudo)")
+            text: Tr.tr("Admin tab with %1 (inline sudo)").arg(root.inlineSudoShell?.label ?? "")
             subtext: Tr.tr("Inline mode shares the console with medium-integrity processes and is less secure than a separate elevated window")
             onClicked: root.launchInlineSudo()
         }

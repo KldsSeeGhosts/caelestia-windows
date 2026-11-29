@@ -90,12 +90,12 @@ test("ElevationLogic builds a real inline sudo command and rechecks the opt-in",
     const logic = elevationLogic();
     assert.equal(logic.shellExecutableForEntry({ name: "Command Prompt", execString: "cmd.exe" }), "cmd.exe");
     assert.equal(logic.shellExecutableForEntry({ name: "PowerShell 7", execString: "pwsh.exe" }), "pwsh.exe");
-    assert.equal(logic.shellExecutableForEntry({ name: "Windows Terminal", execString: "wt.exe" }), "powershell.exe");
+    // A terminal host names no shell, so nothing is substituted for it.
+    assert.equal(logic.shellExecutableForEntry({ name: "Windows Terminal", execString: "wt.exe" }), "");
 
     for (const [entry, shell] of [
         [{ id: "cmd.lnk", name: "Command Prompt", command: ["cmd.exe"] }, "cmd.exe"],
-        [{ id: "pwsh.lnk", name: "PowerShell 7", command: ["pwsh.exe"] }, "pwsh.exe"],
-        [{ id: "wt.exe", name: "Windows Terminal", command: ["wt.exe"] }, "powershell.exe"]
+        [{ id: "pwsh.lnk", name: "PowerShell 7", command: ["pwsh.exe"] }, "pwsh.exe"]
     ]) {
         assert.deepEqual(JSON.parse(JSON.stringify(logic.inlineSudoSpec(entry))), {
             verb: "open",
@@ -103,6 +103,7 @@ test("ElevationLogic builds a real inline sudo command and rechecks the opt-in",
             args: ["new-tab", "--", "sudo.exe", "--inline", shell]
         });
     }
+    assert.equal(logic.inlineSudoSpec({ id: "wt.exe", name: "Windows Terminal", command: ["wt.exe"] }), null);
 
     const calls = [];
     let inlineEnabled = true;
@@ -114,12 +115,16 @@ test("ElevationLogic builds a real inline sudo command and rechecks the opt-in",
         }
     };
     const owner = { owner: true };
-    const entry = { id: "terminal", name: "Windows Terminal" };
+    const entry = { id: "winps", name: "Windows PowerShell", command: ["powershell.exe"] };
     const queued = logic.launchInlineSudo(backend, entry, owner, true);
     assert.equal(queued.status, "queued");
     assert.equal(calls.length, 1);
     assert.equal(JSON.stringify(calls[0][0].args), JSON.stringify(["new-tab", "--", "sudo.exe", "--inline", "powershell.exe"]));
     assert.equal(calls[0][1], owner);
+
+    const terminal = logic.launchInlineSudo(backend, { id: "terminal", name: "Windows Terminal", command: ["wt.exe"] }, owner, true);
+    assert.equal(terminal.status, "notSupported", "Windows Terminal never gets a substituted shell");
+    assert.equal(calls.length, 1);
 
     inlineEnabled = false;
     const refused = logic.launchInlineSudo(backend, entry, owner, true);
@@ -159,11 +164,10 @@ test("launcher app rows expose native actions and close only after elevation sta
         'objectName: "appItemOpenProperties"',
         'objectName: "appItemOpenSettings"',
         'objectName: "appItemUninstall"',
-        "root.actionInfo.canRunAsAdmin === true",
-        "root.actionInfo.canOpenLocation === true",
-        "root.actionInfo.packaged === true",
-        "root.actionInfo.canUninstall === true",
-        "Boolean(root.actionInfo.canOpenProperties)",
+        "root.actionInfo?.canOpenLocation === true",
+        "root.actionInfo?.packaged === true",
+        "root.actionInfo?.canUninstall === true",
+        "Boolean(root.actionInfo?.canOpenProperties)",
         "Native.AppActions.openProperties(root.modelData.id, root.elevationOwner())",
         "Apps.launchEnabled === true",
         "root.elevationOwner()",
@@ -172,19 +176,21 @@ test("launcher app rows expose native actions and close only after elevation sta
         assert.ok(appItem.includes(marker), `AppItem contains ${marker}`);
     }
 
-    const reportBody = appItem.match(/function reportElevation\(result\): bool \{([\s\S]*?)\n    \}/)?.[1] ?? "";
-    const started = reportBody.indexOf("started: function()");
-    const close = reportBody.indexOf("root.screenState.launcher = false", started);
-    const cancelled = reportBody.indexOf("cancelled: function()");
-    const refused = reportBody.indexOf("refused: function");
+    const launchBody = appItem.match(/function launchElevated\(\): bool \{([\s\S]*?)\n    \}/)?.[1] ?? "";
+    const started = launchBody.indexOf("started: function()");
+    const close = launchBody.indexOf("ShellActionSchema.dismissLauncherSession(session)", started);
+    const cancelled = launchBody.indexOf("cancelled: function()");
+    const refused = launchBody.indexOf("refused: function");
     assert.ok(started >= 0 && close > started, "started closes the launcher");
     assert.ok(cancelled > close && refused > cancelled, "cancelled/refused leave the launcher open");
-
-    const launchBody = appItem.match(/function launchElevated\(\): bool \{([\s\S]*?)\n    \}/)?.[1] ?? "";
-    assert.ok(launchBody.indexOf("runAsAdminDetailed") < launchBody.indexOf("reportElevation"),
-        "the backend receives the owner before the started handler can close the launcher");
-    assert.ok(launchBody.includes("Apps.launchEnabled === true"),
+    assert.ok(!launchBody.slice(cancelled).includes("dismissLauncherSession"), "cancel and refusal keep the session");
+    assert.ok(launchBody.indexOf("captureLauncherSession") < launchBody.indexOf("ElevationLogic.elevate("),
+        "the initiating session is captured before Windows is asked");
+    assert.ok(launchBody.includes("owner: root.elevationOwner()"),
+        "the backend receives the live owner; the started handler runs only after it returns");
+    assert.ok(launchBody.includes("launchEnabled: Apps.launchEnabled === true"),
         "launcher elevation passes the browse-only launch gate");
+    assert.ok(launchBody.includes("ElevationLogic.sharedGate"), "elevation goes through the shared request gate");
     const normalBody = appItem.match(/function launchNormal\(\): void \{([\s\S]*?)\n    \}/)?.[1] ?? "";
     assert.ok(normalBody.includes("if (Apps.launchEnabled !== true)"),
         "the Run helper refuses before dispatch while launching is disabled");

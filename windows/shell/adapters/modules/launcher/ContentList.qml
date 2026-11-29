@@ -73,6 +73,21 @@ Item {
         }
     }
 
+    // Menu key / Shift+F10. Opens the selected app row's menu only when the
+    // presented rows are current; it is never held for a later generation.
+    function openCurrentMenu(): bool {
+        if (!screenState.launcher || requestedMode !== "apps" || !presentationCurrent)
+            return false;
+        const view = appList.item;
+        const index = view?.currentIndex ?? -1;
+        const plan = LauncherActivation.resolveMenu(view?.state ?? "", view?.model?.values ?? [], index,
+            index >= 0 ? view.itemAtIndex(index) : null);
+        if (plan.handler !== "appMenu")
+            return false;
+        plan.item.openContextMenuFromKeyboard();
+        return true;
+    }
+
     function requestQuery(): void {
         queryGeneration++;
         pendingActivation = null;
