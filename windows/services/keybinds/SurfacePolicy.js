@@ -10,9 +10,8 @@
 // long as the shell's keyboard hook. An empty result means Windows handles
 // every surface chord natively.
 //
-// Not wired into the runtime yet: the backend HotkeyManager loads binds only
-// from keybinds.json and consumes a bound chord whether or not a listener is
-// ready, so readiness-gated pass-through needs a backend API first.
+// SurfacePolicyController.js applies the result through the backend's
+// in-memory Hotkeys.setPolicyBinds overlay; keybinds.json is never rewritten.
 
 const MODES = ["caelestia", "windows", "off"];
 
@@ -201,6 +200,10 @@ function bindIdentity(bind) {
     return `${normalizeChord(bind.keys)}|${action}|${detail ?? ""}`;
 }
 
+function releaseIdentity(bind) {
+    return typeof bind.identity === "string" && bind.identity !== "" ? bind.identity : bindIdentity(bind);
+}
+
 function describeBind(bind) {
     const action = String(bind.action ?? "");
     if (bind.description)
@@ -217,12 +220,15 @@ function describeBind(bind) {
 // A user bind is explicit unless it is an unchanged copy of a shipped default.
 // Production seeds keybinds.json with the defaults, so a seeded Super tap
 // launcher bind must not count as a user override of the Start policy.
-// Binds tagged with a surface id are the policy's own output.
+// Binds tagged with a surface id are the policy's own output. The backend's
+// Hotkeys.loadedBinds() marks inherited defaults with an `identity` string and
+// runtime overlay entries with `policy`.
 function explicitUserBinds(userBinds, defaultBinds) {
     const shipped = new Set((Array.isArray(defaultBinds) ? defaultBinds : []).map(bindIdentity));
     return (Array.isArray(userBinds) ? userBinds : [])
         .filter(bind => bind && typeof bind === "object" && normalizeChord(bind.keys) !== "")
-        .filter(bind => typeof bind.surface !== "string")
+        .filter(bind => typeof bind.surface !== "string" && bind.policy !== true)
+        .filter(bind => !(typeof bind.identity === "string" && bind.identity !== ""))
         .filter(bind => bind.submap === undefined || bind.submap === "" || bind.submap === "reset")
         .filter(bind => !shipped.has(bindIdentity(bind)));
 }
@@ -297,8 +303,10 @@ function resolve(options) {
         // them. Explicit user binds were filtered out above and stay put.
         for (const chord of chords) {
             for (const bind of defaults) {
+                // Prefer the backend's default identity, which is what
+                // Hotkeys.setPolicyBinds matches a release selector against.
                 if (normalizeChord(bind.keys) === chord)
-                    release.push({keys: chord, identity: bindIdentity(bind), surface: entry.id});
+                    release.push({keys: chord, identity: releaseIdentity(bind), surface: entry.id});
             }
         }
 
@@ -359,6 +367,6 @@ function applyToBinds(table, resolution) {
     const released = new Set((resolution?.release ?? []).map(item => item.identity));
     const kept = source.filter(bind => bind && typeof bind === "object"
         && typeof bind.surface !== "string"
-        && !released.has(bindIdentity(bind)));
+        && !released.has(releaseIdentity(bind)));
     return kept.concat(resolution?.binds ?? []);
 }
