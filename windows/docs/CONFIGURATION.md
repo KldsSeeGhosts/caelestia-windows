@@ -621,13 +621,13 @@ Caelestia launcher there.
 
 ## Focus follows mouse configuration
 
-`windows.focusFollowsMouse` applies Windows' X-Mouse focus tracking while the
-shell runs. It is off by default and does not touch the Windows-level setting
-until enabled.
+`windows.focusFollowsMouse` enables Caelestia's managed hover focus while the
+shell runs. Hovering skips elevated windows. An explicit click can still focus
+them. The option is off by default.
 
-While Windows focus tracking is active, launcher shortcuts and new tiled
-windows use the monitor under the pointer when they open. Without focus
-tracking, they use the focused monitor.
+While managed hover focus is active, launcher shortcuts and new tiled windows
+use the monitor under the pointer when they open. Without focus tracking,
+they use the focused monitor.
 
 ```json
 {"windows":{"focusFollowsMouse":{"enabled":true,"delay":100,"raise":false}}}
@@ -635,25 +635,14 @@ tracking, they use the focused monitor.
 
 | Field | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `enabled` | bool | `false` | Apply focus tracking while the shell runs. |
+| `enabled` | bool | `false` | Use managed hover focus while the shell runs. |
 | `delay` | int | `100` | Milliseconds before focus changes, clamped to 0-5000. |
 | `raise` | bool | `false` | Bring the focused window to the top. |
 
-The shell reads the current Windows values before the first change and
-restores them when the option is disabled or the shell exits cleanly. A reload's
-replacement QML generation shares the process-wide baseline with the old one, so
-restarting the shell does not lose the originals. The baseline and the values
-the session applies are saved to `runtime\focus-follows-mouse-recovery.json` in
-the profile before the first change, and live delay or raise changes rewrite
-the applied values. After a supervisor restart following a crash, the baseline
-is used only while the system still holds the recorded applied values; if the
-user changed the Windows setting while the shell was down, the file is
-discarded and the live values become the baseline, so a clean exit does not
-restore stale values. Writes do not use `SPIF_UPDATEINIFILE`, so the stored
-Windows preference is unchanged; after a crash or forced kill the recovery file
-(or the next sign-in) restores it. Changes reload live.
-If the option is disabled, the shell never reads or writes the system setting,
-so a user who enables X-Mouse in Windows keeps it.
+Changes reload live. The managed backend temporarily turns off Windows X-Mouse
+if it was on and restores it on disable or a clean shell exit. It does not
+change the stored Windows preference. If the runtime lacks managed hover focus,
+the option is unavailable and the shell leaves the Windows setting alone.
 
 ---
 

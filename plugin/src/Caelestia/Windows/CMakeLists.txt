@@ -69,6 +69,13 @@ if(CAELESTIA_WINDOWS_TESTS)
     target_include_directories(focus-follows-mouse-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Focus")
     target_link_libraries(focus-follows-mouse-tests PRIVATE Qt::Core Qt::Test)
 
+    set(focus_qml_fixture "${CMAKE_CURRENT_SOURCE_DIR}/../../../../windows/tests/fixtures/focus-follows-mouse")
+    add_test(NAME focus-follows-mouse-qml
+        COMMAND "$<TARGET_FILE_DIR:Qt6::qmake>/qmltestrunner${CMAKE_EXECUTABLE_SUFFIX}"
+            -input "${focus_qml_fixture}/tst_focusfollowsmouse.qml" -import "${focus_qml_fixture}/imports")
+    set_tests_properties(focus-follows-mouse-qml PROPERTIES TIMEOUT 60
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
     add_executable(knownfolders-tests test/knownfolders_test.cpp knownfolders.hpp)
     target_include_directories(knownfolders-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(knownfolders-tests PRIVATE Qt::Core Qt::Qml Qt::Test shell32 ole32)
