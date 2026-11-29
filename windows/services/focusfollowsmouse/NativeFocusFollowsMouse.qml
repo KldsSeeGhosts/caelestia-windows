@@ -1,33 +1,34 @@
-import QtQuick
-import Quickshell
-import Caelestia.Windows
+import QtQml
+import Quickshell.Windows
 
-// Loaded only while windows.focusFollowsMouse.enabled is true. The native
-// object is loader-owned, but the applied values are owned process-wide by the
-// plugin: a replacement generation created by a reload shares the old
-// generation's baseline, and the old destructor does not restore it while the
-// replacement is live.
-Item {
+// Each QML engine has its own InputSettings. The backend coordinates live
+// owners across reloads, so releasing this one does not stop its replacement.
+QtObject {
     id: root
 
-    visible: false
-    width: 0
-    height: 0
+    // Older InputSettings implements the same setters with kernel X-Mouse.
+    readonly property var inputSettings: InputSettings
+    readonly property bool supported: root.inputSettings.managedFocusFollowsMouseSupported === true
+    property bool ownsFocus: false
+    readonly property bool applied: root.ownsFocus && root.inputSettings.focusFollowsMouse
 
-    readonly property string recoveryDirectory: Quickshell.env("CAELESTIA_RUNTIME_DIR") || ""
-
-    WindowsFocusFollowsMouse {
-        id: nativeService
-        recoveryDirectory: root.recoveryDirectory
+    function apply(delayMs: int, raise: bool): bool {
+        if (!root.supported)
+            return false;
+        const settings = root.inputSettings;
+        settings.focusFollowsMouseDelayMs = delayMs;
+        settings.raiseOnFocus = raise;
+        settings.focusFollowsMouse = true;
+        root.ownsFocus = settings.focusFollowsMouse;
+        return root.ownsFocus;
     }
 
-    readonly property var nativeInstance: nativeService
-
-    function apply(enabled, delay, raise): bool {
-        return nativeService.apply(enabled, delay, raise);
+    function release(): void {
+        if (!root.ownsFocus)
+            return;
+        root.ownsFocus = false;
+        root.inputSettings.focusFollowsMouse = false;
     }
 
-    function restore(): void {
-        nativeService.restore();
-    }
+    Component.onDestruction: root.release()
 }

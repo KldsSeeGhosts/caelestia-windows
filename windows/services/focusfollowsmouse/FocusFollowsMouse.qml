@@ -11,35 +11,41 @@ import Caelestia.Config
 //   { "windows": { "focusFollowsMouse": {
 //       "enabled": false, "delay": 100, "raise": false } } }
 //
-// While enabled, the loader-owned native object applies Windows' X-Mouse
-// values with SystemParametersInfoW. The plugin keeps one process-wide baseline
-// and one live-controller list, so a reload's new generation reuses the
-// baseline instead of capturing the old generation's applied values, and the
-// old generation's teardown does not restore while the new one is live. The
-// baseline and the applied values are saved to the profile runtime directory
-// before the first write and restored when the option is disabled or the shell
-// exits cleanly. After a crash the saved baseline is used only while the system
-// still holds the recorded applied values; a user change in between discards it.
-// Writes never set SPIF_UPDATEINIFILE, so the stored Windows preference is
-// untouched and the next logon restores it after a crash.
-//
-// The native object is not constructed at all while the option is disabled,
-// so a user who turns on X-Mouse in Windows keeps that setting.
+// Resolve the backend only while the option is enabled.
 QtObject {
     id: root
 
-    readonly property var profileSettings: JSON.parse(
-        JSON.stringify(GlobalConfig.windows.focusFollowsMouse ?? ({})))
+    readonly property var profileSettings: JSON.parse(JSON.stringify(
+        GlobalConfig.windows.focusFollowsMouse ?? ({})))
 
     property bool enabled: false
     property int delay: 100
     property bool raise: false
-    property bool applied: false
-    property string status: "disabled"
-    property string lastError: ""
-    property string lastApplied: ""
     property bool configReady: false
     property bool startupLogged: false
+
+    readonly property var backend: loader.item
+    readonly property bool applied: root.backend?.applied ?? false
+    readonly property string status: {
+        if (!root.enabled)
+            return "disabled";
+        if (loader.status === Loader.Error)
+            return "error";
+        if (!root.backend)
+            return "loading";
+        if (!root.backend.supported)
+            return "unavailable";
+        return root.applied ? "applied" : "error";
+    }
+    readonly property string lastError: {
+        if (root.status === "unavailable")
+            return "The Windows backend does not support managed focus-follows-mouse.";
+        if (root.status !== "error")
+            return "";
+        if (loader.status === Loader.Error)
+            return "The Windows focus-follows-mouse component failed to load.";
+        return "The Windows backend refused to enable managed focus-follows-mouse.";
+    }
 
     function normalizeDelay(value): int {
         if (typeof value !== "number" || !isFinite(value))
@@ -48,31 +54,14 @@ QtObject {
     }
 
     function applyNative(): void {
-        const item = root.nativeLoader.item;
-        if (!item)
+        const backend = root.backend;
+        if (!root.enabled || !backend)
             return;
-        const nativeInstance = item.nativeInstance;
-        if (!root.enabled) {
-            nativeInstance.restore();
-            return;
-        }
-
-        const signature = root.delay + ":" + (root.raise ? 1 : 0);
-        if (nativeInstance.applied && signature === root.lastApplied)
-            return;
-
-        const ok = nativeInstance.apply(true, root.delay, root.raise);
-        root.applied = nativeInstance.applied;
-        root.status = nativeInstance.status;
-        root.lastError = nativeInstance.lastError;
-
-        if (ok) {
-            root.lastApplied = signature;
+        if (backend.apply(root.delay, root.raise)) {
             console.log("CAELESTIA_FOCUS_FOLLOWS_MOUSE enabled=1 delay=" + root.delay
                 + " raise=" + (root.raise ? 1 : 0) + " status=" + root.status);
         } else {
-            root.lastApplied = "";
-            console.log("CAELESTIA_FOCUS_FOLLOWS_MOUSE_ERROR " + root.lastError);
+            console.warn("CAELESTIA_FOCUS_FOLLOWS_MOUSE_ERROR " + root.lastError);
         }
     }
 
@@ -81,38 +70,20 @@ QtObject {
         const enabled = settings.enabled === true;
         const delay = root.normalizeDelay(settings.delay);
         const raise = settings.raise === true;
-        const changed = enabled !== root.enabled || delay !== root.delay || raise !== root.raise;
+        const wasEnabled = root.enabled;
+        const changed = delay !== root.delay || raise !== root.raise;
 
-        root.enabled = enabled;
+        // Release before deactivating the Loader, which can defer destruction.
+        if (wasEnabled && !enabled)
+            root.backend?.release();
         root.delay = delay;
         root.raise = raise;
+        root.enabled = enabled;
 
-        if (!enabled) {
-            if (root.nativeLoader.item) {
-                const nativeInstance = root.nativeLoader.item.nativeInstance;
-                nativeInstance.restore();
-                root.applied = nativeInstance.applied;
-                root.status = nativeInstance.status;
-                root.lastError = nativeInstance.lastError;
-                if (root.status === "error") {
-                    root.lastApplied = "";
-                    console.log("CAELESTIA_FOCUS_FOLLOWS_MOUSE_ERROR " + root.lastError);
-                    return;
-                }
-            }
-            root.applied = false;
-            root.status = "disabled";
-            root.lastError = "";
-            root.lastApplied = "";
-            if (changed)
-                console.log("CAELESTIA_FOCUS_FOLLOWS_MOUSE enabled=0 status=disabled");
-            return;
-        }
-
-        if (root.nativeLoader.item)
+        if (wasEnabled && !enabled)
+            console.log("CAELESTIA_FOCUS_FOLLOWS_MOUSE enabled=0 status=disabled");
+        else if (wasEnabled && changed)
             root.applyNative();
-        else
-            root.status = "loading";
     }
 
     onProfileSettingsChanged: if (root.configReady) root.applyConfiguration()
@@ -121,25 +92,12 @@ QtObject {
         id: loader
 
         active: root.enabled
-        source: root.enabled ? Qt.resolvedUrl("NativeFocusFollowsMouse.qml") : ""
+        source: Qt.resolvedUrl("NativeFocusFollowsMouse.qml")
 
         onLoaded: root.applyNative()
         onStatusChanged: {
-            if (loader.status === Loader.Error) {
-                root.applied = false;
-                root.status = "error";
-                root.lastError = "The Windows focus-follows-mouse component failed to load.";
-            }
-        }
-    }
-
-    readonly property Connections nativeSignals: Connections {
-        target: root.nativeLoader.item ? root.nativeLoader.item.nativeInstance : null
-
-        function onStateChanged(): void {
-            root.applied = target.applied;
-            root.status = target.status;
-            root.lastError = target.lastError;
+            if (loader.status === Loader.Error)
+                console.warn("CAELESTIA_FOCUS_FOLLOWS_MOUSE_ERROR " + root.lastError);
         }
     }
 

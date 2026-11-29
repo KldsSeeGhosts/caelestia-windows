@@ -514,26 +514,20 @@ admission and gaps.
 
 ### Focus follows mouse
 
-`windows.focusFollowsMouse` applies Windows' X-Mouse focus tracking only while
-the shell runs. It is off by default, so the Windows-level setting is left
-alone.
+`windows.focusFollowsMouse` enables Caelestia's managed hover focus while the
+shell runs. Hovering skips elevated windows such as an elevated Task Manager.
+An explicit click can still focus them. The option is off by default.
 
 ```json
 {"windows":{"focusFollowsMouse":{"enabled":true,"delay":100,"raise":false}}}
 ```
 
-`delay` is milliseconds before focus changes (0-5000, default 100); `raise`
-brings the focused window to the top (default false). Changes reload live. The
-shell records the current Windows values before its first change and restores
-them when the option is turned off or the shell quits cleanly. The baseline is
-kept across a live reload and saved under the profile's `runtime` directory
-before any change, so the supervisor's restart after a crash can still restore
-the values instead of leaving tracking on. The values are never written to the
-user profile, so a crash or forced kill cannot leave the stored preference
-changed; the next sign-in restores it. To migrate from the
-old system-wide setup, enable this option and turn off Windows' own X-Mouse
-setting (Settings > Accessibility > Mouse > "Activate a window by hovering over
-it with the mouse").
+`delay` is milliseconds before focus changes, from 0 to 5000, with a default of
+100. `raise` brings the focused window to the top and defaults to false.
+Changes reload live. Caelestia temporarily turns off Windows X-Mouse if it was
+on and restores it on disable or clean exit without changing the stored
+Windows preference. Older runtimes without managed hover focus leave the
+Windows setting alone.
 
 ### Clipboard history
 
@@ -783,7 +777,7 @@ Nexus edits that global file, not per-monitor overlays. If a value is overridden
 | Connected devices (Bluetooth) | Partially supported | Radio on/off, paired-device list, connect/disconnect, forget, per-device battery and address, and a gated pair request. Discoverable, pairable, trusted, blocked and wake settings are not exposed by the backend and are shown disabled; a PIN or passkey prompt is completed in Windows Settings (`ms-settings:bluetooth`). |
 | Audio | Works | Output and input volume/mute, device pickers and per-app volumes, through the same WASAPI/PipeWire-compatible facade the bar popout uses. Needs the audio observation and control opt-ins, which a normal Live start enables; a bounded read-only run shows the devices but refuses every write. |
 | Panels (Dashboard, Taskbar, Launcher, Sidebar, Utilities, plus the workspace/active-window/tray/status-icon/clock sub-pages) | Works | Writes the same `bar`, `dashboard`, `launcher`, `sidebar` and `utilities` keys as Linux and applies them live. Linux-only entries stay inert on Windows: `specialWorkspaceIcons`, and the `lockStatus` / `microphone` / `kbLayout` status icons. |
-| Window management | Works | Tiling enable, Observe/Interactive mode, the tiling-list count, border colours, the three gaps, and focus-follows-mouse enable/delay/raise persist to `windows` in `shell.json`. Tiling changes apply live; the focus-follows-mouse values take effect once the shell includes the focus-follows-mouse service. The include/exclude/float/monitor rules themselves stay in `shell.json`. |
+| Window management | Works | Tiling enable, Observe/Interactive mode, the tiling-list count, border colours, the three gaps, and focus-follows-mouse enable/delay/raise persist to `windows` in `shell.json`. Tiling changes apply live. Focus-follows-mouse changes apply live on runtimes that support managed hover focus. The include/exclude/float/monitor rules themselves stay in `shell.json`. |
 | Apps | Partially supported | "All apps" browses the Windows `shell:AppsFolder` + Start-menu catalog and sets favourites and hidden apps for the launcher, when the app catalog is enabled for the run. Upstream's default-application pickers write `general.apps.*`, which Windows does not use, so they are replaced by a link to `ms-settings:defaultapps`. |
 | Services | Works, one row unavailable | Poll intervals, input increments, visualiser bars, smart scheme, default player and GPU override persist and apply live. Lyrics are not available on Windows, so the lyrics-backend select states that instead of offering a dead choice. |
 | Language & region | Works | UI language, temperature/data/clock units, and the upstream weather-location placeholder. |

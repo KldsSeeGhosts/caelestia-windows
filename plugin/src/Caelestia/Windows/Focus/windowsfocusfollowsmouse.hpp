@@ -19,13 +19,12 @@ public:
     bool setRaise(bool raise) override;
 };
 
-// QML element owned by a Loader in the Windows focus-follows-mouse facade.
-// Constructing it touches nothing; the first apply() reads the current system
-// values, and disabling or destroying it restores them. The Loader is only
-// active while windows.focusFollowsMouse.enabled is true.
+// Legacy X-Mouse controller. Leave the QML name registered for a clear error
+// if an old shell tries to instantiate it alongside managed hover focus.
 class WindowsFocusFollowsMouse: public QObject {
     Q_OBJECT
     QML_ELEMENT
+    QML_UNCREATABLE("Use Quickshell.Windows.InputSettings for managed hover focus")
 
     Q_PROPERTY(bool applied READ applied NOTIFY stateChanged)
     Q_PROPERTY(QString status READ status NOTIFY stateChanged)

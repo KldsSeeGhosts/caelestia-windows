@@ -1,0 +1,2 @@
+module Quickshell.Windows
+singleton InputSettings 1.0 InputSettings.qml
