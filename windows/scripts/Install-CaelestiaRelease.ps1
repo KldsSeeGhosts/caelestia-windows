@@ -13,7 +13,10 @@ param(
     [switch]$PrepareSchemeRuntime,
     # Obtain this digest from trusted release metadata, not the extracted ZIP.
     [ValidatePattern('^[a-fA-F0-9]{64}$')][string]$ExpectedManifestSha256,
-    [switch]$VerifyOnly
+    [switch]$VerifyOnly,
+    # Explicit administrator deployment. Does not install per-user state,
+    # launch the shell, enroll a task or update a deployment in place.
+    [switch]$DeployProtected
 )
 
 $ErrorActionPreference = 'Stop'
@@ -669,7 +672,8 @@ function Test-ReleaseBundle([string]$Root, [string]$ExpectedHash = '') {
         $manifest.backendRevision -ceq '2965cccd7964a00cbe07ada947d4a739e645c723' -or
         $listed.ContainsKey('payload/caelestia-elevated-helper.exe')) {
         if ($manifest.elevatedHelper -cne 'scheduled-task-v1' -or
-            -not $listed.ContainsKey('payload/caelestia-elevated-helper.exe')) {
+            -not $listed.ContainsKey('payload/caelestia-elevated-helper.exe') -or
+            -not $listed.ContainsKey('payload/Caelestia-ElevatedHelper.ps1')) {
             throw 'Incomplete elevated helper package contract.'
         }
     }
@@ -768,7 +772,64 @@ function Test-ReleaseBundle([string]$Root, [string]$ExpectedHash = '') {
     return [pscustomobject]@{ Manifest = $manifest; Sha256 = $manifestHash; PowerShell7Minimum = $ps7Minimum }
 }
 
+function Copy-ReleaseRuntime([string]$Payload, [string]$InstallId, [int]$ProtectedDeployment = 0) {
+    foreach ($entry in $release.files) {
+        if (-not $entry.path.StartsWith('payload/', [StringComparison]::Ordinal)) { continue }
+        $target = Resolve-ReleaseFile $Payload $entry.path.Substring(8)
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
+        [IO.File]::Copy((Resolve-ReleaseFile $BundleRoot $entry.path), $target)
+        if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $entry.sha256) {
+            throw 'Release changed during copying; activation was refused.'
+        }
+    }
+    $shellPath = Join-Path $Payload 'shell\shell.qml'
+    $shell = [IO.File]::ReadAllText($shellPath)
+    # Relocate only the three verified profile pragmas, then record the output.
+    $header = "//@ pragma DataDir @CAELESTIA_PROFILE@/data`n//@ pragma StateDir @CAELESTIA_PROFILE@/state`n//@ pragma CacheDir @CAELESTIA_PROFILE@/cache`n"
+    $profileQml = $ProfileRoot.Replace('\', '/')
+    $replacement = "//@ pragma DataDir $profileQml/data`n//@ pragma StateDir $profileQml/state`n//@ pragma CacheDir $profileQml/cache`n"
+    [IO.File]::WriteAllText($shellPath, ($replacement + $shell.Substring($header.Length)), [Text.UTF8Encoding]::new($false))
+    $shellHash = (Get-FileHash -LiteralPath $shellPath -Algorithm SHA256).Hash
+    $sourcesPath = Join-Path $Payload 'shell\sources.json'
+    $sources = Get-Content -LiteralPath $sourcesPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $shellEntries = @($sources | Where-Object { $_.staged -eq 'shell.qml' })
+    if ($shellEntries.Count -ne 1) { throw 'Invalid production staging record.' }
+    $shellEntries[0].stagedSha256 = $shellHash
+    $sources | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $sourcesPath -Encoding UTF8
+    [IO.File]::Copy((Join-Path $BundleRoot 'release.json'), (Join-Path $Payload 'release-manifest.json'))
+    if ((Get-FileHash -LiteralPath "$Payload\release-manifest.json" -Algorithm SHA256).Hash -ne $verifiedManifestHash) {
+        throw 'Release manifest changed during copying.'
+    }
+    [ordered]@{
+        product = 'caelestia-windows'; version = 1; prefix = $Prefix; profile = $ProfileRoot
+        installId = $InstallId; sourceRevision = $release.sourceRevision
+        protectedDeployment = $ProtectedDeployment
+        backendRevision = $release.backendRevision
+        glazierRevision = $(if ($captureRelease) { $captureRelease.originRevision } else { $release.dependencies.glazier.revision })
+        captureSourcePath = $(if ($captureRelease) { $captureRelease.path } else { '' })
+        captureSourceRevision = $(if ($captureRelease) { $captureRelease.sourceRevision } else { '' })
+        captureOriginRevision = $(if ($captureRelease) { $captureRelease.originRevision } else { '' })
+        captureCargoLockSha256 = $(if ($captureRelease) { $captureRelease.cargoLockSha256 } else { '' })
+        captureExecutable = $captureExecutable
+        captureSha256 = $(if ($captureRelease) { (Get-FileHash -LiteralPath "$Payload\$captureExecutable" -Algorithm SHA256).Hash.ToLowerInvariant() } else { '' })
+        executableSha256 = (Get-FileHash -LiteralPath "$Payload\qs.exe" -Algorithm SHA256).Hash
+        glazierSha256 = (Get-FileHash -LiteralPath "$Payload\$captureExecutable" -Algorithm SHA256).Hash
+        releaseId = $release.releaseId
+        appVersion = $release.appVersion
+        profileSchema = $release.profileSchema
+        releaseManifestSha256 = $verifiedManifestHash
+        relocatedShellSha256 = $shellHash
+        relocatedSourcesSha256 = (Get-FileHash -LiteralPath $sourcesPath -Algorithm SHA256).Hash
+        powerShellMinimumVersion = $(if ($null -ne $powerShell7Minimum) { $powerShell7Minimum.ToString() } else { '' })
+    } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$Payload\install.json" -Encoding UTF8
+}
+
 $BundleRoot = Assert-ReleaseDirectory $BundleRoot
+$powerShell7Minimum = $null
+if ($DeployProtected -and ($VerifyOnly -or -not $ExpectedManifestSha256 -or -not $PSBoundParameters.ContainsKey('Prefix') -or
+    -not $ProfileRoot -or $Restart -or $Autostart -or $DesktopShortcut -or $InstallPrerequisites -or $PrepareSchemeRuntime)) {
+    throw '-DeployProtected requires a trusted -ExpectedManifestSha256, explicit -Prefix and -ProfileRoot, and no launch, prerequisite, integration or scheme actions.'
+}
 $verified = Test-ReleaseBundle $BundleRoot $ExpectedManifestSha256
 $release = $verified.Manifest
 $captureRelease = if ($release.dependencies.PSObject.Properties['capture']) { $release.dependencies.capture } else { $null }
@@ -778,6 +839,40 @@ if ((Get-FileHash -LiteralPath (Join-Path $BundleRoot 'release.json') -Algorithm
     throw 'Release manifest changed during verification.'
 }
 if ($VerifyOnly) { $release; return }
+if ($DeployProtected) {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    if (-not [Security.Principal.WindowsPrincipal]::new($identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) -or
+        $release.elevatedHelper -cne 'scheduled-task-v1' -or [Environment]::OSVersion.Version.Build -lt 22000) {
+        throw 'Protected deployment requires Windows 11, an elevated administrator and a release that includes the elevated helper.'
+    }
+    # Execute only the exact bytes from the authenticated manifest. Do not
+    # dot-source mutable inputs or run the existing per-user install as admin.
+    $helperPath = 'payload/Caelestia-ElevatedHelper.ps1'
+    $entry = $release.files | Where-Object { $_.path -ceq $helperPath }
+    $bytes = [IO.File]::ReadAllBytes((Resolve-ReleaseFile $BundleRoot $helperPath))
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $digest = [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '') } finally { $sha.Dispose() }
+    if ($digest -ne $entry.sha256) { throw 'Protected deployment management script changed during verification.' }
+    . ([scriptblock]::Create([Text.Encoding]::UTF8.GetString($bytes)))
+    Assert-CaelestiaProtectedDirectory $BundleRoot
+    Assert-CaelestiaProtectedDirectory $Prefix
+    $ProfileRoot = Assert-ReleaseDirectory $ProfileRoot
+    foreach ($other in @($ProfileRoot, $BundleRoot)) {
+        if ($other -eq $Prefix -or $other.StartsWith($Prefix + '\', [StringComparison]::OrdinalIgnoreCase) -or
+            $Prefix.StartsWith($other + '\', [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'The protected deployment, profile, and bundle must be separate, non-nested directories.'
+        }
+    }
+    if ([IO.Directory]::EnumerateFileSystemEntries($Prefix).GetEnumerator().MoveNext()) {
+        throw '-DeployProtected requires a new, empty administrator-protected destination directory.'
+    }
+    $powerShell7Minimum = $verified.PowerShell7Minimum
+    Copy-ReleaseRuntime $Prefix ([guid]::NewGuid().ToString('N')) -ProtectedDeployment 1
+    Assert-CaelestiaProtectedDeployment $Prefix
+    Assert-CaelestiaProtectedTree $Prefix
+    Write-Output "Protected Caelestia deployed: $Prefix. Start it without elevation using Start-Caelestia.ps1."
+    return
+}
 # The bundle is fully verified at this point, so its shared installer library
 # is trusted. Elevation is refused before prerequisite downloads or any per-user
 # state is touched; VerifyOnly remains a data-only diagnostic on elevated hosts.
@@ -838,56 +933,7 @@ try {
     New-Item -ItemType Directory -Path $payload | Out-Null
     [ordered]@{ product = 'caelestia-windows'; prefix = $Prefix; pid = $PID } |
         ConvertTo-Json | Set-Content -LiteralPath "$payload\.caelestia-staging.json" -Encoding UTF8
-    foreach ($entry in $release.files) {
-        if (-not $entry.path.StartsWith('payload/', [StringComparison]::Ordinal)) { continue }
-        $relative = $entry.path.Substring(8)
-        $target = Resolve-ReleaseFile $payload $relative
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-        [IO.File]::Copy((Resolve-ReleaseFile $BundleRoot $entry.path), $target)
-        if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $entry.sha256) {
-            throw 'Release changed during copying; activation was refused.'
-        }
-    }
-    $shellPath = Join-Path $payload 'shell\shell.qml'
-    $shell = [IO.File]::ReadAllText($shellPath)
-    # Only the three exact, verified header lines are transformed. Retain the
-    # original manifest plus explicit destination hashes, never skip a hash.
-    $header = "//@ pragma DataDir @CAELESTIA_PROFILE@/data`n//@ pragma StateDir @CAELESTIA_PROFILE@/state`n//@ pragma CacheDir @CAELESTIA_PROFILE@/cache`n"
-    $profileQml = $ProfileRoot.Replace('\', '/')
-    $replacement = "//@ pragma DataDir $profileQml/data`n//@ pragma StateDir $profileQml/state`n//@ pragma CacheDir $profileQml/cache`n"
-    [IO.File]::WriteAllText($shellPath, ($replacement + $shell.Substring($header.Length)), [Text.UTF8Encoding]::new($false))
-    $shellHash = (Get-FileHash -LiteralPath $shellPath -Algorithm SHA256).Hash
-    $sourcesPath = Join-Path $payload 'shell\sources.json'
-    $sources = Get-Content -LiteralPath $sourcesPath -Raw -Encoding UTF8 | ConvertFrom-Json
-    $shellEntries = @($sources | Where-Object { $_.staged -eq 'shell.qml' })
-    if ($shellEntries.Count -ne 1) { throw 'Invalid production staging record.' }
-    $shellEntries[0].stagedSha256 = $shellHash
-    $sources | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $sourcesPath -Encoding UTF8
-    [IO.File]::Copy((Join-Path $BundleRoot 'release.json'), (Join-Path $payload 'release-manifest.json'))
-    if ((Get-FileHash -LiteralPath "$payload\release-manifest.json" -Algorithm SHA256).Hash -ne $verifiedManifestHash) {
-        throw 'Release manifest changed during copying.'
-    }
-    [ordered]@{
-        product = 'caelestia-windows'; version = 1; prefix = $Prefix; profile = $ProfileRoot
-        installId = $context.InstallId; sourceRevision = $release.sourceRevision
-        backendRevision = $release.backendRevision
-        glazierRevision = $(if ($captureRelease) { $captureRelease.originRevision } else { $release.dependencies.glazier.revision })
-        captureSourcePath = $(if ($captureRelease) { $captureRelease.path } else { '' })
-        captureSourceRevision = $(if ($captureRelease) { $captureRelease.sourceRevision } else { '' })
-        captureOriginRevision = $(if ($captureRelease) { $captureRelease.originRevision } else { '' })
-        captureCargoLockSha256 = $(if ($captureRelease) { $captureRelease.cargoLockSha256 } else { '' })
-        captureExecutable = $captureExecutable
-        captureSha256 = $(if ($captureRelease) { (Get-FileHash -LiteralPath "$payload\$captureExecutable" -Algorithm SHA256).Hash.ToLowerInvariant() } else { '' })
-        executableSha256 = (Get-FileHash -LiteralPath "$payload\qs.exe" -Algorithm SHA256).Hash
-        glazierSha256 = (Get-FileHash -LiteralPath "$payload\$captureExecutable" -Algorithm SHA256).Hash
-        releaseId = $release.releaseId
-        appVersion = $release.appVersion
-        profileSchema = $release.profileSchema
-        releaseManifestSha256 = (Get-FileHash -LiteralPath "$payload\release-manifest.json" -Algorithm SHA256).Hash
-        relocatedShellSha256 = $shellHash
-        relocatedSourcesSha256 = (Get-FileHash -LiteralPath $sourcesPath -Algorithm SHA256).Hash
-        powerShellMinimumVersion = $(if ($null -ne $powerShell7Minimum) { $powerShell7Minimum.ToString() } else { '' })
-    } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$payload\install.json" -Encoding UTF8
+    Copy-ReleaseRuntime $payload $context.InstallId
     Remove-Item -LiteralPath "$payload\.caelestia-staging.json"
     Write-CaelestiaProfileOwner $ProfileRoot $Prefix $context.InstallId $context.ProfileExclusive
     if ($PrepareSchemeRuntime) {

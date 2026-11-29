@@ -262,6 +262,7 @@ function Invoke-CaelestiaUpdateInstall([string]$Prefix, [string]$ExpectedCurrent
     if (-not $workerLock) { throw 'An installation, rollback or uninstall is already in progress.' }
     try {
     $record = Read-CaelestiaInstall $Prefix
+    if ($record.protectedDeployment -eq 1) { throw 'Nexus cannot update a protected deployment. An administrator must deploy the new release separately.' }
     if ($record.version -ne 2 -or $record.current -cne $ExpectedCurrent) { throw 'The selected version changed.' }
     $current = Read-CaelestiaInstall (Get-CaelestiaVersionPrefix $Prefix $record.current)
     if ((Get-CaelestiaUpdateChannel) -cne $Channel) { throw 'The requested update feed is not supported.' }

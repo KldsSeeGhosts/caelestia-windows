@@ -4,6 +4,7 @@
   "signedFiles": [
     "Install-CaelestiaRelease.ps1",
     "payload/Banner-Suppression.ps1",
+    "payload/Caelestia-ElevatedHelper.ps1",
     "payload/Caelestia-InstallCommon.ps1",
     "payload/Caelestia-Launcher.ps1",
     "payload/Caelestia-SemVer.ps1",

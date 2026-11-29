@@ -66,7 +66,7 @@
              product-name="Caelestia Windows" product-version="${productVersion}">
       <authenticode-sign hash-algorithm="sha256" description="Caelestia Windows QML module" description-url="https://github.com/KldsSeeGhosts/caelestia-windows" />
     </pe-file>
-    <!-- The bundle-root bootstrap plus the 17 payload maintenance scripts. -->
+    <!-- The bundle-root bootstrap plus the payload maintenance scripts. -->
     <powershell-file-set>
       <include path="caelestia-windows-*-windows-x64/Install-CaelestiaRelease.ps1" />
       <include path="caelestia-windows-*-windows-x64/payload/*.ps1" max-matches="unbounded" />

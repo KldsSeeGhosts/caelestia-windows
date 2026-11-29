@@ -158,6 +158,10 @@ $installRoot = if ($record.installRoot) { [string]$record.installRoot } else { $
 $profile = Resolve-CaelestiaDirectory $record.profile
 $stage = Join-Path $Prefix 'shell'
 $exe = Join-Path $Prefix 'qs.exe'
+$protectedDeployment = $record.protectedDeployment -eq 1
+if ($protectedDeployment -and $Command -in @('Start', 'Restart')) {
+    Assert-CaelestiaInstallerNotElevated
+}
 
 # A healthy owner refreshes its status every tick. Only a stale owner of this
 # profile is eligible for bounded recovery during Start.
@@ -172,6 +176,13 @@ if ($Command -in @('State', 'Restart', 'Settings')) {
     if ($Command -eq 'Settings') { $null = Invoke-CaelestiaIpc $Prefix settings; return }
     $reloadClock = [Diagnostics.Stopwatch]::StartNew()
     $previous = (Invoke-CaelestiaIpc $Prefix restart).Trim()
+    if ($protectedDeployment) {
+        try {
+            $taskScript = Join-Path $Prefix 'Caelestia-ElevatedHelper.ps1'
+            $arguments = '-NoLogo -NoProfile -NonInteractive -File "' + $taskScript + '" -Action Trigger -SkipIfRunning'
+            Start-Process -FilePath (Get-WindowsPowerShellPath) -ArgumentList $arguments -WindowStyle Hidden -ErrorAction Stop
+        } catch { Write-Verbose 'Could not request the optional elevated helper.' }
+    }
     Write-Verbose ('Reload IPC acknowledged after {0:N3}s.' -f $reloadClock.Elapsed.TotalSeconds)
     # New shells return the retired generation with the restart acknowledgement,
     # saving a separate preflight IPC round trip. Old shells return no value.
@@ -276,6 +287,8 @@ $info.EnvironmentVariables['CAELESTIA_INSTALL_ROOT'] = $installRoot
 $info.EnvironmentVariables['CAELESTIA_POWERSHELL'] = Get-CaelestiaPayloadPowerShellPath $Prefix
 $info.EnvironmentVariables['CAELESTIA_VERSION_ID'] = [string]$record.versionId
 $info.EnvironmentVariables['CAELESTIA_PAYLOAD_ROOT'] = $Prefix
+$info.EnvironmentVariables['CAELESTIA_PROTECTED_DEPLOYMENT'] = $(if ($protectedDeployment) { '1' } else { '0' })
+$info.EnvironmentVariables['CAELESTIA_ELEVATED_HELPER_POWERSHELL'] = $(if ($protectedDeployment) { Get-WindowsPowerShellPath } else { '' })
 $info.EnvironmentVariables['CAELESTIA_SOURCE_REVISION'] = [string]$record.sourceRevision
 foreach ($directory in @('config', 'state', 'data', 'cache')) {
     $info.EnvironmentVariables["XDG_$($directory.ToUpperInvariant())_HOME"] = Join-Path $profile $directory
@@ -445,7 +458,8 @@ if ($Smoke) {
 } else {
     $supervised = & (Join-Path $PSScriptRoot 'Start-DesktopShell.ps1') -StartInfo $info `
         -StateDirectory (Join-Path $profile ('runtime\supervisor-' + [guid]::NewGuid().ToString('N'))) `
-        -ConfigPath $supervisorConfig -InstallPrefix $Prefix -StdoutPath $stdoutPath -StderrPath $stderrPath
+        -ConfigPath $supervisorConfig -InstallPrefix $Prefix -StdoutPath $stdoutPath -StderrPath $stderrPath `
+        -TriggerElevatedHelper:$protectedDeployment
     $process = $supervised.Watchdog
     # Takeover readiness can include fullscreen-occluded panels without frames.
     # Preserve the pre-takeover launcher contract: strict IPC readiness failure

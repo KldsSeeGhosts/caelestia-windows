@@ -189,6 +189,7 @@ try {
     foreach ($script in @('Caelestia-SemVer.ps1', 'Caelestia-UpdateTrust.ps1', 'Caelestia-Update.ps1', 'Caelestia-UpdateSecurity.cs')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $script) -Destination $payload
     }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Caelestia-ElevatedHelper.ps1') -Destination $payload
     Copy-Item -LiteralPath "$repoRoot\windows\release\version.json", "$repoRoot\windows\release\update-trust.json" -Destination $payload
     New-Item -ItemType Directory -Path "$payload\docs", "$payload\support" | Out-Null
     Copy-Item -LiteralPath "$repoRoot\windows\docs\SUPPORT-BUNDLE.md" -Destination "$payload\docs"

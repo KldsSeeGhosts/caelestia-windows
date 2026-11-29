@@ -24,6 +24,27 @@ $record = Read-CaelestiaInstall $Prefix
 if ($record.installRoot -and -not (Test-CaelestiaSamePath $record.installRoot $Prefix)) {
     throw "Do not uninstall an immutable version directory. Run the stable-root copy: $($record.installRoot)\Uninstall-Caelestia.ps1"
 }
+if ($record.protectedDeployment -eq 1) {
+    # This deployment has no per-user integration. Do not run the normal
+    # uninstaller's profile or restart operations under an administrator token.
+    if ($Purge -or $AskPurge) { throw 'Protected uninstall preserves the user profile. Remove it separately as its owner.' }
+    $helperScript = Join-Path $Prefix 'Caelestia-ElevatedHelper.ps1'
+    # Only the deployment's own uninstaller may load its sibling management
+    # script. A repository or per-user copy must not load a supplied prefix.
+    if (-not (Test-CaelestiaSamePath $PSScriptRoot $Prefix)) {
+        throw 'Use Uninstall-Caelestia.ps1 from the protected deployment itself.'
+    }
+    . $helperScript
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $administrator = [Security.Principal.WindowsPrincipal]::new($identity).IsInRole(
+        [Security.Principal.WindowsBuiltInRole]::Administrator)
+    if (-not $administrator -or @(Get-CaelestiaProcesses $Prefix).Count) {
+        throw 'Quit the protected shell as its user, then run its uninstaller as an administrator.'
+    }
+    Remove-CaelestiaProtectedDeployment $Prefix $identity.User.Value $administrator
+    Write-Output "Uninstalled protected Caelestia: $Prefix. The user profile was preserved."
+    return
+}
 $profile = Resolve-CaelestiaDirectory $record.profile
 if ($profile -eq $Prefix -or $Prefix.StartsWith($profile + '\', [StringComparison]::OrdinalIgnoreCase) -or $profile.StartsWith($Prefix + '\', [StringComparison]::OrdinalIgnoreCase)) {
     throw 'Installation and profile must be separate directories.'
