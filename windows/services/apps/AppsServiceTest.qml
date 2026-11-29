@@ -322,17 +322,30 @@ QtObject {
         const blockedElevation = ElevationLogic.runAsAdminDetailed(nativeActionFake, "terminal", null, false);
         check(blockedElevation.status === "refused" && elevationDispatches === 0,
             "browse-only elevation never dispatches");
-        const blockedInline = ElevationLogic.launchInlineSudo(nativeActionFake, terminal, null, false);
+        // Inline sudo needs an entry that names a supported shell. The generic
+        // terminal fake launches terminal-app.exe, which is not one.
+        const pwshShell = {
+            id: "pwsh", name: "PowerShell 7",
+            execString: "C:/Program Files/PowerShell/7/pwsh.exe",
+            command: ["C:/Program Files/PowerShell/7/pwsh.exe", "-NoLogo"],
+            workingDirectory: "C:/Tools"
+        };
+        const blockedInline = ElevationLogic.launchInlineSudo(nativeActionFake, pwshShell, null, false);
         check(blockedInline.status === "refused" && shellDispatches === 0,
             "browse-only inline sudo never dispatches");
-        const allowedInline = ElevationLogic.launchInlineSudo(nativeActionFake, terminal, null, true);
+        const genericInline = ElevationLogic.launchInlineSudo(nativeActionFake, terminal, null, true);
+        check(genericInline.status === "notSupported" && shellDispatches === 0,
+            "a non-shell terminal entry is refused for inline sudo instead of falling back to powershell.exe");
+        const allowedInline = ElevationLogic.launchInlineSudo(nativeActionFake, pwshShell, null, true);
         check(allowedInline.status === "started" && shellDispatches === 1,
             "enabled inline sudo dispatches once");
         check(lastInlineSpec.target === "wt.exe"
-            && JSON.stringify(lastInlineSpec.args) === JSON.stringify(["new-tab", "--", "sudo.exe", "--inline", "powershell.exe"]),
-            "inline sudo passes an explicit shell command");
+            && JSON.stringify(lastInlineSpec.args) === JSON.stringify(["new-tab", "--", "sudo.exe", "--inline",
+                "C:/Program Files/PowerShell/7/pwsh.exe", "-NoLogo"])
+            && lastInlineSpec.workingDir === "C:/Tools",
+            "inline sudo runs the selected shell with its arguments and working directory");
         inlineSudoEnabled = false;
-        const staleInline = ElevationLogic.launchInlineSudo(nativeActionFake, terminal, null, true);
+        const staleInline = ElevationLogic.launchInlineSudo(nativeActionFake, pwshShell, null, true);
         check(staleInline.status === "refused" && staleInline.inlineSudoEnabled === false
             && shellDispatches === 1,
             "click-time inline sudo recheck blocks dispatch");

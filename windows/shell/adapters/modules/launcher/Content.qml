@@ -40,6 +40,15 @@ Item {
         });
     }
 
+    function isMenuKeyEvent(event): bool {
+        return ElevationLogic.isMenuKey(event.key, event.modifiers, {
+            menuKey: Qt.Key_Menu,
+            f10Key: Qt.Key_F10,
+            shiftModifier: Qt.ShiftModifier,
+            keypadModifier: Qt.KeypadModifier
+        });
+    }
+
     implicitWidth: listWrapper.width + padding * 2
     implicitHeight: search.height + listWrapper.height + padding + search.anchors.bottomMargin
 
@@ -113,6 +122,12 @@ Item {
                 event.accepted = true;
                 if (!event.isAutoRepeat)
                     root.launchCurrentAppElevated();
+                return;
+            }
+            if (root.isMenuKeyEvent(event)) {
+                event.accepted = true;
+                if (!event.isAutoRepeat)
+                    list.openCurrentMenu();
                 return;
             }
             if (!GlobalConfig.launcher.vimKeybinds)

@@ -134,12 +134,13 @@ QtObject {
 
     function setup(): void {
         try {
+            // Inline sudo needs a shell entry; it opens that shell, not a guess.
             terminalEntry = entryComponent.createObject(test, {
-                id: "windows-terminal",
-                name: "Windows Terminal",
-                comment: "Terminal",
-                execString: "wt.exe",
-                command: ["wt.exe"],
+                id: "powershell-7",
+                name: "PowerShell 7",
+                comment: "Shell",
+                execString: "pwsh.exe",
+                command: ["C:/Program Files/PowerShell/7/pwsh.exe", "-NoLogo"],
                 icon: "utilities-terminal"
             });
             check(terminalEntry !== null, "fixture desktop entry is created");
@@ -222,10 +223,26 @@ QtObject {
             check(actions.lastSpec?.target === "wt.exe"
                 && (actions.lastSpec?.args ?? []).indexOf("--inline") >= 0,
                 "inline sudo uses Windows Terminal inline sudo arguments");
+            check(JSON.stringify(actions.lastSpec?.args ?? []) === JSON.stringify(
+                ["new-tab", "--", "sudo.exe", "--inline", "C:/Program Files/PowerShell/7/pwsh.exe", "-NoLogo"]),
+                "inline sudo opens the selected PowerShell 7 entry with its arguments");
+            check(String(inline.text).indexOf("PowerShell 7") >= 0, "inline sudo names the shell it opens");
 
             properties.activate();
             check(actions.openPropertiesCalls === propertyCalls + 2,
                 "Properties reaches Windows while launching is enabled");
+
+            // Windows Terminal names no shell: no inline action, and the
+            // separate elevated window keeps the selected entry.
+            const wt = entryComponent.createObject(test, {
+                id: "windows-terminal", name: "Windows Terminal", execString: "wt.exe", command: ["wt.exe"]
+            });
+            catalog.applications = ({ values: [terminalEntry, wt] });
+            page.app = wt;
+            check(inline.visible === false, "Windows Terminal gets no guessed inline shell");
+            admin.activate();
+            check(actions.lastEntryId === "windows-terminal", "Windows Terminal elevates its own entry");
+            page.app = terminalEntry;
 
             Apps.launchEnabledOverride = false;
             check(run.visible === false && admin.visible === false && inline.visible === false,

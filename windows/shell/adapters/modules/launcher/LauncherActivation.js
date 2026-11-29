@@ -84,6 +84,22 @@ function resolve(state, kind, entries, index, item) {
     }
 }
 
+// Decide whether the Menu key or Shift+F10 may open the row menu. Only a
+// presented app row whose delegate still holds the same entry has one.
+function resolveMenu(state, entries, index, item) {
+    const values = entries ?? [];
+    if (state !== "apps")
+        return { handler: "none", reason: "no-menu" };
+    if (!(index >= 0 && index < values.length))
+        return { handler: "none", reason: "no-row" };
+    const entry = values[index];
+    if (!entry || typeof entry !== "object" || typeof entry.onClicked === "function")
+        return { handler: "none", reason: "not-an-app" };
+    if (!item || typeof item.openContextMenuFromKeyboard !== "function" || !sameEntry(item.modelData, entry))
+        return { handler: "none", reason: "no-menu-row" };
+    return { handler: "appMenu", entry: entry, item: item };
+}
+
 // One pending keyboard activation, tied to the query generation it was made
 // for. A newer request replaces an older one.
 function makePending(generation, kind) {

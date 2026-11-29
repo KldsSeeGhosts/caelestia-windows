@@ -7,10 +7,12 @@ import Caelestia
 import Caelestia.Config
 import Caelestia.I18n
 import qs.components
+import qs.components.controls as Controls
 import qs.services
 import qs.utils
 import qs.modules.launcher.services
 import "../../../windows/services/apps/ElevationLogic.js" as ElevationLogic
+import "../../../windows/services/apps/ShellActionSchema.js" as ShellActionSchema
 
 // Windows launcher application row. Upstream keeps its Linux item; this adapter
 // adds the native shell verbs that Windows exposes for an installed app.
@@ -37,7 +39,22 @@ Item {
         return detail ? name + ", " + detail : name;
     }
 
-    property var actionInfo: ({})
+    // null until AppActions.info() has been read for this row. The backend
+    // answers at once; on a shortcut-cache miss it reports propertiesPending
+    // and later emits appInfoUpdated (#79). Older runtimes have neither.
+    property var actionInfo: null
+    // "", "pending", "cancelled" or "refused": the last elevation outcome
+    // for this row, shown in the selected-row hint.
+    property string elevationState: ""
+    readonly property bool asyncInfo: Native.AppActions !== null && Native.AppActions !== undefined
+        && Native.AppActions.catalogGeneration !== undefined
+    readonly property var adminState: ElevationLogic.adminAvailability(root.actionInfo, {
+        launchEnabled: Apps.launchEnabled === true,
+        backendAvailable: typeof Native.AppActions?.runAsAdminDetailed === "function",
+        pending: root.elevationState === "pending"
+    })
+    readonly property var hint: ElevationLogic.selectedHint(root.elevationState, root.adminState.enabled)
+    readonly property string identityLabel: ElevationLogic.adminWindowLabel(root.modelData)
 
     function elevationOwner(): var {
         return root.ListView.view ?? root;
@@ -53,34 +70,141 @@ Item {
         }
     }
 
+    function refreshActionInfo(): void {
+        root.actionInfo = root.readActionInfo();
+    }
+
+    // Selecting a row reads capability only from a runtime whose info() never
+    // blocks. Older runtimes are read when the menu opens, after it shows.
+    function ensureActionInfo(): void {
+        if (root.actionInfo === null
+            || ElevationLogic.isInfoStale(root.actionInfo, Native.AppActions?.catalogGeneration))
+            root.refreshActionInfo();
+    }
+
+    // Opens at once with whatever info the row holds; the capability lookup
+    // runs after, so the menu never waits on it.
     function openContextMenu(position): void {
-        actionInfo = readActionInfo();
         menuLoader.menuX = position?.x ?? 0;
         menuLoader.menuY = position?.y ?? 0;
         menuLoader.active = true;
+        Qt.callLater(root.ensureActionInfo);
     }
 
-    function reportElevation(result): bool {
-        const outcome = ElevationLogic.report(result, {
+    // Menu key and Shift+F10 open the menu at the overflow button.
+    function openContextMenuFromKeyboard(): void {
+        const point = overflow.mapToItem(root, 0, overflow.height);
+        root.openContextMenu({ x: point.x, y: point.y });
+    }
+
+    function adminReasonText(reason): string {
+        switch (reason) {
+        case "launching is off":
+            return Tr.tr("launching is off");
+        case "unavailable here":
+            return Tr.tr("unavailable here");
+        case "waiting for Windows":
+            return Tr.tr("waiting for Windows");
+        case "checking":
+            return Tr.tr("checking");
+        case "this app does not allow it":
+            return Tr.tr("this app does not allow it");
+        default:
+            return Tr.tr("not supported for this app");
+        }
+    }
+
+    function hintText(): string {
+        switch (root.hint.state) {
+        case "pending":
+            return Tr.tr("Waiting for administrator approval");
+        case "cancelled":
+            return Tr.tr("Elevation cancelled");
+        case "refused":
+            return Tr.tr("Elevation refused");
+        }
+        const parts = [];
+        for (const chord of root.hint.chords) {
+            if (chord === "open")
+                parts.push(Tr.tr("Enter open"));
+            else if (chord === "admin")
+                parts.push(Tr.tr("Ctrl+Shift+Enter admin"));
+        }
+        return parts.join("  ·  ");
+    }
+
+    function clearElevationState(): void {
+        if (root.elevationState !== "pending")
+            root.elevationState = "";
+    }
+
+    // ShellExecuteExW must receive this item's HWND while the launcher is still
+    // open and owns the foreground. Closing is strictly a started-result effect
+    // and closes only the launcher session that made the request.
+    function launchElevated(): bool {
+        const session = ShellActionSchema.captureLauncherSession(root.screenState);
+        const outcome = ElevationLogic.elevate(ElevationLogic.sharedGate, {
+            appActions: Native.AppActions,
+            entryId: root.modelData?.id ?? "",
+            owner: root.elevationOwner(),
+            launchEnabled: Apps.launchEnabled === true
+        }, {
+            pending: function() {
+                root.elevationState = "pending";
+            },
             started: function() {
-                root.screenState.launcher = false;
+                root.elevationState = "";
+                Toaster.toast(Tr.tr("Started as administrator"),
+                    Tr.tr("%1 opened in a separate elevated window.").arg(root.modelData?.name ?? Tr.tr("The application")),
+                    "admin_panel_settings", Toast.Info);
+                ShellActionSchema.dismissLauncherSession(session);
             },
             cancelled: function() {
+                root.elevationState = "cancelled";
+                hintReset.restart();
                 Toaster.toast(Tr.tr("Elevation cancelled"), Tr.tr("The application was not started as administrator."), "info", Toast.Info);
             },
             refused: function(message) {
+                root.elevationState = "refused";
+                hintReset.restart();
                 Toaster.toast(Tr.tr("Elevation unavailable"), message, "admin_panel_settings", Toast.Warning);
             }
         });
         return outcome.status === "started";
     }
 
-    // ShellExecuteExW must receive this item's HWND while the launcher is still
-    // open and owns the foreground. Closing is strictly a started-result effect.
-    function launchElevated(): bool {
-        const result = ElevationLogic.runAsAdminDetailed(
-            Native.AppActions, root.modelData?.id ?? "", root.elevationOwner(), Apps.launchEnabled === true);
-        return root.reportElevation(result);
+    ListView.onIsCurrentItemChanged: {
+        if (root.ListView.isCurrentItem && root.asyncInfo)
+            root.ensureActionInfo();
+    }
+    Component.onCompleted: {
+        if (root.ListView.isCurrentItem && root.asyncInfo)
+            Qt.callLater(root.ensureActionInfo);
+    }
+
+    Timer {
+        id: hintReset
+
+        interval: 4000
+        onTriggered: root.clearElevationState()
+    }
+
+    Connections {
+        target: Native.AppActions
+        ignoreUnknownSignals: true
+
+        function onAppInfoUpdated(entryId, requestId, catalogGeneration, info): void {
+            const merged = ElevationLogic.mergeAppInfo(root.actionInfo, root.modelData?.id ?? "",
+                entryId, requestId, catalogGeneration, info);
+            if (merged)
+                root.actionInfo = merged;
+        }
+
+        function onCatalogGenerationChanged(): void {
+            // Re-read lazily: only rows a user is looking at need it.
+            if (root.actionInfo !== null && (root.ListView.isCurrentItem || menuLoader.active))
+                Qt.callLater(root.ensureActionInfo);
+        }
     }
 
     function launchNormal(): void {
@@ -165,32 +289,40 @@ Item {
                 enabled: visible
                 onTriggered: root.launchNormal()
             }
+            // Always listed; disabled with a short reason instead of hidden.
+            // A terminal or shell names the program its elevated window runs.
             MenuItem {
                 objectName: "appItemRunAsAdmin"
-                text: Tr.tr("Run as administrator")
-                visible: root.actionInfo.canRunAsAdmin === true && Apps.launchEnabled === true
-                enabled: visible
+                text: {
+                    const base = root.identityLabel
+                        ? Tr.tr("Run as administrator (new %1 window)").arg(root.identityLabel)
+                        : Tr.tr("Run as administrator");
+                    return root.adminState.enabled ? base : base + " · " + root.adminReasonText(root.adminState.reason);
+                }
+                enabled: root.adminState.enabled
                 onTriggered: root.launchElevated()
             }
             MenuItem {
                 objectName: "appItemOpenFileLocation"
                 text: Tr.tr("Open file location")
-                visible: root.actionInfo.canOpenLocation === true
+                visible: root.actionInfo?.canOpenLocation === true
                 enabled: visible
                 onTriggered: root.runSimpleAction("openFileLocation", Tr.tr("Windows could not open the application location."))
             }
             MenuItem {
                 objectName: "appItemOpenProperties"
-                text: Tr.tr("Properties")
-                visible: Boolean(root.actionInfo.canOpenProperties)
+                text: root.actionInfo?.propertiesPending === true
+                    ? Tr.tr("Properties") + " · " + Tr.tr("checking")
+                    : Tr.tr("Properties")
+                visible: (Boolean(root.actionInfo?.canOpenProperties) || root.actionInfo?.propertiesPending === true)
                     && typeof Native.AppActions.openProperties === "function"
-                enabled: visible
+                enabled: Boolean(root.actionInfo?.canOpenProperties)
                 onTriggered: root.openProperties()
             }
             MenuItem {
                 objectName: "appItemOpenSettings"
                 text: Tr.tr("App settings")
-                visible: root.actionInfo.packaged === true
+                visible: root.actionInfo?.packaged === true
                 enabled: visible
                 onTriggered: root.runSimpleAction("openAppSettings", Tr.tr("Windows could not open the application settings."))
             }
@@ -198,7 +330,7 @@ Item {
             MenuItem {
                 objectName: "appItemUninstall"
                 text: Tr.tr("Uninstall")
-                visible: root.actionInfo.canUninstall === true
+                visible: root.actionInfo?.canUninstall === true
                 enabled: visible
                 onTriggered: root.runSimpleAction("uninstall", Tr.tr("Windows could not open uninstall for the application."))
             }
@@ -226,7 +358,7 @@ Item {
             anchors.leftMargin: Tokens.spacing.medium
             anchors.verticalCenter: icon.verticalCenter
 
-            implicitWidth: parent.width - icon.width - favouriteIcon.width
+            implicitWidth: parent.width - icon.width - trailing.width
             implicitHeight: name.implicitHeight + comment.implicitHeight
 
             StyledText {
@@ -244,24 +376,63 @@ Item {
                 color: Colours.palette.m3outline
 
                 elide: Text.ElideRight
-                width: root.width - icon.width - favouriteIcon.width - Tokens.rounding.extraLargeIncreased
+                width: root.width - icon.width - trailing.width - Tokens.rounding.extraLargeIncreased
 
                 anchors.top: name.bottom
             }
         }
 
-        Loader {
-            id: favouriteIcon
+        Row {
+            id: trailing
 
-            asynchronous: true
             anchors.verticalCenter: parent.verticalCenter
             anchors.right: parent.right
-            active: root.modelData && Strings.testRegexList(GlobalConfig.launcher.favouriteApps, root.modelData.id)
+            spacing: Tokens.spacing.small
 
-            sourceComponent: MaterialIcon {
-                text: "favorite"
-                fill: 1
-                color: Colours.palette.m3primary
+            // Selected-row keyboard hint: the chords that work on this row,
+            // or the state of its last elevation request.
+            StyledText {
+                id: keyHint
+
+                objectName: "appItemKeyHint"
+                anchors.verticalCenter: parent.verticalCenter
+                visible: root.ListView.isCurrentItem || root.hint.state !== ""
+                text: root.hintText()
+                font: Tokens.font.body.small
+                color: root.hint.state === "refused" ? Colours.palette.m3error : Colours.palette.m3outline
+            }
+
+            Loader {
+                id: favouriteIcon
+
+                asynchronous: true
+                anchors.verticalCenter: parent.verticalCenter
+                active: root.modelData && Strings.testRegexList(GlobalConfig.launcher.favouriteApps, root.modelData.id)
+                visible: active
+
+                sourceComponent: MaterialIcon {
+                    text: "favorite"
+                    fill: 1
+                    color: Colours.palette.m3primary
+                }
+            }
+
+            // Overflow affordance for the row menu; Menu and Shift+F10 open
+            // the same menu from the keyboard.
+            Controls.IconButton {
+                id: overflow
+
+                objectName: "appItemMenuButton"
+                anchors.verticalCenter: parent.verticalCenter
+                type: Controls.IconButton.Text
+                icon: "more_vert"
+                isRound: true
+                opacity: root.ListView.isCurrentItem || hovered ? 1 : 0.45
+                Accessible.name: Tr.tr("More actions for %1").arg(root.modelData?.name ?? "")
+                onClicked: {
+                    const point = overflow.mapToItem(root, 0, overflow.height);
+                    root.openContextMenu({ x: point.x, y: point.y });
+                }
             }
         }
     }
