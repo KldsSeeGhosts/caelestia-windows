@@ -128,9 +128,24 @@ Scope {
         description: "Toggle launcher"
         onPressed: root.launcherInterrupted = false
         onReleased: {
-            const state = root.screenState();
-            if (!root.launcherInterrupted && state)
-                state.launcher = !state.launcher;
+            let state = null;
+            if (!root.launcherInterrupted) {
+                // Close open launchers before resolving where to open one.
+                for (const screen of Quickshell.screens) {
+                    const open = ShellState.forScreen(screen);
+                    if (open?.launcher) {
+                        open.launcher = false;
+                        state = open;
+                    }
+                }
+                if (!state) {
+                    state = root.screenState();
+                    if (state)
+                        state.launcher = true;
+                }
+            } else {
+                state = root.screenState();
+            }
             root.launcherInterrupted = false;
             root.logState("launcher", state);
         }

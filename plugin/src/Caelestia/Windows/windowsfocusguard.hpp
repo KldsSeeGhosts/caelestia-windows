@@ -54,7 +54,8 @@ signals:
     void statusChanged();
     // Emitted for each result, even when the status text did not change.
     void outcome(const QString& status);
-    // The user gave the foreground to another application or the desktop.
+    // The foreground moved outside the drawer after the opening grace window,
+    // or Windows denied desktop activation while another process has focus.
     void dismissRequested();
 
 private slots:
@@ -76,6 +77,7 @@ private:
     void bindWindow(QQuickWindow* window);
     void queueActivation(quint64 generation);
     void queueRestore(quint64 generation);
+    void requestDismissal(const QString& status, bool denied = false);
     void report(const QString& status, bool denied = false);
 
     QPointer<QQuickItem> m_target;

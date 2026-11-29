@@ -1,7 +1,8 @@
 // The focus guard's event policy is checked with the production source and a
-// fake Win32 foreground model. No real window is activated, so the test never
-// changes the desktop.
+// fake Win32 foreground model and Qt platform name. No real window is
+// activated, so the test never changes the desktop.
 
+#include <qguiapplication.h>
 #include <qhash.h>
 #include <qlist.h>
 #include <qloggingcategory.h>
@@ -13,6 +14,8 @@
 #include <dwmapi.h>
 
 #include <QtTest/QtTest>
+
+#include <optional>
 
 namespace mock {
 
@@ -27,19 +30,25 @@ struct Window {
 
 QHash<HWND, Window> windows;
 HWND foreground = nullptr;
+std::optional<HWND> foregroundAfterDenial;
 DWORD tick = 1000;
 DWORD currentProcess = 1000;
-bool acceptForeground = true;
 QList<HWND> foregroundRequests;
 QList<DWORD> foregroundGrants;
+QString platform;
+
+struct GuiApplication {
+    static QString platformName() { return platform; }
+};
 
 void reset() {
     windows.clear();
     foreground = nullptr;
+    foregroundAfterDenial.reset();
     tick = 1000;
-    acceptForeground = true;
     foregroundRequests.clear();
     foregroundGrants.clear();
+    platform = QGuiApplication::platformName();
 }
 
 HWND add(HWND hwnd, DWORD process, bool visible = true) {
@@ -114,14 +123,19 @@ static LONG_PTR mock_GetWindowLongPtrW(HWND hwnd, int index) {
 
 static BOOL mock_SetForegroundWindow(HWND hwnd) {
     mock::foregroundRequests.append(hwnd);
-    if (!mock::acceptForeground || !mock::windows.contains(hwnd))
+    if (mock::foregroundAfterDenial) {
+        mock::foreground = *mock::foregroundAfterDenial;
+        return FALSE;
+    }
+    if (!mock::windows.contains(hwnd))
         return FALSE;
     mock::foreground = hwnd;
     return TRUE;
 }
 
-// Resolve the guard's Win32 calls to the model above. The Qt and Windows
-// headers are included first, so only the production source sees the macros.
+// Resolve the guard's Win32 calls and platform check to the model above.
+// Include the Qt and Windows headers first so only the guard sees the macros.
+#define QGuiApplication mock::GuiApplication
 #define IsWindow mock_IsWindow
 #define IsWindowVisible mock_IsWindowVisible
 #define IsIconic mock_IsIconic
@@ -136,6 +150,7 @@ static BOOL mock_SetForegroundWindow(HWND hwnd) {
 
 #include "../windowsfocusguard.cpp"
 
+#undef QGuiApplication
 #undef IsWindow
 #undef IsWindowVisible
 #undef IsIconic
@@ -151,6 +166,8 @@ static BOOL mock_SetForegroundWindow(HWND hwnd) {
 using namespace caelestia::shell::windows;
 
 namespace {
+
+enum class DenialForeground { External, None, OwnProcess, Invalid };
 
 // The source's sequence is the latest queued event, so it can be ahead of the
 // last delivered signal. Activation records it as the ordered boundary.
@@ -192,9 +209,11 @@ private slots:
     void retainedApplicationReturnDismisses();
 
     // Finding 2: an event queued before activation must not dismiss even when
-    // it shares the activation tick; a genuine same-tick choice still does.
+    // it shares the activation tick.
     void queuedPreActivationEventDoesNotDismiss();
-    void sameTickOutsideChoiceDismisses();
+    void openingGraceUsesForegroundEventTime();
+    void deniedActivation_data();
+    void deniedActivation();
 
     // Finding 3: a pre-activation event delivered while the panel owns focus is
     // still the restore target.
@@ -263,7 +282,7 @@ void WindowsFocusGuardTest::retainedApplicationReturnDismisses() {
     // is the only signal the backend can give; the display address did not
     // change, so the guard must use this event, not a property change.
     mock::foreground = m_appA;
-    m_source->deliver(m_appA, mock::tick + 1, 11);
+    m_source->deliver(m_appA, mock::tick + 501, 11);
 
     QCOMPARE(dismiss.count(), 1);
 }
@@ -280,15 +299,85 @@ void WindowsFocusGuardTest::queuedPreActivationEventDoesNotDismiss() {
     QCOMPARE(dismiss.count(), 0);
 }
 
-void WindowsFocusGuardTest::sameTickOutsideChoiceDismisses() {
+void WindowsFocusGuardTest::openingGraceUsesForegroundEventTime() {
     QSignalSpy dismiss(m_guard, &WindowsFocusGuard::dismissRequested);
+    const auto openedAt = mock::tick;
 
-    // A genuine choice after the boundary may share the activation tick. The
-    // sequence, not the tick, decides, so this must dismiss.
+    // The X-Mouse activation happened during the grace window, but delivery
+    // can happen after the window has elapsed.
+    mock::tick += 600;
     mock::foreground = m_appB;
-    m_source->deliver(m_appB, mock::tick, 11);
+    m_source->deliver(m_appB, openedAt + 76, 11);
+    QCOMPARE(dismiss.count(), 0);
 
+    mock::foreground = m_appA;
+    m_source->deliver(m_appA, openedAt + 499, 12);
+    QCOMPARE(dismiss.count(), 0);
+
+    mock::foreground = m_appB;
+    m_source->deliver(m_appB, openedAt + 500, 13);
     QCOMPARE(dismiss.count(), 1);
+    QCOMPARE(m_guard->status(), QStringLiteral("dismiss-external-foreground"));
+}
+
+void WindowsFocusGuardTest::deniedActivation_data() {
+    QTest::addColumn<QString>("platform");
+    QTest::addColumn<DenialForeground>("foregroundAfterDenial");
+    QTest::addColumn<bool>("shouldDismiss");
+
+    QTest::newRow("desktop-external") << QStringLiteral("windows") << DenialForeground::External << true;
+    QTest::newRow("offscreen-external") << QStringLiteral("offscreen") << DenialForeground::External << false;
+    QTest::newRow("desktop-no-foreground") << QStringLiteral("windows") << DenialForeground::None << false;
+    QTest::newRow("desktop-own-process") << QStringLiteral("windows") << DenialForeground::OwnProcess << false;
+    QTest::newRow("desktop-invalid-foreground") << QStringLiteral("windows") << DenialForeground::Invalid << false;
+}
+
+void WindowsFocusGuardTest::deniedActivation() {
+    QFETCH(QString, platform);
+    QFETCH(DenialForeground, foregroundAfterDenial);
+    QFETCH(bool, shouldDismiss);
+
+    m_guard->setActive(false);
+    QCoreApplication::processEvents();
+
+    // Start over another app so the guard attempts activation. Model what is
+    // foreground immediately after the denied request.
+    mock::platform = platform;
+    mock::foreground = m_appB;
+    switch (foregroundAfterDenial) {
+    case DenialForeground::External:
+        mock::foregroundAfterDenial = m_appB;
+        break;
+    case DenialForeground::None:
+        mock::foregroundAfterDenial = nullptr;
+        break;
+    case DenialForeground::OwnProcess:
+        mock::foregroundAfterDenial = mock::add(mock::fake(0xC003), mock::currentProcess);
+        break;
+    case DenialForeground::Invalid:
+        mock::foregroundAfterDenial = mock::fake(0xD004);
+        break;
+    }
+    mock::foregroundRequests.clear();
+    mock::foregroundGrants.clear();
+
+    QSignalSpy outcome(m_guard, &WindowsFocusGuard::outcome);
+    QSignalSpy dismiss(m_guard, &WindowsFocusGuard::dismissRequested);
+    connect(m_guard, &WindowsFocusGuard::dismissRequested, m_guard, [this]() {
+        m_guard->setActive(false);
+    });
+
+    QTest::ignoreMessage(QtWarningMsg, "activation-denied");
+    m_guard->setActive(true);
+    QTRY_COMPARE(m_guard->status(),
+        shouldDismiss ? QStringLiteral("restore-skipped-foreground-changed") : QStringLiteral("activation-denied"));
+    QCOMPARE(dismiss.count(), shouldDismiss ? 1 : 0);
+    QCOMPARE(m_guard->active(), !shouldDismiss);
+    QCOMPARE(outcome.count(), shouldDismiss ? 2 : 1);
+    QCOMPARE(outcome.constFirst().constFirst().toString(), QStringLiteral("activation-denied"));
+    QCOMPARE(mock::foreground, *mock::foregroundAfterDenial);
+    QCOMPARE(mock::foregroundRequests, QList<HWND>{m_panel});
+    QVERIFY(mock::foregroundGrants.isEmpty());
 }
 
 void WindowsFocusGuardTest::preActivationEventBecomesRestoreTarget() {
