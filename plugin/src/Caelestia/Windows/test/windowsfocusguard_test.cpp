@@ -192,9 +192,10 @@ private slots:
     void retainedApplicationReturnDismisses();
 
     // Finding 2: an event queued before activation must not dismiss even when
-    // it shares the activation tick; a genuine same-tick choice still does.
+    // it shares the activation tick.
     void queuedPreActivationEventDoesNotDismiss();
-    void sameTickOutsideChoiceDismisses();
+    void openingGraceUsesForegroundEventTime();
+    void deniedActivationRequestsDrawerClose();
 
     // Finding 3: a pre-activation event delivered while the panel owns focus is
     // still the restore target.
@@ -263,7 +264,7 @@ void WindowsFocusGuardTest::retainedApplicationReturnDismisses() {
     // is the only signal the backend can give; the display address did not
     // change, so the guard must use this event, not a property change.
     mock::foreground = m_appA;
-    m_source->deliver(m_appA, mock::tick + 1, 11);
+    m_source->deliver(m_appA, mock::tick + 501, 11);
 
     QCOMPARE(dismiss.count(), 1);
 }
@@ -280,15 +281,52 @@ void WindowsFocusGuardTest::queuedPreActivationEventDoesNotDismiss() {
     QCOMPARE(dismiss.count(), 0);
 }
 
-void WindowsFocusGuardTest::sameTickOutsideChoiceDismisses() {
+void WindowsFocusGuardTest::openingGraceUsesForegroundEventTime() {
     QSignalSpy dismiss(m_guard, &WindowsFocusGuard::dismissRequested);
+    const auto openedAt = mock::tick;
 
-    // A genuine choice after the boundary may share the activation tick. The
-    // sequence, not the tick, decides, so this must dismiss.
+    // The X-Mouse activation happened during the grace window, but delivery
+    // can happen after the window has elapsed.
+    mock::tick += 600;
     mock::foreground = m_appB;
-    m_source->deliver(m_appB, mock::tick, 11);
+    m_source->deliver(m_appB, openedAt + 76, 11);
+    QCOMPARE(dismiss.count(), 0);
 
+    mock::foreground = m_appA;
+    m_source->deliver(m_appA, openedAt + 499, 12);
+    QCOMPARE(dismiss.count(), 0);
+
+    mock::foreground = m_appB;
+    m_source->deliver(m_appB, openedAt + 500, 13);
     QCOMPARE(dismiss.count(), 1);
+    QCOMPARE(m_guard->status(), QStringLiteral("dismiss-external-foreground"));
+}
+
+void WindowsFocusGuardTest::deniedActivationRequestsDrawerClose() {
+    m_guard->setActive(false);
+    QCoreApplication::processEvents();
+
+    // Model a protected shell surface that keeps the foreground.
+    mock::foreground = m_appB;
+    mock::acceptForeground = false;
+    mock::foregroundRequests.clear();
+    mock::foregroundGrants.clear();
+
+    QSignalSpy outcome(m_guard, &WindowsFocusGuard::outcome);
+    QSignalSpy dismiss(m_guard, &WindowsFocusGuard::dismissRequested);
+    connect(m_guard, &WindowsFocusGuard::dismissRequested, m_guard, [this]() {
+        m_guard->setActive(false);
+    });
+
+    m_guard->setActive(true);
+    QTRY_COMPARE(m_guard->status(), QStringLiteral("restore-skipped-foreground-changed"));
+    QCOMPARE(dismiss.count(), 1);
+    QVERIFY(!m_guard->active());
+    QCOMPARE(outcome.count(), 2);
+    QCOMPARE(outcome.constFirst().constFirst().toString(), QStringLiteral("activation-denied"));
+    QCOMPARE(mock::foreground, m_appB);
+    QCOMPARE(mock::foregroundRequests, QList<HWND>{m_panel});
+    QVERIFY(mock::foregroundGrants.isEmpty());
 }
 
 void WindowsFocusGuardTest::preActivationEventBecomesRestoreTarget() {

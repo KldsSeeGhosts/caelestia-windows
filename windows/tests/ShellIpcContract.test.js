@@ -83,6 +83,16 @@ test("launcher shortcut closes the open screen before opening on the cursor scre
     assert.deepEqual(launchers(), [false, false], "closes both if both were open");
 });
 
+test("focus guard dismissal closes the drawer through its screen state", () => {
+    const guard = shell.match(/WindowsFocusGuard \{\n([\s\S]*?)\n            \}/);
+    assert.ok(guard, "missing drawer focus guard");
+    const handler = guard[1].match(/onDismissRequested: (\{[\s\S]*?\n                \})/);
+    assert.ok(handler, "missing drawer dismissal handler");
+    const screenState = {launcher: true, session: true};
+    vm.runInNewContext(`(() => ${handler[1]})()`, {content: {screenState}});
+    assert.deepEqual(screenState, {launcher: false, session: false});
+});
+
 test("drawer toggles return nothing and media playback and capabilities are public", () => {
     const state = {quota: false};
     const root = {

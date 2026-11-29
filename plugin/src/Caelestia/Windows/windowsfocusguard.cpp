@@ -9,6 +9,14 @@ namespace caelestia::shell::windows {
 
 Q_LOGGING_CATEGORY(logFocusGuard, "caelestia.windows.focusguard")
 
+namespace {
+
+// Match the backend FocusGrab so hover activation just after opening is ignored
+// by both policies. Use the event tick, not the time it reached the guard.
+constexpr DWORD FOREGROUND_GRACE_MS = 500;
+
+} // namespace
+
 WindowsFocusGuard::WindowsFocusGuard(QObject* parent)
     : QObject(parent) {
     sampleExternalForeground();
@@ -197,17 +205,14 @@ void WindowsFocusGuard::onForegroundChanged(qulonglong hwnd, uint time, qulonglo
     if (external)
         m_lastExternal = native;
 
-    // Only an event queued after this activation may dismiss the panel. A
-    // queued event from before it can share the activation tick, so compare the
-    // ordered sequence first; equal ticks alone are a genuine choice.
+    // Only events queued after activation and outside the opening grace window
+    // may dismiss the panel.
     if (!m_active || m_dismissSignaled || sequence <= m_activationSequence)
         return;
-    if (!notBefore(time, m_activatedAt))
+    if (!notBefore(time, m_activatedAt + FOREGROUND_GRACE_MS))
         return;
 
-    m_dismissSignaled = true;
-    report(QStringLiteral("dismiss-external-foreground"));
-    emit dismissRequested();
+    requestDismissal(QStringLiteral("dismiss-external-foreground"));
 }
 
 void WindowsFocusGuard::queueActivation(quint64 generation) {
@@ -246,9 +251,14 @@ void WindowsFocusGuard::queueActivation(quint64 generation) {
         // never use AttachThreadInput, synthetic input or a retry loop.
         const bool accepted = SetForegroundWindow(native.hwnd) != FALSE;
         const bool foreground = GetForegroundWindow() == native.hwnd;
+        if (!accepted && !foreground) {
+            // Close through the host's usual state change. The external window
+            // keeps focus, and the host still owns the drawer's exit animation.
+            requestDismissal(QStringLiteral("activation-denied"), true);
+            return;
+        }
         report(foreground ? QStringLiteral("activation-succeeded")
-                          : accepted ? QStringLiteral("activation-requested") : QStringLiteral("activation-denied"),
-            !accepted && !foreground);
+                          : QStringLiteral("activation-requested"));
     });
 }
 
@@ -292,6 +302,18 @@ void WindowsFocusGuard::queueRestore(quint64 generation) {
                           : accepted ? QStringLiteral("restore-requested") : QStringLiteral("restore-denied"),
             !accepted && !foreground);
     });
+}
+
+void WindowsFocusGuard::requestDismissal(const QString& status, bool denied) {
+    if (m_dismissSignaled)
+        return;
+
+    m_dismissSignaled = true;
+    const auto generation = m_generation;
+    report(status, denied);
+    // A status or outcome handler may have already closed or replaced the drawer.
+    if (generation == m_generation)
+        emit dismissRequested();
 }
 
 void WindowsFocusGuard::report(const QString& status, bool denied) {
