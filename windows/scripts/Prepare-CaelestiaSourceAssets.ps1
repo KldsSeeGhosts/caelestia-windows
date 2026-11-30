@@ -364,6 +364,11 @@ try {
         @('windows/support/support-bundle.schema.json', 'payload/support/support-bundle.schema.json'),
         @('windows/support/support-bundle.example.json', 'payload/support/support-bundle.example.json')
     )
+    # Historical candidates may predate the elevated helper management script.
+    $helperSource = 'windows/scripts/Caelestia-ElevatedHelper.ps1'
+    if (Invoke-SourceGit $SourceRoot @('ls-tree', $SourceRevision, '--', $helperSource)) {
+        $supportPayloads += ,@($helperSource, 'payload/Caelestia-ElevatedHelper.ps1')
+    }
     $supportSources = Join-Path $scratch 'support-source-inputs'
     Export-SourceGitMembers $SourceRoot $SourceRevision @($supportPayloads | ForEach-Object { $_[0] }) $supportSources $scratch
     foreach ($pair in $supportPayloads) {
