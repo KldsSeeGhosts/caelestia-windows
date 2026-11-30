@@ -1337,7 +1337,7 @@ class Pipeline(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "advisory-result-stale"):
             n.verify_current_advisory(gh_mismatch, ROOT, self.work, now=now)
 
-    def test_workflow_boundaries_and_template(self):
+    def test_workflow_boundaries(self):
         workflow = (ROOT / ".github/workflows/windows-build.yml").read_bytes()
         text = workflow.decode().replace("\r\n", "\n")
         before, publish = text.split("\n  publish:\n")
