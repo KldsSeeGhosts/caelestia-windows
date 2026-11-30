@@ -2,7 +2,9 @@
 param()
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'Caelestia-ElevatedHelper.ps1')
+$helperScript = [IO.Path]::Combine($PSScriptRoot, 'Caelestia-ElevatedHelper.ps1')
+$originalModulePath = $env:PSModulePath
+try { . $helperScript } finally { $env:PSModulePath = $originalModulePath }
 
 $script:assertions = 0
 function Assert($Condition, [string]$Message) {
@@ -13,6 +15,37 @@ function Assert-Refused([scriptblock]$Block, [string]$Pattern) {
     $errorText = ''
     try { & $Block | Out-Null } catch { $errorText = $_.Exception.Message }
     Assert ($errorText -match $Pattern) "Expected refusal '$Pattern', got '$errorText'."
+}
+
+# The parser check covers defaults, validators and the order of entry
+# statements without invoking the installer, uninstaller or Task Scheduler.
+$modulePathLock = '$env:PSModulePath = [IO.Path]::Combine($PSHOME, ''Modules'')'
+foreach ($name in @('Caelestia-ElevatedHelper.ps1', 'Install-CaelestiaRelease.ps1', 'Uninstall-Caelestia.ps1')) {
+    $tokens = $null; $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile(
+        ([IO.Path]::Combine($PSScriptRoot, $name)), [ref]$tokens, [ref]$errors)
+    Assert ($errors.Count -eq 0) "$name did not parse."
+    $parameterCode = $ast.ParamBlock.Find({
+        param($node)
+        $node -is [Management.Automation.Language.CommandAst] -or
+            $node -is [Management.Automation.Language.ScriptBlockExpressionAst]
+    }, $true)
+    Assert ($null -eq $parameterCode) "$name can run a command during parameter binding."
+    $statements = $ast.EndBlock.Statements
+    if ($name -eq 'Install-CaelestiaRelease.ps1') {
+        $guard = $statements[0]
+        Assert ($guard -is [Management.Automation.Language.IfStatementAst] -and
+            $guard.Clauses[0].Item1.Extent.Text -ceq '$DeployProtected' -and
+            $guard.Clauses[0].Item2.Statements[0].Extent.Text -ceq $modulePathLock) `
+            'Protected release installation must restrict module autoload before any command.'
+    } elseif ($name -eq 'Uninstall-Caelestia.ps1') {
+        Assert ($statements[0].Extent.Text -ceq '$previousModulePath = $env:PSModulePath' -and
+            $statements[1].Extent.Text -ceq $modulePathLock) `
+            'Uninstall must restrict module autoload before resolving the installation.'
+    } else {
+        Assert ($statements[0].Extent.Text -ceq $modulePathLock) `
+            'The helper must restrict module autoload in its first statement.'
+    }
 }
 
 $sid = 'S-1-5-21-1-2-3-1001'
@@ -72,6 +105,39 @@ $profile = Join-Path $fixtureRoot 'profile'
 [IO.Directory]::CreateDirectory($runtime) | Out-Null
 [IO.Directory]::CreateDirectory($profile) | Out-Null
 try {
+    # An empty user-writable module path is enough to verify that the helper
+    # discards the inherited path. Dot-sourcing avoids all task operations.
+    $moduleFixture = [IO.Path]::Combine($fixtureRoot, 'modules')
+    $null = [IO.Directory]::CreateDirectory($moduleFixture)
+    $probe = @'
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+if (($env:PSModulePath -split ';') -notcontains $env:CAELESTIA_TEST_MODULE_PATH) {
+    throw 'The fresh PowerShell process did not inherit the fixture module path.'
+}
+. $env:CAELESTIA_TEST_HELPER_SCRIPT
+if ($env:PSModulePath -cne [IO.Path]::Combine($PSHOME, 'Modules')) {
+    throw 'The elevated helper did not discard the fixture module path.'
+}
+if (-not (Get-Item -LiteralPath $env:CAELESTIA_TEST_MODULE_PATH).PSIsContainer) {
+    throw 'The inbox Get-Item cmdlet did not load.'
+}
+'@
+    $childInfo = [Diagnostics.ProcessStartInfo]::new(
+        [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\powershell.exe'))
+    $childInfo.Arguments = '-NoLogo -NoProfile -NonInteractive -EncodedCommand ' +
+        [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($probe))
+    $childInfo.UseShellExecute = $false
+    $childInfo.CreateNoWindow = $true
+    $childInfo.EnvironmentVariables['PSModulePath'] = $moduleFixture
+    $childInfo.EnvironmentVariables['CAELESTIA_TEST_MODULE_PATH'] = $moduleFixture
+    $childInfo.EnvironmentVariables['CAELESTIA_TEST_HELPER_SCRIPT'] = $helperScript
+    $child = [Diagnostics.Process]::Start($childInfo)
+    try {
+        $child.WaitForExit()
+        Assert ($child.ExitCode -eq 0) "Inbox PowerShell module path probe exited with $($child.ExitCode)."
+    } finally { $child.Dispose() }
+
     [IO.File]::WriteAllText((Join-Path $profile 'keep'), 'profile')
     [IO.File]::WriteAllText((Join-Path $runtime 'Caelestia-ElevatedHelper.ps1'), 'inert')
     [IO.File]::WriteAllText((Join-Path $runtime 'caelestia-elevated-helper.exe'), 'inert')

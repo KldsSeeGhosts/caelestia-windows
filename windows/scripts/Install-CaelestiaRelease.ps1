@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$BundleRoot,
-    [string]$Prefix = (Join-Path $env:LOCALAPPDATA 'Programs\caelestia-windows'),
+    [string]$Prefix,
     [string]$ProfileRoot,
     [switch]$Restart,
     [switch]$Autostart,
@@ -19,9 +19,14 @@ param(
     [switch]$DeployProtected
 )
 
+# Restrict module autoload before the protected path runs even bundle checks.
+if ($DeployProtected) { $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules') }
 $ErrorActionPreference = 'Stop'
 # Resolve in the body for Windows PowerShell -File, like the stable launcher.
 if (-not $BundleRoot) { $BundleRoot = $PSScriptRoot }
+if (-not $PSBoundParameters.ContainsKey('Prefix')) {
+    $Prefix = [IO.Path]::Combine($env:LOCALAPPDATA, 'Programs\caelestia-windows')
+}
 if ($env:OS -ne 'Windows_NT' -or -not [Environment]::Is64BitProcess -or
     $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
     throw 'Use 64-bit Windows PowerShell on Windows x64.'

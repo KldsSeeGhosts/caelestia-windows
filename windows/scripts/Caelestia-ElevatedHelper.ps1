@@ -5,6 +5,9 @@ param(
     [switch]$SkipIfRunning
 )
 
+# -NoProfile does not prevent cmdlet autoload from user-writable directories.
+$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
+
 # This file is deliberately self-contained. Only its protected installed copy
 # is used for the elevation handoff; no profile, PATH lookup or dot-source is
 # part of that handoff. The scheduled action runs the native helper directly.

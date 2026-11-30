@@ -9,11 +9,20 @@ param(
     [switch]$NoDialogs
 )
 
-. (Join-Path $PSScriptRoot 'Caelestia-InstallCommon.ps1')
-if (-not $Prefix) {
-    $Prefix = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'install.json')) { $PSScriptRoot } else { Join-Path $env:LOCALAPPDATA 'Programs\caelestia-windows' }
+# The uninstall mode is not known until we read install.json under the lock.
+# Restrict autoload before loading any scripts or resolving that record.
+$previousModulePath = $env:PSModulePath
+$env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
+try {
+    . (Join-Path $PSScriptRoot 'Caelestia-InstallCommon.ps1')
+    if (-not $Prefix) {
+        $Prefix = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'install.json')) { $PSScriptRoot } else { Join-Path $env:LOCALAPPDATA 'Programs\caelestia-windows' }
+    }
+    $Prefix = Resolve-CaelestiaDirectory $Prefix
+} catch {
+    $env:PSModulePath = $previousModulePath
+    throw
 }
-$Prefix = Resolve-CaelestiaDirectory $Prefix
 $installLock = $null
 try {
 # Use the installers' nonblocking prefix lock before reading any mutable
@@ -45,6 +54,9 @@ if ($record.protectedDeployment -eq 1) {
     Write-Output "Uninstalled protected Caelestia: $Prefix. The user profile was preserved."
     return
 }
+# Per-user cleanup uses the Windows ScheduledTasks module, which can be
+# outside $PSHOME when running PowerShell 7.
+$env:PSModulePath = $previousModulePath
 $profile = Resolve-CaelestiaDirectory $record.profile
 if ($profile -eq $Prefix -or $Prefix.StartsWith($profile + '\', [StringComparison]::OrdinalIgnoreCase) -or $profile.StartsWith($Prefix + '\', [StringComparison]::OrdinalIgnoreCase)) {
     throw 'Installation and profile must be separate directories.'
@@ -247,6 +259,7 @@ Write-Output 'Kept update trust data: %LOCALAPPDATA%\caelestia-update-trust (new
     }
     throw
 } finally {
+    $env:PSModulePath = $previousModulePath
     if ($installLock) { Exit-CaelestiaInstallLock $installLock }
 }
 
