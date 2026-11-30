@@ -296,20 +296,23 @@ administrator can instead prepare a separate, immutable release deployment:
 1. Install the prerequisites, obtain the release ZIP and a trusted manifest
    SHA256, and verify the ZIP before running any of its scripts. Extract it
    into an administrator-controlled directory. Prepare a separate empty
-   destination on a fixed NTFS volume. Every ancestor, including the drive
-   root, must have a trusted owner and grant writes and replacement only
-   to administrators or Windows system identities. A stock system drive may
-   grant users permission to create subdirectories at its root, which this
-   check rejects. Do not change the system drive's permissions for Caelestia.
-2. From an elevated PowerShell, run the verified bundle's installer with
-   `-DeployProtected`, the empty `-Prefix`, a separate writable `-ProfileRoot`
-   for the desktop user, and `-ExpectedManifestSha256`. For example, with an
-   administrator-protected `P:` volume and `$trustedManifestHash` set from
-   trusted release metadata:
+   destination on a fixed NTFS volume, such as `C:\Program Files\Caelestia`.
+   The destination and its contents must have trusted owners and allow only
+   administrators or Windows system identities to write or replace files.
+   All ancestors must also have a trusted owner. They must not be links or
+   writable by ordinary users, except for non-inheriting permissions to
+   create files or subdirectories there.
+   This permits the stock `C:\` ACL without changing the drive's permissions.
+   Per-user and other writable destinations are still rejected.
+2. From an elevated Windows PowerShell session opened with `-NoProfile`, run
+   the verified bundle's installer with `-DeployProtected`, the empty
+   `-Prefix`, a separate writable `-ProfileRoot` for the desktop user, and
+   `-ExpectedManifestSha256`. Set
+   `$trustedManifestHash` from trusted release metadata:
 
    ```powershell
    .\Install-CaelestiaRelease.ps1 -DeployProtected `
-       -Prefix 'P:\Apps\Caelestia-Release' `
+       -Prefix 'C:\Program Files\Caelestia' `
        -ProfileRoot "$env:LOCALAPPDATA\caelestia-protected" `
        -ExpectedManifestSha256 $trustedManifestHash
    ```

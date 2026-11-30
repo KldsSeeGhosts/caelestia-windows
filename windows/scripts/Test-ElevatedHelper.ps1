@@ -71,22 +71,37 @@ Assert (Test-CaelestiaProtectedDescriptor (New-Descriptor "O:BAG:BA$adminDacl(A;
     $root = 'P:\'
     $parent = 'P:\Protected'
     $runtime = 'P:\Protected\Release'
-    $checkout = [pscustomobject]@{ Value = $false; Unsafe = '' }
+    $checkout = [pscustomobject]@{ Value = $false }
+    $descriptors = @{
+        $root = New-Descriptor "O:BAG:BA$adminDacl(A;OICIIO;0x1301bf;;;AU)(A;;0x4;;;AU)"
+        $parent = New-Descriptor "O:BAG:BA$adminDacl(A;;0x2;;;AU)"
+    }
     function Assert-CaelestiaProtectedVolume($Path) { Assert ($Path -eq $root) 'Wrong volume checked.' }
     function Get-Item { param($LiteralPath, [switch]$Force, $ErrorAction) [pscustomobject]@{ PSIsContainer = $true; Attributes = 0 } }
     function Get-CaelestiaProtectedAcl($Path, $Directory) {
         $checked.Add($Path)
-        if ($Path -eq $checkout.Unsafe) { return New-Descriptor "O:BAG:BA$adminDacl(A;;DC;;;BU)" }
+        if ($descriptors.ContainsKey($Path)) { return $descriptors[$Path] }
         return New-Descriptor "O:BAG:BA$adminDacl"
     }
     function Test-Path { param($LiteralPath) return $checkout.Value -and $LiteralPath -eq "$parent\.git" }
     Assert-CaelestiaProtectedDirectory $runtime
     Assert (($checked -join '|') -eq "$root|$parent|$runtime") 'Protected path did not validate every ancestor, root first.'
-    $checkout.Unsafe = $root
-    Assert-Refused { Assert-CaelestiaProtectedDirectory $runtime } 'administrator-only'
-    $checkout.Unsafe = $parent
-    Assert-Refused { Assert-CaelestiaProtectedDirectory $runtime } 'administrator-only'
-    $checkout.Unsafe = ''
+    foreach ($path in @($root, $parent)) {
+        $allowed = $descriptors[$path]
+        foreach ($unsafeAce in @('(A;CI;0x4;;;AU)', '(A;OI;0x4;;;AU)', '(A;;0x44;;;AU)',
+            '(A;;0x10004;;;AU)', '(A;;0x40004;;;AU)')) {
+            $descriptors[$path] = New-Descriptor "O:BAG:BA$adminDacl$unsafeAce"
+            Assert-Refused { Assert-CaelestiaProtectedDirectory $runtime } 'administrator-only'
+        }
+        $descriptors[$path] = New-Descriptor "O:${sid}G:BA$adminDacl(A;;0x4;;;AU)"
+        Assert-Refused { Assert-CaelestiaProtectedDirectory $runtime } 'administrator-only'
+        $descriptors[$path] = $allowed
+    }
+    foreach ($createGrant in @('0x2', '0x4')) {
+        $descriptors[$runtime] = New-Descriptor "O:BAG:BA$adminDacl(A;;$createGrant;;;AU)"
+        Assert-Refused { Assert-CaelestiaProtectedDirectory $runtime } 'administrator-only'
+    }
+    $descriptors.Remove($runtime)
     $checkout.Value = $true
     Assert-Refused { Assert-CaelestiaProtectedDirectory $runtime } 'Git checkout'
     Assert-Refused { Assert-CaelestiaProtectedDirectory "$parent\release.staging-7" } 'staging'
@@ -150,7 +165,7 @@ if (-not (Get-Item -LiteralPath $env:CAELESTIA_TEST_MODULE_PATH).PSIsContainer) 
         Registers = 0; Prompts = 0; UnsafeFile = ''; FailDelete = $false; BadTaskSecurity = $false }
     function Get-CaelestiaProtectedAcl($Path, $Directory) {
         if ([IO.Path]::GetFileName($Path) -eq $fixture.UnsafeFile) {
-            return New-Descriptor "O:BAG:BA$adminDacl(A;;GW;;;BU)"
+            return New-Descriptor "O:BAG:BA$adminDacl(A;;0x2;;;BU)"
         }
         return New-Descriptor "O:BAG:BA$adminDacl"
     }

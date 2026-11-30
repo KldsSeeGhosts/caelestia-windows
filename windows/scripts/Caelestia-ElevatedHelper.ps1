@@ -11,9 +11,10 @@ $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 # This file is deliberately self-contained. Only its protected installed copy
 # is used for the elevation handoff; no profile, PATH lookup or dot-source is
 # part of that handoff. The scheduled action runs the native helper directly.
-function Test-CaelestiaProtectedDescriptor($Descriptor) {
+function Test-CaelestiaProtectedDescriptor($Descriptor, [switch]$Ancestor) {
     $trusted = @('S-1-5-18', 'S-1-5-32-544',
         'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') # TrustedInstaller
+    $inheritanceFlags = [Security.AccessControl.AceFlags]::ContainerInherit -bor [Security.AccessControl.AceFlags]::ObjectInherit
     if (-not $Descriptor.Owner -or $Descriptor.Owner.Value -notin $trusted -or
         $null -eq $Descriptor.DiscretionaryAcl) { return $false }
     foreach ($ace in $Descriptor.DiscretionaryAcl) {
@@ -23,7 +24,13 @@ function Test-CaelestiaProtectedDescriptor($Descriptor) {
         # Generic write/all, DELETE, WRITE_DAC, WRITE_OWNER, write data, append
         # (add subdirectory), write EA/attributes and DELETE_CHILD. Any grant to
         # an untrusted SID is a refusal, even if another ACE might deny it.
-        if (($ace.AccessMask -band 0x500D0156) -and $ace.SecurityIdentifier.Value -notin $trusted) {
+        $writeMask = 0x500D0156
+        if ($Ancestor -and -not ($ace.AceFlags -band $inheritanceFlags)) {
+            # Creating new siblings cannot alter an existing protected child.
+            # The exception never applies to the runtime or to inheriting ACEs.
+            $writeMask = $writeMask -band (-bnot 0x6)
+        }
+        if (($ace.AccessMask -band $writeMask) -and $ace.SecurityIdentifier.Value -notin $trusted) {
             return $false
         }
     }
@@ -41,12 +48,12 @@ function Get-CaelestiaProtectedAcl([string]$Path, [bool]$Directory) {
     return [Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(), 0)
 }
 
-function Assert-CaelestiaProtectedItem([string]$Path, [bool]$Directory) {
+function Assert-CaelestiaProtectedItem([string]$Path, [bool]$Directory, [switch]$Ancestor) {
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
     if ($item.PSIsContainer -ne $Directory -or ([int]$item.Attributes -band [int][IO.FileAttributes]::ReparsePoint)) {
         throw "Elevated window support refuses a link or unexpected file type: $Path"
     }
-    if (-not (Test-CaelestiaProtectedDescriptor (Get-CaelestiaProtectedAcl $Path $Directory))) {
+    if (-not (Test-CaelestiaProtectedDescriptor (Get-CaelestiaProtectedAcl $Path $Directory) -Ancestor:($Directory -and $Ancestor))) {
         throw "Elevated window support requires administrator-only writes and ownership: $Path"
     }
 }
@@ -84,13 +91,13 @@ function Assert-CaelestiaProtectedDirectory([string]$Directory) {
     }
     $root = [IO.Path]::GetPathRoot($full)
     Assert-CaelestiaProtectedVolume $root
-    # Traverse root first: a junction or writable ancestor is rejected before
-    # opening any child. The volume root is subject to the same ACL rules.
+    # Traverse root first and refuse unsafe ancestors before opening children.
+    # Only ancestors can grant non-inheriting rights to create new entries.
     $current = $root
-    Assert-CaelestiaProtectedItem $current $true
+    Assert-CaelestiaProtectedItem $current $true -Ancestor
     foreach ($part in $full.Substring($root.Length).Split('\')) {
         $current = [IO.Path]::Combine($current, $part)
-        Assert-CaelestiaProtectedItem $current $true
+        Assert-CaelestiaProtectedItem $current $true -Ancestor:($current -ne $full)
         if (Test-Path -LiteralPath ([IO.Path]::Combine($current, '.git'))) {
             throw 'Elevated window support is unavailable inside a Git checkout.'
         }
