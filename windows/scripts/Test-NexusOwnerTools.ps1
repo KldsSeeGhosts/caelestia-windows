@@ -8,12 +8,9 @@ foreach ($name in @('New-Key', 'JsonBytes', 'Sign')) {
     . ([scriptblock]::Create($function.Extent.Text))
 }
 $count = 0
-function Assert($Value, [string]$Message) { if (-not $Value) { throw $Message }; $script:count++ }
-function Refuse([scriptblock]$Action, [string]$Name) {
-    $rejected = $false
-    try { $null = & $Action } catch { $rejected = $true }
-    Assert $rejected "Accepted negative control: $Name"
-}
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert -Value Assert-TestPassed
+Set-Alias -Name Refuse -Value Assert-TestThrows
 $root = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-owner-test-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($root) | Out-Null
 $a = New-Key; $b = New-Key; $dev = New-Key; $promotion = New-Key

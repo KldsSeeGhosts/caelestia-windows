@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Caelestia-SemVer.ps1"
 $repo = (Resolve-Path "$PSScriptRoot\..\..").Path
 $count = 0
-function Assert($Value, [string]$Message) { if (-not $Value) { throw $Message }; $script:count++ }
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert -Value Assert-TestPassed
 foreach ($version in @('0.0.0', '1.2.3+001', '1.2.3-a-b.0+foo.BAR', '99999999999999999999999999999.0.0',
     '1.2.3-999999999999999999999999999999999999999999999999')) {
     Assert ((ConvertTo-CaelestiaSemVer $version).Version -ceq $version) "Rejected valid SemVer $version"

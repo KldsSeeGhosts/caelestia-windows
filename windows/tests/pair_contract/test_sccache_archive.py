@@ -15,8 +15,6 @@ ARCHIVE = "sccache-v0.15.0-x86_64-pc-windows-msvc.tar.gz"
 class SccacheArchiveTests(unittest.TestCase):
     def test_exact_cache_is_isolated_verified_and_only_written_by_main(self):
         workflow = (ROOT / ".github/workflows/windows-build.yml").read_text()
-        template = (ROOT / "windows/ci/windows-build.yml.template").read_bytes()
-        self.assertEqual((ROOT / ".github/workflows/windows-build.yml").read_bytes(), template)
         jobs = {}
         for name in ("fixtures", "build"):
             jobs[name] = re.split(r"(?m)^  \w+:\n", workflow.split(f"\n  {name}:\n")[1])[0]

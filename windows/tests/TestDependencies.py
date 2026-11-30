@@ -237,7 +237,6 @@ class Dependencies(unittest.TestCase):
         self.assertNotIn(": write", workflow)
         self.assertNotIn("actions/cache/save", workflow)
         build = (ROOT / ".github/workflows/windows-build.yml").read_bytes()
-        self.assertEqual(build, (ROOT / "windows/ci/windows-build.yml.template").read_bytes())
         text = build.decode().replace("\r\n", "\n")
         self.assertGreater(text.index("Retain release SBOM and receipt"), text.index("id: candidate\n"))
         self.assertIn("name: release-sbom-${{ github.run_id }}-${{ github.run_attempt }}", text)

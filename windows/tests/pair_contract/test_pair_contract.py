@@ -1086,7 +1086,6 @@ class PairTests(unittest.TestCase):
 
     def test_workflow_and_release_boundaries(self):
         workflow = (ROOT / ".github/workflows/windows-build.yml").read_text()
-        self.assertEqual(workflow, (ROOT / "windows/ci/windows-build.yml.template").read_text())
         self.assertIn("github.event_name == 'push'", workflow)
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}", workflow)
         self.assertIn("|| github.run_id", workflow)

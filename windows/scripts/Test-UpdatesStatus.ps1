@@ -8,10 +8,8 @@ Initialize-CaelestiaToolchainModules
 $root = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-updates-status-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($root) | Out-Null
 $count = 0
-function Assert($Value, [string]$Message) {
-    if (-not $Value) { throw $Message }
-    $script:count++
-}
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert -Value Assert-TestPassed
 try {
     $powerShell = Get-CaelestiaPowerShellPath
     $manager = "$PSScriptRoot\Manage-Caelestia.ps1"

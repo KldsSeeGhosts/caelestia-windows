@@ -6,11 +6,9 @@ Add-Type -AssemblyName System.IO.Compression
 $root = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-nexus-test-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($root) | Out-Null
 $count = 0
-function Assert($Value, [string]$Message) { if (-not $Value) { throw $Message }; $script:count++ }
-function Refuse([scriptblock]$Action, [string]$Name) {
-    $rejected = $false; try { $null = & $Action } catch { $rejected = $true }
-    Assert $rejected "Accepted negative control: $Name"
-}
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert -Value Assert-TestPassed
+Set-Alias -Name Refuse -Value Assert-TestThrows
 function New-Zip([string[]]$Names, [int]$Attributes = 0, [int]$Length = 20) {
     $path = Join-Path $root ([guid]::NewGuid().ToString('N') + '.zip')
     $file = [IO.File]::Open($path, [IO.FileMode]::CreateNew)

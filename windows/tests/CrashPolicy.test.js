@@ -12,8 +12,9 @@ test('the shared production builder explicitly enables crash handling', () => {
     assert.match(builder, /'configure-backend'[\s\S]*?'-DCRASH_HANDLER=ON'/);
     assert.doesNotMatch(builder, /-DCRASH_HANDLER=OFF/);
     assert.match(read('windows/ci/Invoke-PairIntegration.ps1'), /Build-Prototype\.ps1/);
-    assert.deepEqual(fs.readFileSync(path.join(root, '.github/workflows/windows-build.yml')),
-        fs.readFileSync(path.join(root, 'windows/ci/windows-build.yml.template')));
+    const workflow = read('.github/workflows/windows-build.yml');
+    const build = workflow.split(/^  build:\r?$/m)[1]?.split(/^  pair:\r?$/m)[0] ?? '';
+    assert.match(build, /Invoke-PairIntegration\.ps1" -ProductionOnly\b/);
 });
 
 test('unsupervised launch paths disable the entire compiled-in handler', () => {

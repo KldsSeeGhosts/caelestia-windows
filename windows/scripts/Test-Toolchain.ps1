@@ -81,8 +81,8 @@ $build.msvcToolsVersion = '14.50.12345'
 Assert-Rejected { Assert-CaelestiaBuildToolchain $build } 'disagrees'
 Assert-Rejected { Assert-CaelestiaBuildToolchain ([pscustomobject]@{}) } 'Receipt|receipt'
 
-$testRoot = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-toolchain-test-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $testRoot | Out-Null
+. "$PSScriptRoot\Test-Common.ps1"
+$testRoot = New-TestTempDirectory 'caelestia-toolchain-test-'
 try {
     function New-VersionedFixture([string]$Version) {
         # Real PE file-version resources without VS, SDK or native compiler

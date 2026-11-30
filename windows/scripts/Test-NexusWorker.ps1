@@ -37,7 +37,8 @@ foreach ($definition in @(
 $rootKey = New-Key; $devKey = New-Key
 $count = 0
 $children = @()
-function Assert($Value, [string]$Message) { if (-not $Value) { throw $Message }; $script:count++ }
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert -Value Assert-TestPassed
 function Prepare-Case([string]$Name, [string]$Mutation = '') {
     $case = New-Case $Name
     $prefix = Join-Path $case 'prefix'

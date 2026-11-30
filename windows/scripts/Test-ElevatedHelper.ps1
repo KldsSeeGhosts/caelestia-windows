@@ -7,10 +7,8 @@ $originalModulePath = $env:PSModulePath
 try { . $helperScript } finally { $env:PSModulePath = $originalModulePath }
 
 $script:assertions = 0
-function Assert($Condition, [string]$Message) {
-    $script:assertions++
-    if (-not $Condition) { throw $Message }
-}
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert -Value Assert-TestAttempted
 function Assert-Refused([scriptblock]$Block, [string]$Pattern) {
     $errorText = ''
     try { & $Block | Out-Null } catch { $errorText = $_.Exception.Message }

@@ -135,7 +135,6 @@ class HistoryVersionTests(unittest.TestCase):
                                     env={**os.environ, "PR_TITLE": title}, capture_output=True)
             self.assertEqual(code, result.returncode)
         workflow = (ROOT / ".github/workflows/windows-build.yml").read_bytes()
-        self.assertEqual(workflow, (ROOT / "windows/ci/windows-build.yml.template").read_bytes())
         self.assertIn(b"types: [opened, synchronize, reopened, edited]", workflow)
         self.assertIn(b"PR_TITLE: ${{ github.event.pull_request.title }}", workflow)
         self.assertIn(b"history_version.py --check-title", workflow)

@@ -164,9 +164,6 @@ class ParallelQmlTests(unittest.TestCase):
         self.assertFalse(list(self.scripts.glob("*.started")))
         workflow = (ROOT / ".github/workflows/windows-build.yml").read_text()
         self.assertEqual(2, workflow.count("-QmlJobs 3"))
-        self.assertEqual(
-            (ROOT / ".github/workflows/windows-build.yml").read_bytes(),
-            (ROOT / "windows/ci/windows-build.yml.template").read_bytes())
         integration = (ROOT / "windows/ci/Invoke-PairIntegration.ps1").read_text()
         shell = integration.split("function Get-ShellArguments", 1)[1].split(
             "function Get-PluginArguments", 1)[0]

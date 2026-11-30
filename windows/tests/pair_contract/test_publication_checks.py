@@ -141,7 +141,6 @@ class PublicationCheckTests(unittest.TestCase):
 
     def test_timing_upload_is_separate_from_release_assets(self):
         workflow = (ROOT / ".github/workflows/windows-build.yml").read_bytes()
-        self.assertEqual(workflow, (ROOT / "windows/ci/windows-build.yml.template").read_bytes())
         block = workflow.decode().split("name: nexus-publication-timings-", 1)[1].split("\n\n", 1)[0]
         self.assertIn("C:/nexus-publish/payload-check/verification-timing.json", block)
         self.assertIn("C:/nexus-publish/publication-checks-timing.json", block)

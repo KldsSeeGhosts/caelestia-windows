@@ -1,9 +1,9 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
-$root = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-ci-scope-' + [guid]::NewGuid().ToString('N'))
+. "$PSScriptRoot\Test-Common.ps1"
 $oldOutput = $env:GITHUB_OUTPUT
-New-Item -ItemType Directory -Path $root | Out-Null
+$root = New-TestTempDirectory 'caelestia-ci-scope-'
 function Invoke-FixtureGit([string[]]$Arguments) {
     $output = & git -C $root @Arguments
     if ($LASTEXITCODE -ne 0) { throw 'CI-scope Git fixture failed.' }
