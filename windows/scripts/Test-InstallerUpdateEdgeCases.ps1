@@ -130,6 +130,7 @@ exit 0
     }
     $inboxPowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
     Copy-Item -LiteralPath $inboxPowerShell -Destination (Join-Path $assemblyBuild 'quickshell\qs.exe')
+    Copy-Item -LiteralPath $inboxPowerShell -Destination (Join-Path $assemblyBuild 'quickshell\caelestia-elevated-helper.exe')
     Copy-Item -LiteralPath $inboxPowerShell -Destination (Join-Path $assemblyBuild 'install\caelestia-capture.exe')
     Write-Utf8NoBom (Join-Path $assemblyBuild 'install\qml\Caelestia\Windows\qmldir') 'module fixture'
     Write-Utf8NoBom (Join-Path $assemblyBuild 'install\qml\M3Shapes\qmldir') 'module fixture'

@@ -2,12 +2,16 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
+import Quickshell.Windows
 import Caelestia.Config
 import Caelestia.I18n
 import qs.components
 import qs.components.controls
 import qs.services
 import qs.modules.nexus.common
+import "ElevatedHelperLogic.js" as ElevatedHelperLogic
 
 // Windows-only page; no upstream counterpart.
 PageBase {
@@ -27,8 +31,61 @@ PageBase {
     readonly property bool borderColours: GlobalConfig.windows?.tiling?.borderColours ?? true
     readonly property bool focusEnabled: GlobalConfig.windows?.focusFollowsMouse?.enabled ?? false
     readonly property int focusDelay: GlobalConfig.windows?.focusFollowsMouse?.delay ?? 100
+    readonly property bool helperSupported: Hotkeys["elevatedHelperSupported"] === true
+    readonly property bool helperConnected: Hotkeys["elevatedHelperConnected"] === true
+    readonly property string payloadRoot: Quickshell.env("CAELESTIA_PAYLOAD_ROOT") ?? ""
+    readonly property string taskPowerShell: Quickshell.env("CAELESTIA_ELEVATED_HELPER_POWERSHELL") ?? ""
+    readonly property bool helperAvailable: Quickshell.env("CAELESTIA_PROTECTED_DEPLOYMENT") === "1"
+        && Quickshell.env("CAELESTIA_SHELL_SMOKE") !== "1" && payloadRoot !== "" && taskPowerShell !== ""
+    readonly property var helperState: ElevatedHelperLogic.view(helperSupported, helperConnected, helperAvailable,
+        helperProcess.running, helperStatus)
+    property var helperStatus: null
+    property string helperOperation: ""
+    property string helperError: ""
 
     title: Tr.tr("Window management")
+    Component.onCompleted: runHelper("Status")
+
+    function runHelper(action: string): void {
+        if (!helperSupported || !helperAvailable || helperProcess.running
+                || (action !== "Status" && action !== helperState.action))
+            return;
+        helperOperation = action;
+        if (action !== "Status")
+            helperError = "";
+        helperProcess.command = [taskPowerShell, "-NoLogo", "-NoProfile", "-NonInteractive",
+            "-WindowStyle", "Hidden", "-File", `${payloadRoot}\\Caelestia-ElevatedHelper.ps1`, "-Action", action];
+        helperProcess.running = true;
+    }
+
+    function helperLabel(state: string): string {
+        switch (state) {
+        case "unsupported": return Tr.tr("Unsupported by this backend");
+        case "connected": return Tr.tr("Connected");
+        case "disconnected": return Tr.tr("Enrolled, not connected");
+        case "ineligible": return Tr.tr("Unavailable");
+        case "checking": return Tr.tr("Checking");
+        case "off": return Tr.tr("Off");
+        default: return Tr.tr("Status unavailable");
+        }
+    }
+
+    property Process helperProcess: Process {
+        id: helperProcess
+        stdout: StdioCollector { id: helperOutput }
+        stderr: StdioCollector { id: helperErrors }
+        onExited: code => {
+            if (root.helperOperation === "Status") {
+                root.helperStatus = ElevatedHelperLogic.parseStatus(code, helperOutput.text);
+                if (!root.helperStatus && !root.helperError)
+                    root.helperError = Tr.tr("Could not read the elevated helper status.");
+            } else {
+                if (code !== 0)
+                    root.helperError = helperErrors.text.trim() || Tr.tr("Windows did not complete the task change.");
+                Qt.callLater(() => root.runHelper("Status"));
+            }
+        }
+    }
 
     // GlobalConfig.windows is one QVariantMap, not a sub-object: assigning a
     // nested member does not persist, so copy the map and write it back whole.
@@ -188,6 +245,48 @@ PageBase {
             onToggled: root.setWindowsOption("focusFollowsMouse", "raise", checked)
         }
 
+        SectionHeader {
+            text: Tr.tr("Elevated window support")
+        }
+
+        InfoRow {
+            first: true
+            label: Tr.tr("Elevated helper")
+            value: root.helperLabel(root.helperState.state)
+        }
+
+        ConnectedRect {
+            Layout.fillWidth: true
+            implicitHeight: helperExplanation.implicitHeight + Tokens.padding.large * 2
+
+            StyledText {
+                id: helperExplanation
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Tokens.padding.large
+                text: [
+                    Tr.tr("Lets configured hotkeys and tiling work over administrator windows while Caelestia stays at normal privileges. Enabling it asks for UAC consent once to enroll a Scheduled Task."),
+                    !root.helperAvailable && root.helperSupported
+                        ? Tr.tr("Requires an administrator-provisioned install. Developer builds and per-user installs cannot enroll.") : "",
+                    root.helperStatus?.message ?? "",
+                    root.helperError,
+                    Tr.tr("When off, Focus follows mouse still skips elevated windows. Use Super+Shift+Space to open the launcher, or click a normal window to restore focus.")
+                ].filter(line => line !== "").join("\n\n")
+                color: Colours.palette.m3onSurfaceVariant
+                font: Tokens.font.body.small
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        RowButton {
+            last: true
+            text: root.helperStatus?.enrolled ? Tr.tr("Disable elevated window support") : Tr.tr("Enable elevated window support")
+            disabled: root.helperState.action === ""
+            onClicked: root.runHelper(root.helperState.action)
+        }
+
         // Windows surfaces (#199). Choices apply at once through an in-memory
         // shortcut overlay; Windows gets every native shortcut back when
         // Caelestia stops.
@@ -277,9 +376,10 @@ PageBase {
             }
         }
 
-        // The keyboard hook cannot see keys over elevated windows.
+        // Keep the registered fallback visible while the helper is disconnected.
         ConnectedRect {
             Layout.fillWidth: true
+            visible: !root.helperConnected
             implicitHeight: elevatedText.implicitHeight + Tokens.padding.large * 2
             last: true
 

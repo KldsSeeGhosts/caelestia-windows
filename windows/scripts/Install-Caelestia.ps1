@@ -136,7 +136,8 @@ $deploy = Join-Path $QtPrefix 'bin\windeployqt.exe'
 # Caelestia capture is bundled beside qs.exe, never downloaded or resolved from a
 # machine-wide location. The whole versioned payload carries it.
 $glazierSource = Join-Path $BuildRoot 'install\caelestia-capture.exe'
-foreach ($file in @("$BuildRoot\quickshell\qs.exe", $glazierSource, $deploy, "$qmlRoot\Caelestia\Windows\qmldir", "$qmlRoot\M3Shapes\qmldir")) {
+$elevatedHelperSource = Join-Path $BuildRoot 'quickshell\caelestia-elevated-helper.exe'
+foreach ($file in @("$BuildRoot\quickshell\qs.exe", $elevatedHelperSource, $glazierSource, $deploy, "$qmlRoot\Caelestia\Windows\qmldir", "$qmlRoot\M3Shapes\qmldir")) {
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing runtime prerequisite: $file" }
 }
 if ($buildInfo) {
@@ -164,6 +165,7 @@ New-Item -ItemType Directory -Path $payload | Out-Null
 try {
     [ordered]@{ product = 'caelestia-windows'; prefix = $Prefix; pid = $PID } | ConvertTo-Json | Set-Content -LiteralPath "$payload\.caelestia-staging.json" -Encoding UTF8
     Copy-Item -LiteralPath "$BuildRoot\quickshell\qs.exe" -Destination $payload
+    Copy-Item -LiteralPath $elevatedHelperSource -Destination $payload
     Copy-Item -LiteralPath $glazierSource -Destination $payload
     New-Item -ItemType Directory -Path "$payload\qml", "$payload\defaults" | Out-Null
     Copy-Item -LiteralPath "$qmlRoot\Caelestia" -Destination "$payload\qml" -Recurse
@@ -187,6 +189,7 @@ try {
     foreach ($script in @('Caelestia-SemVer.ps1', 'Caelestia-UpdateTrust.ps1', 'Caelestia-Update.ps1', 'Caelestia-UpdateSecurity.cs')) {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $script) -Destination $payload
     }
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Caelestia-ElevatedHelper.ps1') -Destination $payload
     Copy-Item -LiteralPath "$repoRoot\windows\release\version.json", "$repoRoot\windows\release\update-trust.json" -Destination $payload
     New-Item -ItemType Directory -Path "$payload\docs", "$payload\support" | Out-Null
     Copy-Item -LiteralPath "$repoRoot\windows\docs\SUPPORT-BUNDLE.md" -Destination "$payload\docs"

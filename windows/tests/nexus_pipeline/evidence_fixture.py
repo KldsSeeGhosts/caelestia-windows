@@ -97,6 +97,7 @@ def create(root, source):
     (build / "install/caelestia-capture.exe").write_bytes(b"inert native fixture bytes")
     (build / "quickshell").mkdir()
     (build / "quickshell/qs.exe").write_bytes(b"inert quickshell")
+    (build / "quickshell/caelestia-elevated-helper.exe").write_bytes(b"inert elevated helper")
     (build / "install/DesktopTakeover.dll").write_bytes(b"inert supervisor")
     (build / "install/qml/Fixture").mkdir(parents=True)
     (build / "install/qml/Fixture/plugin.dll").write_bytes(b"inert plugin")
@@ -109,7 +110,7 @@ def create(root, source):
               "versionFileSha256": c.digest(shell / "windows/release/version.json"),
               "supervisor": {"sourceSha256": "a" * 64, "assemblySha256": "b" * 64, "clrVersion": "4.0.30319.42000"}}
     native["nativeInputs"] = [{"path": name, "sha256": c.digest(build / name)} for name in
-                             ("quickshell/qs.exe", "install/caelestia-capture.exe",
+                             ("quickshell/qs.exe", "quickshell/caelestia-elevated-helper.exe", "install/caelestia-capture.exe",
                               "install/DesktopTakeover.dll", "install/qml/Fixture/plugin.dll")]
     p.write(build / "logs/build.json", native)
     args = type("Args", (), dict(results=str(results), shell=str(shell), validator=str(validator), build_root=str(build),

@@ -989,6 +989,7 @@ function Get-CaelestiaDesktopTakeoverContract {
                 PowerShellPath = 'System.String'
                 RestartFrozenShell = 'System.Boolean'
                 RestoreWorkAreas = 'System.Boolean'
+                TriggerElevatedHelper = 'System.Boolean'
                 Environment = 'System.Collections.Generic.Dictionary`2[System.String,System.String]'
                 TestWindowOwners = 'System.Collections.Generic.List`1[System.Int32]'
             }
@@ -3373,6 +3374,10 @@ function Exit-CaelestiaInstallLock($Lock) {
 # interrupted-install recovery and profile adoption identical for built and
 # downloaded payloads. This function does not stop the running shell.
 function Initialize-CaelestiaInstall([string]$Prefix, [string]$ProfileRoot, [switch]$Restart, [switch]$Force) {
+    if ((Test-Path -LiteralPath (Join-Path $Prefix 'install.json') -PathType Leaf) -and
+        (Read-CaelestiaInstall $Prefix).protectedDeployment -eq 1) {
+        throw 'Protected deployments are immutable. Disable the elevated helper and deploy the new release to a new protected path.'
+    }
     $backup = "$Prefix.old"
     if (Test-Path -LiteralPath $backup) {
         $backup = Resolve-CaelestiaDirectory $backup

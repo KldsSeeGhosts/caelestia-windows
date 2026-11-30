@@ -37,6 +37,7 @@ if ($Command -in @('CheckUpdate', 'Update') -and $Channel -and $Channel -cne $pu
 }
 if ($Command -eq 'CheckUpdate') {
     $current = Read-CaelestiaInstall (Resolve-CaelestiaRuntimePrefix $Prefix)
+    if ($current.protectedDeployment -eq 1) { throw 'An administrator must update this protected deployment.' }
     Invoke-CaelestiaUpdateCheck $trust $publicFeed $current.releaseId (Get-CaelestiaUpdateStatePath) | ConvertTo-Json -Depth 10 -Compress
     return
 }
@@ -59,19 +60,19 @@ if ($Command -eq 'Status') {
         releaseVersion = $releaseVersion
         displayVersion = $(if ($current.displayVersion) { $current.displayVersion } else { $releaseVersion })
         channel = $publicFeed
-        updatesConfigured = Test-CaelestiaTrustConfigured $trust
+        updatesConfigured = $record.protectedDeployment -ne 1 -and (Test-CaelestiaTrustConfigured $trust)
         previous = $(if ($previous) { $previous.versionId } else { '' })
         previousDisplayVersion = $(if ($previous.displayVersion) { $previous.displayVersion } elseif ($previous.releaseId) { $previous.releaseId } else { '' })
         previousRevision = $(if ($previous) { $previous.sourceRevision } else { '' })
         canRollback = $null -ne $previous
         # This command reads only installed state; it never checks the feed.
-        automaticUpdatesAvailable = Test-CaelestiaTrustConfigured $trust
+        automaticUpdatesAvailable = $record.protectedDeployment -ne 1 -and (Test-CaelestiaTrustConfigured $trust)
         remoteVersionChecked = $false
         latestVersion = $null
         manualReleaseUrl = 'https://kldsseeghosts.github.io/caelestia-windows/#install'
         # Compatibility field: means an automatic/authenticated channel,
         # never the existence of a public manual download.
-        downloadChannelAvailable = Test-CaelestiaTrustConfigured $trust
+        downloadChannelAvailable = $record.protectedDeployment -ne 1 -and (Test-CaelestiaTrustConfigured $trust)
         releasesUrl = 'https://github.com/KldsSeeGhosts/caelestia-windows/releases'
     } | ConvertTo-Json
     return
@@ -149,6 +150,9 @@ try {
         return
     }
     $record = Read-CaelestiaInstall $Prefix
+    if ($Command -eq 'Update' -and $record.protectedDeployment -eq 1) {
+        throw 'An administrator must update this protected deployment.'
+    }
     if ($Command -eq 'Watch' -or -not $Wait -or $TaskName) {
         $operationFile = Join-Path (Resolve-CaelestiaDirectory $record.profile) 'state\update-operation.json'
     }

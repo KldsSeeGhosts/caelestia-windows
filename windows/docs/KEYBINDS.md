@@ -276,7 +276,7 @@ instances", because the running shell's path is the version directory.
 | Chord | Delivered by |
 | --- | --- |
 | No Windows key, for example `Ctrl+Alt+C` | `RegisterHotKey`, falling back to the hook if Windows refuses it |
-| With the Windows key (default) | The keyboard hook. It does nothing while an elevated app has the foreground |
+| With the Windows key (default) | The keyboard hook. Over elevated windows, this needs connected [Elevated window support](INSTALL-RELEASE.md#elevated-window-support) |
 | With the Windows key and `"register": true` | `RegisterHotKey`, falling back to the hook if Windows refuses it |
 | Lone modifier tap or hold | The keyboard hook |
 

@@ -139,7 +139,9 @@ foreach ($inputRecord in $manifest.nativeInputs) {
     if ($recorded.Count -ne 1 -or $recorded[0].sha256 -cne $inputRecord.sha256) {
         throw 'Manifest differs from the pre-validation native output inventory.'
     }
-    $relative = if ($inputRecord.path -ceq 'quickshell/qs.exe') { 'qs.exe' }
+    $relative = if ($inputRecord.path -cin @('quickshell/qs.exe', 'quickshell/caelestia-elevated-helper.exe')) {
+            $inputRecord.path.Substring('quickshell/'.Length)
+        }
         elseif ($inputRecord.path -cin @('install/caelestia-capture.exe', 'install/DesktopTakeover.dll')) { $inputRecord.path.Substring(8) }
         elseif ($inputRecord.path.StartsWith('install/qml/', [StringComparison]::Ordinal)) { $inputRecord.path.Substring(8) }
         else { throw 'Unexpected native input ownership.' }
@@ -147,7 +149,8 @@ foreach ($inputRecord in $manifest.nativeInputs) {
         throw 'Candidate differs from actual tested native input.'
     }
 }
-foreach ($required in @('quickshell/qs.exe', 'install/caelestia-capture.exe', 'install/DesktopTakeover.dll')) {
+foreach ($required in @('quickshell/qs.exe', 'quickshell/caelestia-elevated-helper.exe',
+    'install/caelestia-capture.exe', 'install/DesktopTakeover.dll')) {
     if (-not $seen.Contains($required)) { throw 'Incomplete tested native inventory.' }
 }
 Save-PayloadTiming 'identity-and-native-inventory'

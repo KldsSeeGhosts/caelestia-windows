@@ -146,6 +146,7 @@ foreach ($source in @($QtPrefix, $VCRuntimeRoot) | Where-Object { $_ }) {
 # install into or copy raw build.json from the supplied read-only build tree.
 function Get-NativeReleaseInputs {
     $files = @((Get-Item -LiteralPath "$BuildRoot\quickshell\qs.exe"),
+        (Get-Item -LiteralPath "$BuildRoot\quickshell\caelestia-elevated-helper.exe"),
         (Get-Item -LiteralPath "$BuildRoot\install\caelestia-capture.exe"),
         (Get-Item -LiteralPath "$BuildRoot\install\DesktopTakeover.dll"))
     $files += @(Get-ChildItem -LiteralPath "$BuildRoot\install\qml" -File -Recurse)
@@ -179,7 +180,7 @@ function Get-ReleaseVendorPrivacyExceptions([string]$PayloadRoot, [string]$Revie
             @($relative.Split('/') | Where-Object { $_ -in @('', '.', '..') }).Count -or
             $entry.sha256 -notmatch '^[a-f0-9]{64}$' -or
             $exceptions.ContainsKey($relative) -or $nativeHashes.ContainsKey([string]$entry.sha256) -or
-            $relative -match '^(qs\.exe|caelestia-capture\.exe|glazier\.exe|m3shapes\.dll|caelestia-windows\.dll|DesktopTakeover\.dll)$|^qml/(Caelestia|M3Shapes|Quickshell)(/|$)') {
+            $relative -match '^(qs\.exe|caelestia-(capture|elevated-helper)\.exe|glazier\.exe|m3shapes\.dll|caelestia-windows\.dll|DesktopTakeover\.dll)$|^qml/(Caelestia|M3Shapes|Quickshell)(/|$)') {
             throw 'Vendor exceptions cannot cover project binaries or unsafe review entries.'
         }
         $deployed = Join-Path $PayloadRoot $relative
@@ -362,6 +363,7 @@ try {
         releaseId = $ReleaseId; sourceRevision = $revision; nativeSourceRevision = $build.sourceRevision
         appVersion = $appVersion.version; profileSchema = $appVersion.profileSchema
         runtimeHost = 'powershell7'
+        elevatedHelper = 'scheduled-task-v1'
         backendRevision = $build.backendRevision; qtVersion = $build.qtVersion
         toolchain = $build.toolchain
         dependencies = $dependencies; nativeInputs = $nativeInputs

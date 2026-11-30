@@ -16,6 +16,7 @@ namespace Caelestia.Takeover {
         public string StdoutPath, StderrPath, InstallLockKey, PowerShellPath;
         public bool RestartFrozenShell = true;
         public bool RestoreWorkAreas;
+        public bool TriggerElevatedHelper;
         public Dictionary<string, string> Environment = new Dictionary<string, string>();
         // Isolated test supervisors rescue only windows of these processes.
         // A production supervisor rescues the whole session, apart from the
@@ -2755,6 +2756,7 @@ namespace Caelestia.Takeover {
             }
             try { process.Start(); }
             finally { SupervisorControl.RemoveInherited(info.EnvironmentVariables); }
+            if (launch.TriggerElevatedHelper && !isolatedTest) TriggerElevatedHelper(launch.Executable);
             child = process;
             childReadiness = readiness;
             childBecameReady = waitingReady = false;
@@ -2769,6 +2771,20 @@ namespace Caelestia.Takeover {
             started = DateTime.UtcNow;
             readyDeadline = Stopwatch.GetTimestamp() + ReadyTimeoutMs * Stopwatch.Frequency / 1000;
             Status("starting", child.Id);
+        }
+        static void TriggerElevatedHelper(string shellExecutable) {
+            // Best effort, including automatic crash recovery. The script
+            // verifies the exact deployment and task before requesting a run.
+            try {
+                var directory = Path.GetDirectoryName(shellExecutable);
+                var script = Path.Combine(directory, "Caelestia-ElevatedHelper.ps1");
+                if (!File.Exists(script)) return;
+                var inbox = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
+                var info = new ProcessStartInfo(inbox, "-NoLogo -NoProfile -NonInteractive -File \"" + script + "\" -Action Trigger") {
+                    WorkingDirectory = directory, UseShellExecute = false, CreateNoWindow = true
+                };
+                using (Process.Start(info)) {}
+            } catch (System.ComponentModel.Win32Exception) {} catch (InvalidOperationException) {}
         }
         void TakeOver() {
             if (endingSession) return;

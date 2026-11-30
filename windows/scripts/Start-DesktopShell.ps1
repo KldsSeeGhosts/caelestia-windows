@@ -6,6 +6,7 @@ param(
     [string]$InstallPrefix,
     # Set only when this child directly changes work areas outside AppBar.
     [switch]$RestoreWorkAreas,
+    [switch]$TriggerElevatedHelper,
     [string]$StdoutPath,
     [string]$StderrPath
 )
@@ -31,6 +32,7 @@ $specPath = Join-Path $StateDirectory 'launch.json'
     PowerShellPath = $payloadPowerShell
     InstallLockKey = $(if ($InstallPrefix) { Get-CaelestiaInstallLockKey $InstallPrefix } else { $null })
     RestoreWorkAreas = $RestoreWorkAreas.IsPresent
+    TriggerElevatedHelper = $TriggerElevatedHelper.IsPresent
     StdoutPath = $StdoutPath; StderrPath = $StderrPath
 } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $specPath -Encoding UTF8
 $watcher = Join-Path $PSScriptRoot 'Watch-DesktopShell.ps1'

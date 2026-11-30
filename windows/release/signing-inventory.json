@@ -4,6 +4,7 @@
   "signedFiles": [
     "Install-CaelestiaRelease.ps1",
     "payload/Banner-Suppression.ps1",
+    "payload/Caelestia-ElevatedHelper.ps1",
     "payload/Caelestia-InstallCommon.ps1",
     "payload/Caelestia-Launcher.ps1",
     "payload/Caelestia-SemVer.ps1",
@@ -27,6 +28,7 @@
     "payload/caelestia-components.dll",
     "payload/caelestia-config.dll",
     "payload/caelestia-core.dll",
+    "payload/caelestia-elevated-helper.exe",
     "payload/caelestia-i18n.dll",
     "payload/caelestia-images.dll",
     "payload/caelestia-models.dll",
