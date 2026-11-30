@@ -16,8 +16,6 @@ ROOT = Path(__file__).resolve().parents[3]
 class DeploymentWorkflowTests(unittest.TestCase):
     def test_candidate_only_restores_verified_deployment_subset(self):
         workflow = (ROOT / ".github/workflows/windows-build.yml").read_text()
-        self.assertEqual((ROOT / ".github/workflows/windows-build.yml").read_bytes(),
-                         (ROOT / "windows/ci/windows-build.yml.template").read_bytes())
         build = workflow.split("\n  build:\n", 1)[1].split("\n  pair:\n", 1)[0]
         candidate = workflow.split("\n  candidate:\n", 1)[1].split("\n  publish:\n", 1)[0]
         lookup = build.split("name: Look up verified deployment tools", 1)[1].split("- name:", 1)[0]

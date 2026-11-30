@@ -204,8 +204,6 @@ class PreparedSourcesTests(unittest.TestCase):
 
     def test_workflow_keeps_validation_and_signing_separate_from_source_preparation(self):
         workflow = (ROOT / ".github/workflows/windows-build.yml").read_text()
-        self.assertEqual((ROOT / ".github/workflows/windows-build.yml").read_bytes(),
-                         (ROOT / "windows/ci/windows-build.yml.template").read_bytes())
         source_job = workflow.split("\n  sources:\n")[1].split("\n  candidate:\n")[0]
         candidate = workflow.split("\n  candidate:\n")[1].split("\n  publish:\n")[0]
         self.assertIn("needs: [scope]", source_job)

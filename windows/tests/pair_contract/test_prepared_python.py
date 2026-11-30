@@ -150,8 +150,6 @@ class PreparedPythonTests(unittest.TestCase):
 
     def test_workflow_uses_exact_keys_and_only_main_can_save(self):
         workflow = (ROOT / ".github/workflows/windows-build.yml").read_text()
-        self.assertEqual((ROOT / "windows/ci/windows-build.yml.template").read_bytes(),
-                         (ROOT / ".github/workflows/windows-build.yml").read_bytes())
         keys = [line.strip() for line in workflow.splitlines()
                 if "key: windows-x64-prepared-python-v1-" in line]
         self.assertEqual(2, len(keys))

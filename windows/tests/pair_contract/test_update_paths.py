@@ -107,8 +107,6 @@ class UpdatePathTests(unittest.TestCase):
 
     def test_payload_timing_artifacts_are_path_free_and_separate_from_assets(self):
         workflow = (ROOT / ".github/workflows/windows-build.yml").read_text()
-        self.assertEqual((ROOT / ".github/workflows/windows-build.yml").read_bytes(),
-                         (ROOT / "windows/ci/windows-build.yml.template").read_bytes())
         self.assertIn("C:/nexus-candidate/independent-payload/verification-timing.json", workflow)
         publication = workflow.split("      - name: Sanitized publication verification timings\n", 1)[1]
         self.assertIn("if: always()", publication)

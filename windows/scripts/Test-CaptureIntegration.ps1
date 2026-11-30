@@ -67,14 +67,12 @@ Copy-Item -LiteralPath "$repo\windows\capture\Cargo.lock" -Destination "$fixture
 Add-Content -LiteralPath "$fixture\windows\capture\Cargo.lock" -Value '# corruption negative control'
 Assert-Rejected { Get-CaelestiaCaptureSource $fixture } 'Cargo.lock does not match'
 $workflow = Get-Content -LiteralPath "$repo\.github\workflows\windows-build.yml" -Raw
-$mirror = Get-Content -LiteralPath "$repo\windows\ci\windows-build.yml.template" -Raw
-Assert-True ([Convert]::ToBase64String([IO.File]::ReadAllBytes("$repo\.github\workflows\windows-build.yml")) -ceq
-    [Convert]::ToBase64String([IO.File]::ReadAllBytes("$repo\windows\ci\windows-build.yml.template"))) 'Workflow mirror must remain byte-identical.'
 Assert-True ($workflow.Contains('name: native-reuse-${{ github.sha }}') -and
     $workflow.Contains('retention-days: 14')) 'Trusted native reuse artifact must be retained.'
 Assert-True ($workflow.Contains('Test-CaptureRust.ps1') -and $workflow.Contains('C:/ci-capture/capture-rust.json')) 'Public gate and sanitized receipt upload required.'
 $nativeJob = ($workflow -split '(?m)^  build:\r?$')[1] -split '(?m)^  pair:\r?$' | Select-Object -First 1
 $fixturesJob = ($workflow -split '(?m)^  fixtures:\r?$')[1] -split '(?m)^  build:\r?$' | Select-Object -First 1
+Assert-True ($nativeJob.Contains('Invoke-PairIntegration.ps1" -ProductionOnly')) 'The native build job must run production-only pair integration.'
 Assert-True ($fixturesJob.Contains('Test-CaptureRust.ps1') -and $fixturesJob.Contains('C:/ci-capture/capture-rust.json') -and
     $fixturesJob.Contains('-OutputRoot C:\ci-capture -Jobs $env:BUILD_JOBS')) 'Fixtures must run capture with measured parallelism and retain its receipt.'
 Assert-True (-not $nativeJob.Contains('Test-CaptureRust.ps1') -and -not $nativeJob.Contains('ci-capture')) 'Capture regressions must not delay production integration.'

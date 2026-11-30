@@ -202,7 +202,6 @@ class ExtractionTests(unittest.TestCase):
     def test_shared_hosted_cache_has_one_profile_and_two_preparation_consumers(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/windows-build.yml").read_bytes()
-        self.assertEqual(workflow, (root / "windows/ci/windows-build.yml.template").read_bytes())
         keys = [line.strip() for line in workflow.decode().splitlines()
                 if "key: windows-x64-tools-contract-v1-py" in line]
         self.assertEqual(3, len(keys))

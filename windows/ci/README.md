@@ -3,10 +3,9 @@
 Validation and Nexus delivery use separate jobs with read-only permissions
 outside publication. See [implementation boundaries](../docs/NEXUS-IMPLEMENTATION.md).
 
-The active workflow is
+The Windows build workflow is defined in
 [.github/workflows/windows-build.yml](../../.github/workflows/windows-build.yml).
-The `windows-build.yml.template` is an inert identical copy for review and
-recovery, not a second active workflow.
+Review and test changes against that file.
 
 [Exact-pair integration](PAIR-INTEGRATION.md) documents immutable candidate
 inputs, the trusted producer validator, separate source roots, receipt
