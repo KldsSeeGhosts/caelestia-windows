@@ -9,6 +9,8 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Caelestia-InstallCommon.ps1')
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert -Value Assert-TestAttempted
 if (-not $OutputRoot) {
     $OutputRoot = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-uninstall-transaction-' + [guid]::NewGuid().ToString('N'))
 }
@@ -45,10 +47,6 @@ if ($ManageSourceRevision) {
 }
 $boundary = Join-Path $PSScriptRoot 'UninstallTransaction-FixtureBoundary.ps1'
 $importBoundary = "`r`n. '" + $boundary.Replace("'", "''") + "'"
-function Assert($Condition, [string]$Message) {
-    $script:assertions++
-    if (-not $Condition) { throw $Message }
-}
 function Replace-Exactly([string]$Text, [string]$Old, [string]$New) {
     if ([regex]::Matches($Text, [regex]::Escape($Old)).Count -ne 1) { throw 'Fixture injection boundary changed; refusing to run.' }
     return $Text.Replace($Old, $New)
@@ -567,6 +565,8 @@ function Invoke-ScenarioLanes([Collections.Generic.List[object]]$Units, [int]$La
 param($Ctx)
 $ErrorActionPreference = 'Stop'
 . $Ctx.CommonPath
+. $Ctx.TestCommonPath
+Set-Alias -Name Assert -Value Assert-TestAttempted
 $script:assertions = 0
 $script:scenarios = @()
 $script:children = @()
@@ -622,6 +622,7 @@ foreach ($child in $script:children) {
         Results = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
         Stop = [ref]$false
         CommonPath = (Join-Path $PSScriptRoot 'Caelestia-InstallCommon.ps1')
+        TestCommonPath = (Join-Path $PSScriptRoot 'Test-Common.ps1')
         CaseTemplate = $script:caseTemplate
         CaseExecutableHash = $script:caseExecutableHash
         RunRoot = $runRoot; RepoRoot = $repoRoot; Revision = $revision

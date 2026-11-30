@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Windows as Native
 import qs.services
 import qs.utils
+import "FixtureAssertions.js" as FixtureAssertions
 
 // A failed pick-record write must not be treated as a saved choice. The
 // proposed text stays pending, an identical retry is attempted, saved()
@@ -20,9 +21,7 @@ QtObject {
     property var nextStep: null
 
     function check(value, description): void {
-        assertions++;
-        if (!value)
-            throw new Error(description);
+        FixtureAssertions.check(root, value, description);
     }
     function record(): var {
         return JSON.parse(Files.contents[root.recordPath] ?? "{}");

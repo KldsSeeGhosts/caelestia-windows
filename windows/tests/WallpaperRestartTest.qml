@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Windows as Native
 import qs.services
 import qs.utils
+import "FixtureAssertions.js" as FixtureAssertions
 
 // Restart of a fresh profile that saved Caelestia picks. The marker and record
 // are seeded before the production singletons exist, exactly as a previous run
@@ -42,9 +43,7 @@ QtObject {
     }
 
     function check(value, description): void {
-        assertions++;
-        if (!value)
-            throw new Error(description);
+        FixtureAssertions.check(root, value, description);
     }
     function record(): var {
         return JSON.parse(Files.contents[root.recordPath] ?? "{}");

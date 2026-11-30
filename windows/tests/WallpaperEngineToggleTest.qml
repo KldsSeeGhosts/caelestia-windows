@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Windows as Native
 import qs.services
+import "FixtureAssertions.js" as FixtureAssertions
 
 // All I/O is recording fakes. In particular play/stop never reach WE and the
 // native acknowledgement below never touches the owner's desktop.
@@ -21,9 +22,7 @@ QtObject {
         return true;
     }
     function check(value, message): void {
-        assertions++;
-        if (!value)
-            throw new Error(message);
+        FixtureAssertions.check(root, value, message);
     }
     function guard(step): void {
         try { step(); }

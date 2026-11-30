@@ -2,16 +2,14 @@
 param([string]$OutputDirectory = (Join-Path $env:TEMP ('caelestia-source-test-' + [guid]::NewGuid().ToString('N'))))
 
 . (Join-Path $PSScriptRoot 'Caelestia-SourceAssets.ps1')
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert-Recipe -Value Assert-TestAttempted
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd('\')
 Assert-SourceNoLinks $OutputDirectory
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Fixture output must be new.' }
 [IO.Directory]::CreateDirectory($OutputDirectory) | Out-Null
 $script:assertions = 0
 $script:cases = 0
-function Assert-Recipe([bool]$Condition, [string]$Message) {
-    $script:assertions++
-    if (-not $Condition) { throw $Message }
-}
 function Assert-RecipeRefused([scriptblock]$Action, [string]$Expected) {
     $caught = $null
     try { & $Action | Out-Null } catch { $caught = "$_" }

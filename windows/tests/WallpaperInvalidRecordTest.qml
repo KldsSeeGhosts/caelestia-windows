@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Windows as Native
 import qs.services
 import qs.utils
+import "FixtureAssertions.js" as FixtureAssertions
 
 // A truncated record cannot be read as a set of picks. It must stay on disk
 // untouched, the fresh profile must show the bundled asset (never the Windows
@@ -16,9 +17,7 @@ QtObject {
 
     property int assertions: 0
     function check(value, description): void {
-        assertions++;
-        if (!value)
-            throw new Error(description);
+        FixtureAssertions.check(root, value, description);
     }
 
     Component.onCompleted: Qt.callLater(run)

@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Windows as Native
 import qs.services
 import qs.utils
+import "FixtureAssertions.js" as FixtureAssertions
 
 // The prior shell left two local Windows wallpapers and an idle Wallpaper
 // Engine process. Restarting Caelestia does not restart Explorer or the engine.
@@ -21,9 +22,7 @@ QtObject {
     property int assertions: 0
 
     function check(value, message): void {
-        assertions++;
-        if (!value)
-            throw new Error(message);
+        FixtureAssertions.check(root, value, message);
     }
     function later(step): void {
         Qt.callLater(() => {

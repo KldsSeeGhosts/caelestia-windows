@@ -1,14 +1,12 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert -Value Assert-TestPassed
 # Static guard for the rule that nothing probes a scheme generation after the
 # shell has been stopped. The post-stop setter is structurally probe-free, and
 # the selection calls stay before the Quit that stops the old shell.
-$script:assertions = 0
-function Assert($Condition, [string]$Message) {
-    if (-not $Condition) { throw $Message }
-    $script:assertions++
-}
+$script:count = 0
 function Read-ScriptAst([string]$Path) {
     $tokens = $null
     $parseErrors = $null
@@ -115,4 +113,4 @@ Assert (@($restore.Body.FindAll({
     $node -is [Management.Automation.Language.CommandAst] -and $probeFunctions -contains $node.GetCommandName()
 }, $true)).Count -eq 0) 'Recovery probes a generation after the shell has stopped.'
 
-Write-Output "PASS scheme probe guard: $script:assertions static assertions; the post-stop setter cannot probe and no production caller enables it."
+Write-Output "PASS scheme probe guard: $script:count static assertions; the post-stop setter cannot probe and no production caller enables it."

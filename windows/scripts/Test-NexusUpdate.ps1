@@ -3,10 +3,9 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Caelestia-InstallCommon.ps1"
 . "$PSScriptRoot\Caelestia-Update.ps1"
 Add-Type -AssemblyName System.IO.Compression
-$root = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-nexus-test-' + [guid]::NewGuid().ToString('N'))
-[IO.Directory]::CreateDirectory($root) | Out-Null
-$count = 0
 . "$PSScriptRoot\Test-Common.ps1"
+$root = New-TestTempDirectory 'caelestia-nexus-test-'
+$count = 0
 Set-Alias -Name Assert -Value Assert-TestPassed
 Set-Alias -Name Refuse -Value Assert-TestThrows
 function New-Zip([string[]]$Names, [int]$Attributes = 0, [int]$Length = 20) {

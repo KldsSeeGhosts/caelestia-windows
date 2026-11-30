@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import qs.services
+import "FixtureAssertions.js" as FixtureAssertions
 
 // The action Process mirrors the scan process's failure handling: a helper that
 // fails to start or never returns must clear its claim so a later selection is
@@ -13,9 +14,7 @@ QtObject {
     property int assertions: 0
 
     function check(value, description): void {
-        assertions++;
-        if (!value)
-            throw new Error(description);
+        FixtureAssertions.check(root, value, description);
     }
     function guard(step): void {
         try {

@@ -8,10 +8,9 @@ $env:NO_COLOR = '1'
 trap { Write-Output ('EDGE_CASES_FAILURE: ' + $_.Exception.Message); throw }
 . (Join-Path $PSScriptRoot 'Caelestia-InstallCommon.ps1')
 . (Join-Path $PSScriptRoot 'Caelestia-Versions.ps1')
-$root = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-edge-cases-' + [guid]::NewGuid().ToString('N'))
-[IO.Directory]::CreateDirectory($root) | Out-Null
-$script:assertions = 0
 . "$PSScriptRoot\Test-Common.ps1"
+$root = New-TestTempDirectory 'caelestia-edge-cases-'
+$script:assertions = 0
 Set-Alias -Name Assert -Value Assert-TestAttempted
 function Write-Utf8NoBom([string]$Path, [string]$Text) {
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Path)) | Out-Null

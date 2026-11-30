@@ -11,8 +11,7 @@ $count = 0
 . "$PSScriptRoot\Test-Common.ps1"
 Set-Alias -Name Assert -Value Assert-TestPassed
 Set-Alias -Name Refuse -Value Assert-TestThrows
-$root = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-owner-test-' + [guid]::NewGuid().ToString('N'))
-[IO.Directory]::CreateDirectory($root) | Out-Null
+$root = New-TestTempDirectory 'caelestia-owner-test-'
 $a = New-Key; $b = New-Key; $dev = New-Key; $promotion = New-Key
 try {
     # A shared parent must not grant other users access to generated test keys.

@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Windows as Native
 import qs.services
+import "FixtureAssertions.js" as FixtureAssertions
 
 // Only fakes touch OS state. Two worker generations share screenPaths, just
 // as an abandoned COM call and its replacement still affect the same desktop.
@@ -23,9 +24,7 @@ QtObject {
         onTriggered: root.guard(root.nextStep)
     }
     function check(value, description): void {
-        assertions++;
-        if (!value)
-            throw new Error(description);
+        FixtureAssertions.check(root, value, description);
     }
     function later(delay, step): void {
         nextStep = step;

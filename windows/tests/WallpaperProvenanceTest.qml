@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Windows as Native
 import qs.services
 import qs.utils
+import "FixtureAssertions.js" as FixtureAssertions
 
 // A fresh first start wrote its provenance marker and theme tokens, then
 // crashed before any wallpaper pick. The next start must still be the same
@@ -18,9 +19,7 @@ QtObject {
 
     property int assertions: 0
     function check(value, description): void {
-        assertions++;
-        if (!value)
-            throw new Error(description);
+        FixtureAssertions.check(root, value, description);
     }
     function marker(): var {
         return JSON.parse(Files.contents[root.markerPath] ?? "{}");

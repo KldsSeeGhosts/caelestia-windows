@@ -5,10 +5,9 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Caelestia-Toolchain.ps1')
 Initialize-CaelestiaToolchainModules
 . "$PSScriptRoot\Caelestia-InstallCommon.ps1"
-$root = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-updates-status-' + [guid]::NewGuid().ToString('N'))
-[IO.Directory]::CreateDirectory($root) | Out-Null
-$count = 0
 . "$PSScriptRoot\Test-Common.ps1"
+$root = New-TestTempDirectory 'caelestia-updates-status-'
+$count = 0
 Set-Alias -Name Assert -Value Assert-TestPassed
 try {
     $powerShell = Get-CaelestiaPowerShellPath
