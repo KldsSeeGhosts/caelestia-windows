@@ -655,16 +655,24 @@ ShellRoot {
     }
 
     Timer {
+        property bool advancing: false
+
         interval: 16
         repeat: true
         running: true
 
         onTriggered: {
+            // QtTest input pumps events and can trigger this timer again mid-step.
+            if (advancing)
+                return;
+            advancing = true;
             try {
                 root.advance();
             } catch (error) {
                 console.error("CAELESTIA_DRAWER_FOCUS_FAIL " + error);
                 Qt.exit(1);
+            } finally {
+                advancing = false;
             }
         }
     }
