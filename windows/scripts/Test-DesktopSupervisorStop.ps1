@@ -1,16 +1,14 @@
 [CmdletBinding()]
-param([int]$LaneCount = 0)
+param([int]$LaneCount = 0, [switch]$HeadlessOnly)
 if ($LaneCount -le 0) { $LaneCount = [Math]::Min(7, [Math]::Max(2, [Environment]::ProcessorCount - 1)) }
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Caelestia-InstallCommon.ps1')
 . "$PSScriptRoot\Test-Common.ps1"
-$root = New-TestTempDirectory 'caelestia-supervisor-stop-'
 $children = [Collections.Generic.List[Diagnostics.Process]]::new()
 $watchdogs = [Collections.Generic.List[Diagnostics.Process]]::new()
 $token = [guid]::NewGuid().ToString('N')
 $mutexName = 'Local\CaelestiaDesktopTakeover-Test-' + $token
 $fixtureAppBarKey = 'Software\Quickshell\AppBars-Fixture-' + $token
-$powershell = Get-CaelestiaPowerShellPath
 
 function Replace-Exactly([string]$Text, [string]$Old, [string]$New) {
     $normalizedText = $Text.Replace("`r`n", "`n")
@@ -18,6 +16,74 @@ function Replace-Exactly([string]$Text, [string]$Old, [string]$New) {
     $normalizedNew = $New.Replace("`r`n", "`n")
     Assert ([regex]::Matches($normalizedText, [regex]::Escape($normalizedOld)).Count -eq 1) ("Fixture injection boundary changed; refusing to run: " + $Old)
     return $normalizedText.Replace($normalizedOld, $normalizedNew)
+}
+function Add-ExplorerCallRegression([string]$Source) {
+    # Pause the region caller after its successful wait, before it reads the
+    # outcome. A reentrant Boolean call must finish before the caller resumes.
+    $boundary = [regex]::Match($Source, 'if \(!\w+\.Wait(?:One)?\(100\)\) return false;').Value
+    Assert $boundary 'Explorer call lost its 100 ms wait or changed the fixture injection point.'
+    $Source = Replace-Exactly $Source $boundary ($boundary + "`n            ExplorerCallFixture.AfterWait<T>(this);")
+    return $Source + @'
+
+namespace Caelestia.Takeover {
+    public static class ExplorerCallFixture {
+        static BoundedExplorerCall interleave;
+        public static void AfterWait<T>(BoundedExplorerCall call) {
+            if (call != interleave || typeof(T) != typeof(SavedRegion)) return;
+            bool result;
+            if (!call.Try(delegate { return true; }, out result) || !result)
+                throw new Exception("The completed region call still occupied the worker slot.");
+        }
+        public static void Verify() {
+            var call = new BoundedExplorerCall();
+            VerifyTimeout(call);
+
+            var region = new SavedRegion();
+            interleave = call;
+            try {
+                SavedRegion result;
+                if (!call.Try(delegate { return region; }, out result) || !Object.ReferenceEquals(region, result))
+                    throw new Exception("The region caller did not receive its own result.");
+            } finally { interleave = null; }
+
+            var failure = new InvalidOperationException("Worker failure");
+            try {
+                bool ignored;
+                call.Try<bool>(delegate { throw failure; }, out ignored);
+                throw new Exception("The worker failure did not reach its caller.");
+            } catch (InvalidOperationException error) {
+                if (!Object.ReferenceEquals(error, failure)) throw;
+            }
+        }
+        static void VerifyTimeout(BoundedExplorerCall call) {
+            using (var entered = new ManualResetEvent(false))
+            using (var release = new ManualResetEvent(false)) {
+                int workerId = 0, rejectedRuns = 0, result;
+                try {
+                    if (call.Try(delegate {
+                        workerId = Thread.CurrentThread.ManagedThreadId;
+                        entered.Set();
+                        if (!release.WaitOne(5000)) throw new Exception("Caller did not time out.");
+                        throw new InvalidOperationException("Late worker failure");
+                    }, out result) || result != 0)
+                        throw new Exception("Blocked Explorer call did not time out with a default result.");
+                    if (!entered.WaitOne(5000)) throw new Exception("Worker did not start.");
+                    if (call.Try(delegate { Interlocked.Increment(ref rejectedRuns); return 1; }, out result) || result != 0)
+                        throw new Exception("Busy work was not rejected.");
+                } finally { release.Set(); }
+
+                var clock = Stopwatch.StartNew();
+                while (!call.Try(delegate { return Thread.CurrentThread.ManagedThreadId; }, out result)) {
+                    if (clock.ElapsedMilliseconds > 5000) throw new Exception("Timed-out work did not release the slot.");
+                    Thread.Sleep(1);
+                }
+                if (result != workerId || rejectedRuns != 0)
+                    throw new Exception("Recovery changed worker threads or ran rejected work.");
+            }
+        }
+    }
+}
+'@
 }
 function Start-FixtureProcess([string]$Executable, [string]$Arguments, [string]$Directory, [string]$Log) {
     $process = Start-Process -FilePath $Executable -ArgumentList $Arguments -WorkingDirectory $Directory `
@@ -381,7 +447,7 @@ namespace Caelestia.Takeover {
 '@
     $boundary = [regex]::Match($source, '(?m)^                if \(!child.HasExited\) \{\r?$').Value
     $source = Replace-Exactly $source ($boundary + "`n") ("                if (isolatedTest) HungExplorerFixture.Reconcile(launch.WorkingDirectory);`n" + $boundary + "`n")
-    return $source
+    return (Add-ExplorerCallRegression $source)
 }
 # Disposable copies isolate synchronization, Explorer identities and native
 # restoration. Launcher IPC, Tick/Dispose and process discovery stay real.
@@ -1118,10 +1184,9 @@ try {
 }
 exit $exitCode
 '@
-try {
-    $scripts = Join-Path $root 'scripts'
-    Write-FixtureScripts $scripts $token $root
-    Import-CaelestiaDesktopTakeover -ScriptRoot $scripts -SourceOnly
+function Invoke-ManagedSupervisorChecks {
+    [Caelestia.Takeover.ExplorerCallFixture]::Verify()
+    Write-Output 'PASS Explorer worker: timeout, busy rejection, recovery on the same worker, mixed-type result ownership and exception propagation.'
     [Caelestia.Takeover.TaskbarEventFixture]::VerifyNotification()
     [Caelestia.Takeover.TaskbarEventFixture]::VerifyLiveness()
     Write-Output 'PASS liveness policy: unsupported shell, exact nonce, six-miss floor, pause, suspend gap, stale reply and recovery reset.'
@@ -1270,11 +1335,26 @@ try {
         Assert ((($variables['QS_WINDOWS_TASKBAR_SHORTCUT_FILTER'] -eq '1')) -eq $hide) 'Taskbar shortcut filter does not follow the hidden taskbar.'
     }
     Write-Output 'PASS launch environment: taskbar shortcut filter only while the taskbar is hidden; only the shell crash relaunch is disabled.'
-    $grace = [Caelestia.Takeover.Supervisor]::ChildExitGraceMs
     # The injection pins the production value; check the restore budget
     # against it, not the shortened fixture constant.
     Assert (5000 + 45000 + 2000 + 1000 -lt [Caelestia.Takeover.Supervisor]::RecoveryBoundMs) 'Child grace consumes the restore budget.'
+}
+if ($HeadlessOnly) {
+    # Compile the same fixture without starting a supervisor or fake windows.
+    Add-Type -TypeDefinition (New-PatchedSupervisorSource $token $PSScriptRoot) `
+        -ReferencedAssemblies (Get-CaelestiaDesktopTakeoverReferences) -ErrorAction Stop
+    Invoke-ManagedSupervisorChecks
+    return
+}
 
+$powershell = Get-CaelestiaPowerShellPath
+$root = New-TestTempDirectory 'caelestia-supervisor-stop-'
+try {
+    $scripts = Join-Path $root 'scripts'
+    Write-FixtureScripts $scripts $token $root
+    Import-CaelestiaDesktopTakeover -ScriptRoot $scripts -SourceOnly
+    Invoke-ManagedSupervisorChecks
+    $grace = [Caelestia.Takeover.Supervisor]::ChildExitGraceMs
     # A console fake stands in for qs. The witness owns a hidden, offscreen
     # window only, never a visible window, AppBar, shortcut or taskbar change.
     $fake = Join-Path $root 'qs.exe'
