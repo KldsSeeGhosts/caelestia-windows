@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Windows as Native
 import qs.services
 import qs.utils
+import "FixtureAssertions.js" as FixtureAssertions
 
 // A watcher reload of windows.json may read a document another writer is
 // replacing (partial JSON) or fail on a transient lock. Neither is evidence
@@ -19,9 +20,7 @@ QtObject {
 
     property int assertions: 0
     function check(value, description): void {
-        assertions++;
-        if (!value)
-            throw new Error(description);
+        FixtureAssertions.check(root, value, description);
     }
     function guard(step): void {
         try {

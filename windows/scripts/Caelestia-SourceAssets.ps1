@@ -314,6 +314,18 @@ function Export-SourceGitMembers([string]$Root, [string]$Revision, [string[]]$Me
     }
 }
 
+function Get-SourceShellBuildInputs([string]$Root, [string]$Revision, [string[]]$Paths, [string]$Scratch) {
+    if (-not $Paths.Count -or $Paths.Count -ne @($Paths | Sort-Object -Unique).Count) {
+        throw 'Shell build input paths must be nonempty and unique.'
+    }
+    foreach ($path in $Paths) { Assert-SourceRelativePath $path }
+    $exportRoot = Join-Path $Scratch 'shell-build-inputs'
+    Export-SourceGitMembers $Root $Revision $Paths $exportRoot $Scratch
+    foreach ($path in $Paths) {
+        [ordered]@{ path = $path; sha256 = (Get-SourceHash (Join-Path $exportRoot $path)) }
+    }
+}
+
 function Get-SourceCaptureInput([string]$Root, [string]$Revision, $Lock, [string]$Layout, [string]$IntegratedPath) {
     if ($Layout -eq 'Integrated') {
         Assert-SourceRelativePath $IntegratedPath

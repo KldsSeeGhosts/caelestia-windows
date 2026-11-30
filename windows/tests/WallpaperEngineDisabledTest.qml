@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Windows as Native
 import qs.services
 import qs.utils
+import "FixtureAssertions.js" as FixtureAssertions
 
 // A fresh profile that a previous run already classified, restarted after
 // Wallpaper Engine wrote the Windows wallpaper. No Caelestia pick exists, so
@@ -39,9 +40,7 @@ QtObject {
     }
 
     function check(value, description): void {
-        assertions++;
-        if (!value)
-            throw new Error(description);
+        FixtureAssertions.check(root, value, description);
     }
     function record(): var {
         return JSON.parse(Files.contents[root.recordPath] ?? "{}");

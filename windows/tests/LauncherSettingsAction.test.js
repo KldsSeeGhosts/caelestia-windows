@@ -100,7 +100,7 @@ test("native shell actions forward their parent before closing and honor the res
 
 test("launcher clicks and keyboard activation forward screen state, and refusals toast", () => {
     const facade = read("windows/services/apps/Apps.qml");
-    assert.match(read("modules/launcher/items/AppItem.qml"), /Apps\.launchWithFeedback\(root\.modelData, root\.screenState\)/);
+    assert.match(read("windows/tests/fixtures/upstream/AppItem.qml"), /Apps\.launchWithFeedback\(root\.modelData, root\.screenState\)/);
     // Keyboard and pointer activation share AppList's typed contract (#198).
     assert.match(read("windows/shell/adapters/modules/launcher/Content.qml"),
         /onAccepted: list\.activateCurrent\("normal"\)/);

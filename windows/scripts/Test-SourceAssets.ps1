@@ -2,16 +2,14 @@
 param([string]$OutputDirectory = (Join-Path $env:TEMP ('caelestia-source-test-' + [guid]::NewGuid().ToString('N'))))
 
 . (Join-Path $PSScriptRoot 'Caelestia-SourceAssets.ps1')
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert-Recipe -Value Assert-TestAttempted
 $OutputDirectory = [IO.Path]::GetFullPath($OutputDirectory).TrimEnd('\')
 Assert-SourceNoLinks $OutputDirectory
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Fixture output must be new.' }
 [IO.Directory]::CreateDirectory($OutputDirectory) | Out-Null
 $script:assertions = 0
 $script:cases = 0
-function Assert-Recipe([bool]$Condition, [string]$Message) {
-    $script:assertions++
-    if (-not $Condition) { throw $Message }
-}
 function Assert-RecipeRefused([scriptblock]$Action, [string]$Expected) {
     $caught = $null
     try { & $Action | Out-Null } catch { $caught = "$_" }
@@ -76,6 +74,15 @@ $script:cases++
 $file = Join-Path $OutputDirectory 'fixture.txt'
 $recipeRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $currentRecipe = Get-Content -LiteralPath (Join-Path $recipeRoot 'windows/release/source-assets.json') -Raw | ConvertFrom-Json
+$revision = (Invoke-SourceGit $recipeRoot @('rev-parse', 'HEAD')) -join ''
+$buildInputs = @(Get-SourceShellBuildInputs $recipeRoot $revision $currentRecipe.shellBuildInputs $OutputDirectory)
+Assert-Recipe ($buildInputs.Count -eq $currentRecipe.shellBuildInputs.Count -and
+    @($buildInputs | Where-Object path -CEQ 'assets/caelestia.ico').Count -eq 1) 'Missing committed shell build inputs'
+Assert-Recipe ((@($buildInputs | Where-Object path -CEQ 'assets/caelestia.ico')[0].sha256) -ceq
+    (Get-SourceHash (Join-Path $recipeRoot 'assets/caelestia.ico'))) 'Committed Windows icon differs from the build input'
+Assert-RecipeRefused { Get-SourceShellBuildInputs $recipeRoot $revision @('assets/caelestia.ico', 'assets/caelestia.ico') $OutputDirectory } 'unique'
+Assert-RecipeRefused { Get-SourceShellBuildInputs $recipeRoot $revision @('assets/nonexistent-wave2-fixture.ico') $OutputDirectory } 'Git operation failed: archive'
+$script:cases++
 $reviewPath = Join-Path $recipeRoot $currentRecipe.qtServicing.reviewPath
 Assert-Recipe ((Get-SourceRecipeHash $reviewPath) -ceq $currentRecipe.qtServicing.reviewSha256) 'Qt review checksum differs'
 $reviewData = Get-Content -LiteralPath $reviewPath -Raw -Encoding UTF8 | ConvertFrom-Json

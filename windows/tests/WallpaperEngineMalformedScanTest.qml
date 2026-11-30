@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Windows as Native
 import qs.services
+import "FixtureAssertions.js" as FixtureAssertions
 
 // A malformed worker response must not count as a healthy worker. Two malformed
 // responses, each followed by worker exit, must therefore produce exponential
@@ -22,9 +23,7 @@ QtObject {
     }
 
     function check(value, message): void {
-        assertions++;
-        if (!value)
-            throw new Error(message);
+        FixtureAssertions.check(root, value, message);
     }
     function guard(step): void {
         try { step(); }

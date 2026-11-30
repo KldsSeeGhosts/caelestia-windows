@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Windows as Native
 import qs.services
 import qs.utils
+import "FixtureAssertions.js" as FixtureAssertions
 
 // Fresh-install wallpaper defaults. The complete production Wallpapers,
 // WallpaperProvenance and WallpaperEngine singletons own the decision; only
@@ -26,9 +27,7 @@ QtObject {
     property int assertions: 0
     property var nextStep: null
     function check(value, description): void {
-        assertions++;
-        if (!value)
-            throw new Error(description);
+        FixtureAssertions.check(root, value, description);
     }
     function record(): var {
         return JSON.parse(Files.contents[root.recordPath] ?? "{}");

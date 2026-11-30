@@ -17,8 +17,8 @@ thin facade over the pinned singleton, and the staged
 singleton wires the environment opt-ins and a lazy `Loader`.
 
 Upstream `SessionManager.exec(list<string>): bool` remains the command entry
-point used by [`modules/session/Content.qml`](../../../modules/session/Content.qml)
-and [`modules/launcher/services/Actions.qml`](../../../modules/launcher/services/Actions.qml).
+point used by the [session menu](../../shell/adapters/modules/session/Content.qml)
+and [launcher actions](../../shell/adapters/modules/launcher/services/Actions.qml).
 On Windows `exec()` always returns `true`, including for an unknown command, so
 the original `Quickshell.execDetached()` fallback cannot run. The localized
 hooks in those two components also refuse detached execution when the adapter's

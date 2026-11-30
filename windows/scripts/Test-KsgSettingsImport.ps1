@@ -3,10 +3,10 @@
 param()
 $ErrorActionPreference = 'Stop'
 $importer = Join-Path $PSScriptRoot 'Import-KsgShellSettings.ps1'
-$temporary = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-import-smoke-' + [guid]::NewGuid().ToString('N'))
+. "$PSScriptRoot\Test-Common.ps1"
+$temporary = New-TestTempDirectory 'caelestia-import-smoke-'
 New-Item -ItemType Directory -Path (Join-Path $temporary 'source') | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $temporary 'output') | Out-Null
-. "$PSScriptRoot\Test-Common.ps1"
 try {
     $source = Join-Path $temporary 'source\settings.json'
     $base = Join-Path $temporary 'output\base.json'

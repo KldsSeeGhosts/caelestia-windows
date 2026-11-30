@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Windows as Native
 import qs.services
 import qs.utils
+import "FixtureAssertions.js" as FixtureAssertions
 
 // Differential regression for the enabled-dependent source policy. One
 // scenario runs under two entry fixtures: WallpaperEngineHandbackExistingTest
@@ -24,9 +25,7 @@ QtObject {
 
     property int assertions: 0
     function check(value, description): void {
-        assertions++;
-        if (!value)
-            throw new Error(description);
+        FixtureAssertions.check(root, value, description);
     }
     function guard(step): void {
         try {

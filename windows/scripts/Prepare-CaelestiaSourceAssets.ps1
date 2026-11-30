@@ -144,6 +144,11 @@ $scratch = Join-Path $OutputDirectory 'work'
 [IO.Directory]::CreateDirectory($scratch) | Out-Null
 Export-SourceGitMembers $SourceRoot $SourceRevision @('windows/release/source-assets.json') (Join-Path $scratch 'recipe-data') $scratch
 $committedRecipeHash = Get-SourceRecipeHash (Join-Path $scratch 'recipe-data\windows\release\source-assets.json')
+# Historical recipes predate this list. Read it only from the candidate commit.
+$shellBuildInputs = @()
+if ($recipe.PSObject.Properties['shellBuildInputs']) {
+    $shellBuildInputs = @(Get-SourceShellBuildInputs $SourceRoot $SourceRevision $recipe.shellBuildInputs $scratch)
+}
 Write-Host 'SOURCE_PHASE reference-downloads'
 $supplierPath = Get-SourceDownload $recipe.referenceAssets.supplier.url $recipe.referenceAssets.supplier.sha256 $CacheDirectory -Offline:$Offline
 $appPath = Get-SourceDownload $recipe.referenceAssets.application.url $recipe.referenceAssets.application.sha256 $CacheDirectory -Offline:$Offline
@@ -431,6 +436,7 @@ try {
         captureLayout = $CaptureLayout; integratedCapturePath = $IntegratedCapturePath
         recipeSha256 = $committedRecipeHash; recipeHashFormat = 'sha256-utf8-lf'; toolchain = $toolchain
         sourceMaterialization = 'Git archive of exact commits with recorded Git text conversion; source and payload hashes must agree.'
+        shellBuildInputs = $shellBuildInputs
         payloadState = 'not-supplied'; referenceAssets = $recipe.referenceAssets
         projects = $projectRecords; suppliers = $archives; notices = $notices; projectNotices = $projectNotices
         components = $components

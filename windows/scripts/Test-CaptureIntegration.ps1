@@ -34,6 +34,7 @@ foreach ($inputPath in @('windows/scripts/Test-Validation.ps1', '.github/ISSUE_T
 Assert-True (-not (Test-CaelestiaCaptureNativeInput 'windows/scripts/Test-Validation.ps1')) 'Installer QML/script override unchanged.'
 Assert-True (-not (Test-CaelestiaCiNativeInput 'windows/shell/shell.qml')) 'Declared QML may reuse in CI.'
 Assert-True (-not (Test-CaelestiaCaptureNativeInput 'windows/shell/shell.qml')) 'QML-only reuse remains possible.'
+Assert-True (Test-CaelestiaCaptureNativeInput 'assets/caelestia.ico') 'The embedded Windows icon requires a new native build.'
 $fixture = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-capture-contract-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path "$fixture\windows\capture" -Force | Out-Null
 # Kept as a small owned evidence fixture. No recursive cleanup or user files.

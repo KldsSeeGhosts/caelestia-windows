@@ -84,7 +84,7 @@ $fixtures = @(
         marker = 'CAELESTIA_WALLPAPER_ENGINE_HANDBACK'; minimum = 12 }
 )
 foreach ($fixture in $fixtures) {
-    $sources = @($fixture.source)
+    $sources = @($fixture.source, 'windows/tests/FixtureAssertions.js')
     if ($fixture.Contains('extraSources')) {
         $sources += $fixture.extraSources
     }

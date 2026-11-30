@@ -3,8 +3,8 @@ param([int]$LaneCount = 0)
 if ($LaneCount -le 0) { $LaneCount = [Math]::Min(7, [Math]::Max(2, [Environment]::ProcessorCount - 1)) }
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Caelestia-InstallCommon.ps1')
-$root = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-supervisor-stop-' + [guid]::NewGuid().ToString('N'))
-[IO.Directory]::CreateDirectory($root) | Out-Null
+. "$PSScriptRoot\Test-Common.ps1"
+$root = New-TestTempDirectory 'caelestia-supervisor-stop-'
 $children = [Collections.Generic.List[Diagnostics.Process]]::new()
 $watchdogs = [Collections.Generic.List[Diagnostics.Process]]::new()
 $token = [guid]::NewGuid().ToString('N')
@@ -12,9 +12,6 @@ $mutexName = 'Local\CaelestiaDesktopTakeover-Test-' + $token
 $fixtureAppBarKey = 'Software\Quickshell\AppBars-Fixture-' + $token
 $powershell = Get-CaelestiaPowerShellPath
 
-function Assert($Condition, [string]$Message) {
-    if (-not $Condition) { throw $Message }
-}
 function Replace-Exactly([string]$Text, [string]$Old, [string]$New) {
     $normalizedText = $Text.Replace("`r`n", "`n")
     $normalizedOld = $Old.Replace("`r`n", "`n")
@@ -1046,6 +1043,7 @@ $mutexName = 'Local\CaelestiaDesktopTakeover-Test-' + $token
 $fixtureAppBarKey = 'Software\Quickshell\AppBars-Fixture-' + $token
 $powershell = $lane.PowerShell
 . (Join-Path $scripts 'Caelestia-InstallCommon.ps1')
+. (Join-Path (Split-Path -Parent $lane.TestFile) 'Test-Common.ps1')
 $children = [Collections.Generic.List[Diagnostics.Process]]::new()
 $watchdogs = [Collections.Generic.List[Diagnostics.Process]]::new()
 $case = $null
@@ -1077,7 +1075,7 @@ try {
     $ast = [Management.Automation.Language.Parser]::ParseInput(
         [IO.File]::ReadAllText($lane.TestFile), [ref]$tokensAst, [ref]$errorsAst)
     if ($errorsAst.Count) { throw 'Lane could not parse the fixture file.' }
-    $wanted = @('Assert', 'Replace-Exactly', 'Start-FixtureProcess', 'Wait-Until', 'Get-PipeEvents',
+    $wanted = @('Replace-Exactly', 'Start-FixtureProcess', 'Wait-Until', 'Get-PipeEvents',
         'Invoke-TaskbarsCase', 'Invoke-PipeCase', 'Invoke-ReadinessCase', 'Invoke-ModeCase')
     foreach ($fn in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
         if ($wanted -contains $fn.Name) { Invoke-Expression $fn.Extent.Text }

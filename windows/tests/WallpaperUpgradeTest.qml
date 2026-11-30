@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Windows as Native
 import qs.services
 import qs.utils
+import "FixtureAssertions.js" as FixtureAssertions
 
 // Upgrade migration without any of the optional state files older builds
 // wrote. The only signal is the Caelestia state directory every earlier build
@@ -17,9 +18,7 @@ QtObject {
 
     property int assertions: 0
     function check(value, description): void {
-        assertions++;
-        if (!value)
-            throw new Error(description);
+        FixtureAssertions.check(root, value, description);
     }
     function marker(): var {
         return JSON.parse(Files.contents[WallpaperProvenance.markerPath] ?? "{}");

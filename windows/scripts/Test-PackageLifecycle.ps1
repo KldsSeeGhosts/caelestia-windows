@@ -8,6 +8,8 @@ param(
     [switch]$ServerTransactionFixture
 )
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert-True -Value Assert
 $oldQtPlatform = $env:QT_QPA_PLATFORM
 $env:QT_QPA_PLATFORM = 'offscreen'
 $Package = (Resolve-Path -LiteralPath $Package).Path
@@ -27,7 +29,6 @@ $previousName = if ($PreviousPackage) { [IO.Path]::GetFileName($PreviousPackage)
 $previousSize = if ($PreviousPackage) { [long](Get-Item -LiteralPath $PreviousPackage).Length } else { $null }
 $previousHash = if ($PreviousPackage) { (Get-FileHash -LiteralPath $PreviousPackage -Algorithm SHA256).Hash.ToLowerInvariant() } else { '' }
 
-function Assert-True($Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Invoke-Case([string]$Name, [scriptblock]$Action) {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $row = [ordered]@{
