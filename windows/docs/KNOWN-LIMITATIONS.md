@@ -20,8 +20,7 @@ release and Actions runs.
   claim to remove unrelated intermittent terminal-window flashes, which are
   tracked separately. Explicit Windows PowerShell 5.1 compatibility paths
   remain for `Install.cmd` clean-machine bootstrap, `Start-Caelestia.ps1 -Command NotifyTest`
-  (WinRT toast projection), rolled-back pre-PS7 payloads, and the pinned
-  QuickShell backend's Equalizer APO elevation helper (`equalizer_apo.cpp`).
+   (WinRT toast projection), and rolled-back pre-PS7 payloads.
 - **Autostart 260-character Run value:** Windows limits an `HKCU\...\Run`
   value to 260 characters. A Microsoft Store `pwsh.exe` alias is much longer
   than `C:\Program Files\PowerShell\7\pwsh.exe`, so on a Store install with

@@ -53,9 +53,12 @@ Revisit this policy when one of these happens:
 - Glazier moves still capture from GDI to WGC. Tone mapping then belongs in that change.
 - A consumer needs HDR output, such as JPEG XR or HEVC Main10 recording.
 
-## Unused backend routes
+## Unused backend route
 
-The backend compiles two more capture routes that no shipped QML references. They are `Screenshot` (`src/windows/system/screenshot.hpp:20-21`, `grabMonitor` at `src/windows/capture.cpp:347`) and `ScreenRecorder` with `recorder::RegionCapture` (`src/windows/system/screen_recorder.hpp:12-13`, `src/windows/recorder/region_capture.cpp:47-48`). Both are QML singletons in the `Quickshell.Windows` module, so QML can still import them. We leave them unused and do not invest in them. Deleting them is a separate follow-up.
+The backend still registers `Screenshot` in `Quickshell.Windows`. It uses
+`CaptureThread::grabMonitor`, but no shipped QML references the singleton.
+The backend removed its unused `ScreenRecorder` singleton and
+`recorder::RegionCapture`. The in-tree capture helper still owns recording.
 
 ## Known gap: no device-loss recovery in the preview
 
