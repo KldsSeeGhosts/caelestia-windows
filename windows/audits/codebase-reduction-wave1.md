@@ -4,3 +4,6 @@
   workflow directly. The active workflow and pinned backend are unchanged.
 - Shared the matching PowerShell assertions and temporary-directory creation.
   Left test counters, refusal messages, and cleanup checks in their existing roles.
+- Audited throw-only entry points in the Windows scripts and CI. Kept the retired
+  preview launcher because the Windows user guide still promises an explicit
+  refusal. It is the only throw-only entry point found.
