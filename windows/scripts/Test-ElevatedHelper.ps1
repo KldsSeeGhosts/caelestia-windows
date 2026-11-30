@@ -137,6 +137,11 @@ if ($env:PSModulePath -cne [IO.Path]::Combine($PSHOME, 'Modules')) {
 if (-not (Get-Item -LiteralPath $env:CAELESTIA_TEST_MODULE_PATH).PSIsContainer) {
     throw 'The inbox Get-Item cmdlet did not load.'
 }
+$descriptor = [Security.AccessControl.RawSecurityDescriptor]::new('O:BAG:BAD:P(A;;FA;;;BA)(A;;0x4;;;AU)')
+if (-not (Test-CaelestiaProtectedDescriptor $descriptor -Ancestor) -or
+    (Test-CaelestiaProtectedDescriptor $descriptor)) {
+    throw 'Inbox PowerShell did not distinguish the ancestor and runtime ACLs.'
+}
 '@
     $childInfo = [Diagnostics.ProcessStartInfo]::new(
         [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\powershell.exe'))

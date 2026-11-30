@@ -14,7 +14,7 @@ $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 function Test-CaelestiaProtectedDescriptor($Descriptor, [switch]$Ancestor) {
     $trusted = @('S-1-5-18', 'S-1-5-32-544',
         'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') # TrustedInstaller
-    $inheritanceFlags = [Security.AccessControl.AceFlags]::ContainerInherit -bor [Security.AccessControl.AceFlags]::ObjectInherit
+    $inheritanceFlags = [int][Security.AccessControl.AceFlags]::ContainerInherit -bor [int][Security.AccessControl.AceFlags]::ObjectInherit
     if (-not $Descriptor.Owner -or $Descriptor.Owner.Value -notin $trusted -or
         $null -eq $Descriptor.DiscretionaryAcl) { return $false }
     foreach ($ace in $Descriptor.DiscretionaryAcl) {
@@ -25,7 +25,7 @@ function Test-CaelestiaProtectedDescriptor($Descriptor, [switch]$Ancestor) {
         # (add subdirectory), write EA/attributes and DELETE_CHILD. Any grant to
         # an untrusted SID is a refusal, even if another ACE might deny it.
         $writeMask = 0x500D0156
-        if ($Ancestor -and -not ($ace.AceFlags -band $inheritanceFlags)) {
+        if ($Ancestor -and -not ([int]$ace.AceFlags -band $inheritanceFlags)) {
             # Creating new siblings cannot alter an existing protected child.
             # The exception never applies to the runtime or to inheriting ACEs.
             $writeMask = $writeMask -band (-bnot 0x6)
