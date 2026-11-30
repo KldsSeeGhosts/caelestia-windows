@@ -194,11 +194,14 @@ $manifest = [pscustomobject]@{
         [pscustomobject]@{ path = 'payload/licenses/LICENSE'; sha256 = 'd' * 64; size = 1 },
         [pscustomobject]@{ path = 'payload/licenses/supplemental/LICENSE'; sha256 = 'c' * 64; size = 1 },
         [pscustomobject]@{ path = 'payload/shell/new.qml'; sha256 = 'f' * 64; size = 1 },
-        [pscustomobject]@{ path = 'payload/Export-CaelestiaSupport.ps1'; sha256 = '9' * 64; size = 1 }
+        [pscustomobject]@{ path = 'payload/Export-CaelestiaSupport.ps1'; sha256 = '9' * 64; size = 1 },
+        [pscustomobject]@{ path = 'payload/caelestia-elevated-helper.exe'; sha256 = '2' * 64; size = 1 }
     )
 }
 $covered = @(Assert-SourcePayloadCoverage $inventory $manifest)
-Assert-Recipe ($covered.Count -eq 6) 'Coverage lost application files'
+Assert-Recipe ($covered.Count -eq 7) 'Coverage lost application files'
+$coveredHelper = @($covered | Where-Object path -CEQ 'payload/caelestia-elevated-helper.exe')
+Assert-Recipe ($coveredHelper.Count -eq 1 -and $coveredHelper[0].component -ceq 'backend') 'Elevated helper ownership must not depend on the reference'
 Assert-Recipe ($inventory.components[0].shipped -and -not $inventory.components[3].shipped) 'Optional absent component falsely shipped'
 $manifest.sourceRevision = '0' * 40
 Assert-RecipeRefused { Assert-SourcePayloadCoverage $inventory $manifest } 'candidate revisions differ'
