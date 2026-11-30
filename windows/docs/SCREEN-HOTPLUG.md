@@ -167,8 +167,7 @@ the global screen list still republish after identity changes.
 | --- | --- | --- |
 | `src/windows/system/brightness.cpp` route, last value, generation, in-flight, settle timers | friendly name | persistent `stableId`; everything is dropped when the id is retired (removal, or another identity) and in-flight completions of the old lifetime are discarded. Probes/drives still use the live QScreen's HMONITOR |
 | `src/windows/system/gamma.cpp` backlight/dim factors, floors, saved ramps, restoration set | friendly name | `stableId`; `CreateDC` resolves the live GDI source, never an opaque id. On retire the saved ramp is restored first, then the state is dropped; native calls that span a retire abort |
-| `src/windows/system/night_light.cpp` | friendly name pass-through | unique name resolved by gamma |
-| `src/windows/system/screenshot.cpp`, `screen_recorder.cpp`, `input.cpp`, `desktop_drop.cpp`, `tools/brightness_probe.cpp` | friendly label selection/publication | unique name, resolved through the registry; no label scan |
+| `src/windows/system/screenshot.cpp`, `system/input.cpp`, `desktop_drop.cpp`, `tools/brightness_probe.cpp` | friendly label selection/publication | unique name, resolved through the registry; no label scan |
 | `src/windows/tiling.cpp` `screen:` selectors and `tiling_scope.cpp` | friendly name | unique name; layout ownership remains desktop GUID plus QScreen pointer |
 | `src/windows/hyprland/monitor.cpp` Hypr monitor emulation and `Hypr.monitorFor` | friendly name | unique name; pointer identity is still preferred |
 | `src/windows/panel_window.cpp`, `hyprland/connection.cpp` logs/notifications | friendly name | redacted `logId()` or a unique QML label only |

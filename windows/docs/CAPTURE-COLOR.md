@@ -15,13 +15,12 @@ its release manifest and `windows/sources.lock.json`.
 | Screen recording | Glazier `--record` | WGC monitor, `B8G8R8A8UIntNormalized` (`src/recording_media.rs`) | H.264 MP4, MF `MFVideoFormat_RGB32` | yes | SDR sRGB |
 | Bar active-window preview | Backend `ScreencopyView` | WGC window, SDR frame pool (`src/windows/capture.cpp`) | Shared NT-handle texture, then a Qt Quick D3D11 texture (`src/windows/wayland/screencopy_view.cpp`) | yes | SDR sRGB |
 | `Screenshot` QML singleton | Backend `CaptureThread::grabMonitor` | WGC monitor, SDR frame pool, staging readback to `QImage` | PNG | no shell consumer | SDR sRGB |
-| `ScreenRecorder` QML singleton | Backend `recorder::RegionCapture` | WGC monitor, `B8G8R8A8UIntNormalized` (`src/windows/recorder/region_capture.cpp`) | MP4 | no shell consumer | SDR sRGB |
 | Video wallpaper | Backend `video_wallpaper.cpp` | Media Foundation decode into a shared BGRA8 frame; not screen capture | Qt Quick texture | yes | SDR sRGB |
 
 The shell owns screenshot selection, editing and output. The in-tree helper
-owns recording encoding and finalization. The backend's
-`Screenshot` and `ScreenRecorder` singletons are still registered in the
-`Quickshell.Windows` module but no shipped QML references them.
+owns recording encoding and finalization. The backend still registers the
+`Screenshot` singleton in `Quickshell.Windows`, but no shipped QML references
+it. The backend no longer includes the unused `ScreenRecorder` singleton.
 
 ## Policy: SDR output everywhere
 

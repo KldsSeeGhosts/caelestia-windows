@@ -167,7 +167,6 @@ its own measurement before a shell commit could rely on it.
 | `windows/deps/quickshell/src/windows/services/pipewire/pw_peak.cpp:15` | 33 ms | only while a peak monitor is enabled | COM peak read. Started at `:52`. |
 | `windows/deps/quickshell/src/windows/system/system_stats.cpp:82` | 1000 ms | only while `SystemStats.active` | CPU, memory, GPU and network sample. Stopped by `setActive(false)` at `:96`. |
 | `windows/deps/quickshell/src/windows/system/system_monitor.cpp:1468` | 1000 ms | only while `SystemMonitor.active` | PDH query on a worker thread that waits on a condition variable while inactive. |
-| `windows/deps/quickshell/src/windows/system/calendar_events.cpp:839` | schedule dependent | only while a calendar page is active | Calendar sync. |
 
 The shell bounds both native samplers with one binding each: `windows/shell/shell.qml:366` computes
 `statisticsVisible` from the dashboard drawers, and `:370` and `:375` write it to `SystemMonitor.active` and
