@@ -800,6 +800,11 @@ function Copy-ReleaseRuntime([string]$Payload, [string]$InstallId, [int]$Protect
     if ((Get-FileHash -LiteralPath "$Payload\release-manifest.json" -Algorithm SHA256).Hash -ne $verifiedManifestHash) {
         throw 'Release manifest changed during copying.'
     }
+    if ($ProtectedDeployment -eq 1) {
+        # Only seal a fully protected deployment. A failed copy must never
+        # leave a protected install record that can be enrolled later.
+        Assert-CaelestiaProtectedTree $Payload
+    }
     [ordered]@{
         product = 'caelestia-windows'; version = 1; prefix = $Prefix; profile = $ProfileRoot
         installId = $InstallId; sourceRevision = $release.sourceRevision
@@ -869,7 +874,6 @@ if ($DeployProtected) {
     $powerShell7Minimum = $verified.PowerShell7Minimum
     Copy-ReleaseRuntime $Prefix ([guid]::NewGuid().ToString('N')) -ProtectedDeployment 1
     Assert-CaelestiaProtectedDeployment $Prefix
-    Assert-CaelestiaProtectedTree $Prefix
     Write-Output "Protected Caelestia deployed: $Prefix. Start it without elevation using Start-Caelestia.ps1."
     return
 }

@@ -57,6 +57,7 @@ Assert (Test-CaelestiaProtectedDescriptor (New-Descriptor "O:BAG:BA$adminDacl(A;
     $checkout.Value = $true
     Assert-Refused { Assert-CaelestiaProtectedDirectory $runtime } 'Git checkout'
     Assert-Refused { Assert-CaelestiaProtectedDirectory "$parent\release.staging-7" } 'staging'
+    Assert-Refused { Assert-CaelestiaProtectedDirectory "$runtime\" } 'canonical'
     Assert-Refused { Assert-CaelestiaProtectedDirectory "$parent\%TEMP%\Release" } 'absolute local'
     Assert-Refused { Assert-CaelestiaProtectedDirectory '\\server\share\release' } 'absolute local'
     function Get-Item { param($LiteralPath, [switch]$Force, $ErrorAction)
@@ -146,6 +147,10 @@ try {
     Assert-Refused { Invoke-CaelestiaElevatedTaskOperation Enable $runtime $sid $true } 'requires qs.exe'
     Assert ($fixture.FolderQueries -eq 0) 'Missing qs.exe still reached the scheduler.'
     [IO.File]::WriteAllText((Join-Path $runtime 'qs.exe'), 'inert sibling')
+    $stagingMarker = Join-Path $runtime '.caelestia-staging.json'
+    [IO.File]::WriteAllText($stagingMarker, '{}')
+    Assert-Refused { Invoke-CaelestiaElevatedTaskOperation Enable $runtime $sid $true } 'staging'
+    [IO.File]::Delete($stagingMarker)
     foreach ($file in @('qs.exe', 'caelestia-elevated-helper.exe', 'Caelestia-ElevatedHelper.ps1')) {
         $fixture.UnsafeFile = $file
         Assert-Refused { Invoke-CaelestiaElevatedTaskOperation Enable $runtime $sid $true } 'administrator-only'

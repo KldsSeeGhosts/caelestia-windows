@@ -77,9 +77,6 @@ if ($Command -eq 'Status') {
     } | ConvertTo-Json
     return
 }
-if ($Command -eq 'Update' -and (Read-CaelestiaInstall $Prefix).protectedDeployment -eq 1) {
-    throw 'An administrator must update this protected deployment.'
-}
 $installLock = Enter-CaelestiaInstallLock $Prefix
 $operationFile = ''
 $tracked = $false
@@ -153,6 +150,9 @@ try {
         return
     }
     $record = Read-CaelestiaInstall $Prefix
+    if ($Command -eq 'Update' -and $record.protectedDeployment -eq 1) {
+        throw 'An administrator must update this protected deployment.'
+    }
     if ($Command -eq 'Watch' -or -not $Wait -or $TaskName) {
         $operationFile = Join-Path (Resolve-CaelestiaDirectory $record.profile) 'state\update-operation.json'
     }

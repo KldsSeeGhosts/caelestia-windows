@@ -68,7 +68,7 @@ function Assert-CaelestiaProtectedDirectory([string]$Directory) {
         throw 'Elevated window support requires an absolute local installation path.'
     }
     $full = [IO.Path]::GetFullPath($Directory)
-    if ($full -ne $Directory -or $full.Substring(3) -match '(?:[ .](?:\\|$)|\\\\)') {
+    if ($full -ne $Directory -or $full.EndsWith('\') -or $full.Substring(3) -match '(?:[ .](?:\\|$)|\\\\)') {
         throw 'Elevated window support requires a canonical local installation path.'
     }
     if ($full -match '(?i)(?:^|\\)(?:\.git|\.local|build|staging|stage|staging-[^\\]+|[^\\]+\.staging-[^\\]+)(?:\\|$)') {
@@ -96,6 +96,9 @@ function Assert-CaelestiaProtectedDirectory([string]$Directory) {
 
 function Assert-CaelestiaProtectedDeployment([string]$Runtime, [switch]$ManagementOnly) {
     Assert-CaelestiaProtectedDirectory $Runtime
+    if (Test-Path -LiteralPath ([IO.Path]::Combine($Runtime, '.caelestia-staging.json'))) {
+        throw 'Elevated window support is unavailable in a staging directory.'
+    }
     Assert-CaelestiaProtectedItem ([IO.Path]::Combine($Runtime, 'Caelestia-ElevatedHelper.ps1')) $false
     $recordPath = [IO.Path]::Combine($Runtime, 'install.json')
     Assert-CaelestiaProtectedItem $recordPath $false
