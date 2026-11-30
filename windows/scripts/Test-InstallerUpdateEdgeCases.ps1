@@ -11,10 +11,8 @@ trap { Write-Output ('EDGE_CASES_FAILURE: ' + $_.Exception.Message); throw }
 $root = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-edge-cases-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($root) | Out-Null
 $script:assertions = 0
-function Assert($Condition, [string]$Message) {
-    $script:assertions++
-    if (-not $Condition) { throw $Message }
-}
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert -Value Assert-TestAttempted
 function Write-Utf8NoBom([string]$Path, [string]$Text) {
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($Path)) | Out-Null
     [IO.File]::WriteAllText($Path, $Text, [Text.UTF8Encoding]::new($false))

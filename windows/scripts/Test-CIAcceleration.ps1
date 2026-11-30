@@ -4,8 +4,8 @@ param()
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path -LiteralPath "$PSScriptRoot\..\..").Path
 $ci = Join-Path $repoRoot 'windows\ci'
-$root = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-ci-acceleration-' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $root | Out-Null
+. "$PSScriptRoot\Test-Common.ps1"
+$root = New-TestTempDirectory 'caelestia-ci-acceleration-'
 $checks = 0
 function Assert-Refused([scriptblock]$Action, [string]$Pattern, [string]$Name) {
     $message = $null

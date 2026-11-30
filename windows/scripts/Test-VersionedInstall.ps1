@@ -2,6 +2,7 @@
 param()
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Caelestia-InstallCommon.ps1')
+. "$PSScriptRoot\Test-Common.ps1"
 $root = Resolve-CaelestiaDirectory (Join-Path $env:TEMP ('caelestia-version-test-' + [guid]::NewGuid().ToString('N')))
 [IO.Directory]::CreateDirectory($root) | Out-Null
 # Integration fixtures that do not exercise the 260-character Run limit use a
@@ -111,7 +112,6 @@ function Start-CaelestiaDetached {
         if (-not $process.WaitForExit(5000)) { $process.Kill(); $process.WaitForExit() }
     }
 }
-function Assert($Condition, [string]$Message) { if (-not $Condition) { throw $Message } }
 function Read-Shortcut([string]$Path) {
     $wsh = New-Object -ComObject WScript.Shell
     $shortcut = $null

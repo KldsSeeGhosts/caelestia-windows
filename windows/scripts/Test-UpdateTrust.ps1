@@ -3,7 +3,8 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Caelestia-InstallCommon.ps1"
 . "$PSScriptRoot\Caelestia-Update.ps1"
 $count = 0
-function Assert($Value, [string]$Message) { if (-not $Value) { throw $Message }; $script:count++ }
+. "$PSScriptRoot\Test-Common.ps1"
+Set-Alias -Name Assert -Value Assert-TestPassed
 function JsonBytes($Value) { return ,([Text.UTF8Encoding]::new($false).GetBytes(($Value | ConvertTo-Json -Depth 20 -Compress))) }
 function Strict($Value) { return ,(ConvertFrom-CaelestiaStrictJson (JsonBytes $Value)) }
 function Refuse([scriptblock]$Action, [string]$Name, [string]$Message = '') {
