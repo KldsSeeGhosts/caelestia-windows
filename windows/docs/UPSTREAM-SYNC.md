@@ -39,7 +39,8 @@ is copied to in the installed tree. 118 files under
 so an adapter replaces an upstream file or adds a Windows-only one, and an
 upstream edit to a replaced path never reaches the staged tree on its own. Port
 such a change into the adapter and check the staged tree; a change to a copied
-file is restaged with its local Windows edits.
+file is restaged with its local Windows edits. Use the pinned upstream checkout
+to compare a replaced or Linux-only file that is absent from the Windows tree.
 
 ## Review cadence
 

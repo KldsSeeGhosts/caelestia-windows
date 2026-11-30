@@ -1,17 +1,10 @@
-set(caelestia_core_sources cutils.cpp dragfile.cpp imagedrag.cpp requests.cpp toaster.cpp circularbuffer.cpp)
-set(caelestia_core_libraries Qt::Gui Qt::Quick Qt::Concurrent Qt::Network)
-if(NOT CAELESTIA_PORTABLE_UI)
-    list(APPEND caelestia_core_sources qalculator.cpp)
-    list(APPEND caelestia_core_libraries PkgConfig::Qalculate)
-endif()
-
 qml_module(caelestia-core
     URI Caelestia
     INCLUDE_PREFIX core
     SOURCES
-        ${caelestia_core_sources}
+        cutils.cpp dragfile.cpp imagedrag.cpp requests.cpp toaster.cpp circularbuffer.cpp
     LIBRARIES
-        ${caelestia_core_libraries}
+        Qt::Gui Qt::Quick Qt::Concurrent Qt::Network
 )
 target_link_libraries(caelestia-core PUBLIC caelestia-util)
 
@@ -42,16 +35,10 @@ add_subdirectory(Models) # Windows: the original recordings list needs FileSyste
 if(WIN32)
     add_subdirectory(Windows)
 endif()
-if(NOT CAELESTIA_PORTABLE_UI)
-    add_subdirectory(Services)
-endif()
 add_subdirectory(Blobs)
 # The image analyser is portable Qt code (Quick/Concurrent only, no Linux
 # platform services). The Windows tray keeps the original ColouredIcon, which
 # imports Caelestia.Images, so this module must exist in the portable build too.
 add_subdirectory(Images)
 add_subdirectory(I18n)
-if(NOT CAELESTIA_PORTABLE_UI)
-    add_subdirectory(Multimedia)
-endif()
 add_subdirectory(Shaders)

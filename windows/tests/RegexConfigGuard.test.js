@@ -56,7 +56,7 @@ test("Icons.matchIconRule treats an invalid regex as no match", () => {
 
 test("AppInfo.matchedByRegex treats an invalid regex as no match", () => {
     const { api, logs } = load(
-        "modules/nexus/pages/apps/AppInfo.qml",
+        "windows/shell/adapters/modules/nexus/pages/apps/AppInfo.qml",
         ["isRegexEntry", "matchedByRegex"]
     );
     assert.equal(api.matchedByRegex([BAD], "anything"), false);
@@ -67,7 +67,7 @@ test("AppInfo.matchedByRegex treats an invalid regex as no match", () => {
 test("shipping sources log no regex pattern text", () => {
     // The C++ side is covered by its own tests; here the QML helpers must not
     // build a message from a pattern.
-    for (const file of ["utils/Strings.qml", "utils/Icons.qml", "modules/nexus/pages/apps/AppInfo.qml"]) {
+    for (const file of ["utils/Strings.qml", "utils/Icons.qml", "windows/shell/adapters/modules/nexus/pages/apps/AppInfo.qml"]) {
         assert.doesNotMatch(read(file), /console\.(log|warn|error)\([^)]*(filter|iconRule\.regex)/, file);
     }
 });

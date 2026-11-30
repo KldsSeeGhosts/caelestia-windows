@@ -13,6 +13,13 @@
     }
   },
   "shellRepository": "https://github.com/KldsSeeGhosts/caelestia-windows.git",
+  "shellBuildInputs": [
+    "CMakeLists.txt",
+    "plugin/CMakeLists.txt",
+    "plugin/src/Caelestia/CMakeLists.txt",
+    "assets/caelestia.ico",
+    "assets/logo.svg"
+  ],
   "qtServicing": {
     "referenceVersion": "6.11.2",
     "version": "6.11.3",
@@ -31,6 +38,7 @@
     "Reuse the hash-identified public supplier manifest as acquisition and notice provenance data, not as the identity of a new candidate.",
     "Require exact toolchain versions and every registry package/checksum in the candidate capture Cargo.lock to match the recorded supplier data, with Qt replaced only by the hash-pinned reviewed Qt servicing data.",
     "Extract verbatim notices from their exact supplier members. Preserve previously published hash-verified derived notice bytes and their recorded derivations.",
+    "Verify the committed non-staged shell build inputs, including the Windows executable icon and its source. The exact shell bundle retains the full candidate commit and its history.",
     "Keep all six recorded Qt source modules and all locked Cargo sources conservatively; source inclusion alone does not mean runtime deployment.",
     "Require explicit review when inputs or payload suppliers change. This recipe does not decide legal applicability."
   ]

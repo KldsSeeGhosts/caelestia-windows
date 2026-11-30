@@ -4,7 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 
-const source = fs.readFileSync(path.resolve(__dirname, "../../modules/bar/components/ActiveWindow.qml"), "utf8");
+const source = fs.readFileSync(path.resolve(__dirname, "fixtures/upstream/ActiveWindow.qml"), "utf8");
 const functions = ["levenshteinGreaterThan", "shouldAnimateTitleChange"].map(name => {
     const match = source.match(new RegExp(`^    function ${name}\\(([^)]*)\\): bool (\\{[\\s\\S]*?\\n    \\})`, "m"));
     assert.ok(match, `QML function ${name} exists`);

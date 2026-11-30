@@ -33,22 +33,18 @@ if(CAELESTIA_WINDOWS_TESTS)
 endif()
 
 if(WIN32)
-    set(CAELESTIA_DEFAULT_MODULES "plugin")
     set(CMAKE_WINDOWS_EXPORT_ALL_SYMBOLS ON)
-else()
-    set(CAELESTIA_DEFAULT_MODULES "plugin;shell")
 endif()
-set(ENABLE_MODULES "${CAELESTIA_DEFAULT_MODULES}" CACHE STRING "Modules to build/install")
-option(CAELESTIA_PORTABLE_UI "Build UI plugins without Linux platform services or the calculator" ${WIN32})
-if(WIN32 AND NOT CAELESTIA_PORTABLE_UI)
-    message(FATAL_ERROR "Windows currently supports only CAELESTIA_PORTABLE_UI. Platform services are not ported.")
+set(ENABLE_MODULES "plugin" CACHE STRING "Modules to build/install")
+option(CAELESTIA_PORTABLE_UI "Build the portable UI plugins" ON)
+if(NOT CAELESTIA_PORTABLE_UI)
+    message(FATAL_ERROR "This fork builds only CAELESTIA_PORTABLE_UI. Use upstream Caelestia for Linux platform services.")
 endif()
-if(WIN32 AND "shell" IN_LIST ENABLE_MODULES)
-    message(FATAL_ERROR "The upstream shell entry point is not Windows-ready. Build and install the production shell as described in windows/NATIVE-BUILD.md.")
+if("shell" IN_LIST ENABLE_MODULES)
+    message(FATAL_ERROR "This fork stages the Windows shell through windows/scripts/Stage-ShellPrototype.ps1. Use upstream Caelestia for the Linux shell.")
 endif()
 set(INSTALL_LIBDIR "${CMAKE_INSTALL_LIBDIR}/caelestia" CACHE STRING "Library install dir")
 set(INSTALL_QMLDIR "${CMAKE_INSTALL_LIBDIR}/qt6/qml" CACHE STRING "QML install dir")
-set(INSTALL_QSCONFDIR "${CMAKE_INSTALL_SYSCONFDIR}/xdg/quickshell/caelestia" CACHE STRING "Quickshell config install dir")
 
 add_compile_definitions(
     QT_NO_CAST_FROM_ASCII
@@ -74,19 +70,4 @@ endif()
 
 if("plugin" IN_LIST ENABLE_MODULES)
     add_subdirectory(plugin)
-endif()
-
-if("shell" IN_LIST ENABLE_MODULES)
-    foreach(dir assets components daemons modules services utils)
-        install(DIRECTORY ${dir} DESTINATION "${INSTALL_QSCONFDIR}")
-    endforeach()
-
-    install(PROGRAMS assets/wrap_term_launch.sh DESTINATION "${INSTALL_QSCONFDIR}/assets")
-
-    file(READ shell.qml SHELL_QML)
-    string(REPLACE "settings.watchFiles: true" "settings.watchFiles: false" SHELL_QML "${SHELL_QML}")
-    file(WRITE "${CMAKE_BINARY_DIR}/qml/shell.qml" "${SHELL_QML}")
-    install(FILES "${CMAKE_BINARY_DIR}/qml/shell.qml" DESTINATION "${INSTALL_QSCONFDIR}")
-
-    install(FILES LICENSE DESTINATION "${INSTALL_QSCONFDIR}")
 endif()
