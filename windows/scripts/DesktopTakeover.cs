@@ -91,25 +91,34 @@ namespace Caelestia.Takeover {
     // subsequent hang. Keep at most one outstanding native call, never queue
     // retries, and never hold the supervisor's message pump waiting for it.
     public sealed class BoundedExplorerCall {
-        // One persistent worker owns every serialized call; a timed-out call
-        // still occupies the gate until it finishes, exactly like the old
-        // per-call thread whose Join returned early.
+        sealed class Call {
+            public readonly Action Run;
+            public Exception Error;
+            bool done;
+            public Call(Action run) { Run = run; }
+            // One waiter per call. The monitor publishes the outcome even if
+            // the worker finishes before that waiter starts.
+            public bool Wait(int milliseconds) {
+                lock (this) { return done || Monitor.Wait(this, milliseconds); }
+            }
+            public void Complete() {
+                lock (this) {
+                    done = true;
+                    Monitor.Pulse(this);
+                }
+            }
+        }
         readonly object gate = new object();
         readonly AutoResetEvent workReady = new AutoResetEvent(false);
-        readonly ManualResetEvent workDone = new ManualResetEvent(false);
         Thread worker;
-        Func<object> pending;
-        object value;
-        Exception failure;
-        bool executing;
+        Call current;
         public bool Try<T>(Func<T> action, out T result) {
             result = default(T);
+            T outcome = default(T);
+            Call call;
             lock (gate) {
-                if (pending != null || executing) return false;
-                pending = delegate { return action(); };
-                failure = null;
-                value = null;
-                workDone.Reset();
+                if (current != null) return false;
+                call = current = new Call(delegate { outcome = action(); });
                 if (worker == null) {
                     worker = new Thread(Work);
                     worker.IsBackground = true;
@@ -117,37 +126,25 @@ namespace Caelestia.Takeover {
                 }
             }
             workReady.Set();
-            if (!workDone.WaitOne(100)) return false;
-            Exception error;
-            object outcome;
-            lock (gate) {
-                error = failure;
-                outcome = value;
-            }
-            if (error != null) throw error;
-            result = (T)outcome;
+            if (!call.Wait(100)) return false;
+            if (call.Error != null) throw call.Error;
+            result = outcome;
             return true;
         }
         void Work() {
             while (true) {
                 workReady.WaitOne();
-                Func<object> action;
-                lock (gate) {
-                    action = pending;
-                    pending = null;
-                    executing = action != null;
-                }
-                if (action == null) continue;
-                try {
-                    object produced = action();
-                    lock (gate) { value = produced; }
-                } catch (Exception error) {
-                    lock (gate) { failure = error; }
-                } finally {
-                    // Signal inside the gate: a caller that observes
-                    // executing == false must never still see this call's
-                    // completion event.
-                    lock (gate) { executing = false; workDone.Set(); }
+                Call call;
+                lock (gate) { call = current; }
+                try { call.Run(); }
+                catch (Exception error) { call.Error = error; }
+                finally {
+                    lock (gate) {
+                        // Only the worker releases the slot, even after a
+                        // timeout. The old caller still owns its outcome.
+                        current = null;
+                        call.Complete();
+                    }
                 }
             }
         }
