@@ -38,7 +38,7 @@ class CiShardsAndTiming(unittest.TestCase):
             self.assertEqual(0, result.returncode, result.stdout + result.stderr)
             return json.loads(result.stdout)
         full, first, second = names(), names("-Shard", "1/2"), names("-Shard", "2/2")
-        self.assertEqual(8, len(full))
+        self.assertEqual(9, len(full))
         self.assertEqual(["Test-VersionedInstall"], first)
         self.assertCountEqual(full, first + second)
         self.assertEqual(len(full), len(set(first + second)))

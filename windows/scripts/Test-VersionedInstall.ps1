@@ -3602,7 +3602,8 @@ if ($source -notmatch 'Get-Content -LiteralPath \(Join-Path \$Root ''release\.js
 # Careful: the [string]$Manifest parameter's type constraint would coerce a
 # PSCustomObject back to string; keep the parsed object in a fresh variable.
 $parsed = Get-Content -LiteralPath $Manifest -Raw -Encoding UTF8 | ConvertFrom-Json
-Write-Output $parsed.releaseId
+# Use ASCII transport so this tests JSON decoding, not the inherited console code page.
+Write-Output ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($parsed.releaseId)))
 '@
     $readScriptPath = Join-Path $root 'read-utf8.ps1'
     [IO.File]::WriteAllText($readScriptPath, $readUnder51, [Text.UTF8Encoding]::new($false))
@@ -3610,7 +3611,8 @@ Write-Output $parsed.releaseId
     $readOutput = & $powershell51 -NoProfile -NonInteractive -ExecutionPolicy Bypass `
         -File $readScriptPath -Verifier $verifierSource -Manifest $utf8Manifest 2>&1 | Out-String
     Assert ($LASTEXITCODE -eq 0) ('The 5.1 manifest read failed: ' + $readOutput)
-    Assert ($readOutput.Trim() -ceq $nonAscii) 'Inbox Windows PowerShell 5.1 mangled the BOM-less UTF-8 manifest metadata.'
+    $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($readOutput.Trim()))
+    Assert ($decoded -ceq $nonAscii) 'Inbox Windows PowerShell 5.1 mangled the BOM-less UTF-8 manifest metadata.'
     Write-Output 'PASS manifest encoding: a BOM-less UTF-8 release.json with non-ASCII metadata reads accurately under powershell.exe 5.1.'
     & (Join-Path $PSScriptRoot 'Test-InstallerUpdateEdgeCases.ps1')
 } finally {

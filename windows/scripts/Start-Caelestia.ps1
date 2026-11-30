@@ -159,6 +159,9 @@ $profile = Resolve-CaelestiaDirectory $record.profile
 $stage = Join-Path $Prefix 'shell'
 $exe = Join-Path $Prefix 'qs.exe'
 $protectedDeployment = $record.protectedDeployment -eq 1
+$elevatedTaskPowerShell = if ($protectedDeployment) {
+    [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\powershell.exe')
+} else { '' }
 if ($protectedDeployment -and $Command -in @('Start', 'Restart')) {
     Assert-CaelestiaInstallerNotElevated
 }
@@ -180,7 +183,7 @@ if ($Command -in @('State', 'Restart', 'Settings')) {
         try {
             $taskScript = Join-Path $Prefix 'Caelestia-ElevatedHelper.ps1'
             $arguments = '-NoLogo -NoProfile -NonInteractive -File "' + $taskScript + '" -Action Trigger -SkipIfRunning'
-            Start-Process -FilePath (Get-WindowsPowerShellPath) -ArgumentList $arguments -WindowStyle Hidden -ErrorAction Stop
+            Start-Process -FilePath $elevatedTaskPowerShell -ArgumentList $arguments -WindowStyle Hidden -ErrorAction Stop
         } catch { Write-Verbose 'Could not request the optional elevated helper.' }
     }
     Write-Verbose ('Reload IPC acknowledged after {0:N3}s.' -f $reloadClock.Elapsed.TotalSeconds)
@@ -288,7 +291,7 @@ $info.EnvironmentVariables['CAELESTIA_POWERSHELL'] = Get-CaelestiaPayloadPowerSh
 $info.EnvironmentVariables['CAELESTIA_VERSION_ID'] = [string]$record.versionId
 $info.EnvironmentVariables['CAELESTIA_PAYLOAD_ROOT'] = $Prefix
 $info.EnvironmentVariables['CAELESTIA_PROTECTED_DEPLOYMENT'] = $(if ($protectedDeployment) { '1' } else { '0' })
-$info.EnvironmentVariables['CAELESTIA_ELEVATED_HELPER_POWERSHELL'] = $(if ($protectedDeployment) { Get-WindowsPowerShellPath } else { '' })
+$info.EnvironmentVariables['CAELESTIA_ELEVATED_HELPER_POWERSHELL'] = $elevatedTaskPowerShell
 $info.EnvironmentVariables['CAELESTIA_SOURCE_REVISION'] = [string]$record.sourceRevision
 foreach ($directory in @('config', 'state', 'data', 'cache')) {
     $info.EnvironmentVariables["XDG_$($directory.ToUpperInvariant())_HOME"] = Join-Path $profile $directory

@@ -161,6 +161,7 @@ try {
         $verified = Test-ReleaseBundle $bundle
         $script:manifestHash = $verified.Sha256
         $script:receipt = $verified.Manifest.toolchain
+        $script:releaseManifest = $verified.Manifest
         $script:ps7Minimum = $verified.PowerShell7Minimum
         Assert-True ($null -ne $receipt) 'Package has no toolchain receipt.'
     }
@@ -237,6 +238,14 @@ try {
         Assert-True ((Get-FileHash "$installed\release-manifest.json").Hash -eq $manifestHash) 'Installed manifest differs.'
         Assert-True (Test-Path (Get-CaelestiaIntegration $prefix).Shortcut) 'Redirected integration missing.'
         $installRecord = Get-Content -LiteralPath "$installed\install.json" -Raw | ConvertFrom-Json
+        if ($releaseManifest.elevatedHelper -eq 'scheduled-task-v1') {
+            Assert-True ($installRecord.protectedDeployment -eq 0) 'The normal package installer enabled protected deployment.'
+            foreach ($name in @('caelestia-elevated-helper.exe', 'Caelestia-ElevatedHelper.ps1')) {
+                $entry = $releaseManifest.files | Where-Object path -CEQ "payload/$name"
+                Assert-True ((Get-FileHash -LiteralPath (Join-Path $installed $name)).Hash -eq $entry.sha256) `
+                    "$name was not preserved beside qs.exe."
+            }
+        }
         if ($script:ps7Minimum) {
             Assert-True ($installRecord.powerShellMinimumVersion -eq $script:ps7Minimum.ToString()) 'Installed record lost the manifest PowerShell floor.'
         }

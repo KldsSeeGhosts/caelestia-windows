@@ -119,6 +119,7 @@ Add-Content -LiteralPath (Join-Path $env:CAELESTIA_FIXTURE_CONTROL 'boundaries.t
     $required = @(
         'Install.cmd', 'Install-CaelestiaRelease.ps1', 'INSTALL-RELEASE.md',
         'payload/qs.exe', 'payload/glazier.exe', 'payload/qt.conf',
+        'payload/caelestia-elevated-helper.exe', 'payload/Caelestia-ElevatedHelper.ps1',
         'payload/Qt6Core.dll', 'payload/Qt6Qml.dll', 'payload/Qt6Quick.dll',
         'payload/plugins/platforms/qwindows.dll', 'payload/qml/Caelestia/Windows/qmldir',
         'payload/qml/M3Shapes/qmldir', 'payload/m3shapes.dll', 'payload/shell/shell.qml',
@@ -163,7 +164,7 @@ Add-Content -LiteralPath (Join-Path $env:CAELESTIA_FIXTURE_CONTROL 'boundaries.t
     $header = "//@ pragma DataDir @CAELESTIA_PROFILE@/data`n//@ pragma StateDir @CAELESTIA_PROFILE@/state`n//@ pragma CacheDir @CAELESTIA_PROFILE@/cache`n"
     Write-FixtureText (Join-Path $bundle 'payload\shell\shell.qml') ($header + 'fixture')
     Write-FixtureText (Join-Path $bundle 'payload\shell\sources.json') '[{"staged":"shell.qml","stagedSha256":"fixture"}]'
-    $backend = 'e6039b2b9cbb35b97473bda4dcc3f12789ae7f0c'
+    $backend = '2965cccd7964a00cbe07ada947d4a739e645c723'
     $files = foreach ($relative in $required) {
         $path = Join-Path $bundle $relative
         @{ path = $relative; size = (Get-Item -LiteralPath $path).Length; sha256 = (Get-FileHash -LiteralPath $path).Hash }
@@ -172,6 +173,7 @@ Add-Content -LiteralPath (Join-Path $env:CAELESTIA_FIXTURE_CONTROL 'boundaries.t
         schema = 'caelestia-windows-release'; version = 1; platform = 'windows-x64'
         sourceRevision = $revision; nativeSourceRevision = $revision; backendRevision = $backend
         releaseId = 'uninstall-fixture'; relocation = 'profile-pragmas-v1'; files = @($files)
+        elevatedHelper = 'scheduled-task-v1'
         dependencies = @{
             quickshell = @{ revision = $backend }
             glazier = @{ revision = '37f795041cbbb32ed46cba103f3f000a3a99ac13' }

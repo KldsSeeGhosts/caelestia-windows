@@ -56,6 +56,7 @@ $packagingTests = @(
     @{ name = 'Test-VersionedInstall'; shard = 1 }
     @{ name = 'Test-UninstallTransaction'; shard = 2; outputParameter = '-OutputRoot'; directory = 'uninstall-transactions' }
     @{ name = 'Test-CaptureRelease'; shard = 2; outputParameter = '-OutputRoot'; directory = 'capture-release' }
+    @{ name = 'Test-ElevatedHelper'; shard = 2 }
 )
 if (($Shard -or $ListTests) -and $Suite -notin @('Unit', 'Packaging')) {
     throw 'Shard and ListTests apply only to Unit and Packaging.'

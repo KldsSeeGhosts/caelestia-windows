@@ -24,7 +24,8 @@ rather than relying on `PATH`. Three narrow Windows PowerShell 5.1 paths remain
 intentionally: `Start-Caelestia.ps1 -Command NotifyTest` projects the WinRT
 toast notification that PowerShell 7 cannot host, `Install.cmd` can bootstrap a
 clean machine before PowerShell 7 is present, and rollback to a pre-PowerShell-7
-legacy payload still works. Everything else uses PowerShell 7.
+legacy payload still works. The optional elevated helper also uses the inbox
+PowerShell host for its narrow Task Scheduler management script.
 
 The PowerShell 7 migration changes which host runs the product's scripts; it
 does not claim to remove unrelated intermittent terminal-window flashes, which
@@ -279,6 +280,65 @@ installation. Autostart is opt-in via `-Autostart` on install/update.
 and the Settings uninstall entry) and cannot be combined with `-Autostart` or
 `-DesktopShortcut`. No automatic release downloader or authenticated update feed
 is implied by this manual release installer.
+
+## Elevated window support
+
+Elevated window support is off by default. When connected, the helper lets
+configured hotkeys and tiling work with administrator windows while `qs.exe`
+continues to run at Medium integrity. Focus follows mouse still skips elevated
+windows when the helper is off. Use `Super+Shift+Space` to open the launcher
+over an elevated window, or click a normal window to restore focus.
+
+The normal per-user install, including `%LOCALAPPDATA%`, cannot enroll the
+helper. Neither can a developer checkout or a staging directory. An
+administrator can instead prepare a separate, immutable release deployment:
+
+1. Install the prerequisites, obtain the release ZIP and a trusted manifest
+   SHA256, and verify the ZIP before running any of its scripts. Extract it
+   into an administrator-controlled directory. Prepare a separate empty
+   destination on a fixed NTFS volume. Every ancestor, including the drive
+   root, must have a trusted owner and grant writes and replacement only
+   to administrators or Windows system identities. A stock system drive may
+   grant users permission to create subdirectories at its root, which this
+   check rejects. Do not change the system drive's permissions for Caelestia.
+2. From an elevated PowerShell, run the verified bundle's installer with
+   `-DeployProtected`, the empty `-Prefix`, a separate writable `-ProfileRoot`
+   for the desktop user, and `-ExpectedManifestSha256`. For example, with an
+   administrator-protected `P:` volume and `$trustedManifestHash` set from
+   trusted release metadata:
+
+   ```powershell
+   .\Install-CaelestiaRelease.ps1 -DeployProtected `
+       -Prefix 'P:\Apps\Caelestia-Release' `
+       -ProfileRoot "$env:LOCALAPPDATA\caelestia-protected" `
+       -ExpectedManifestSha256 $trustedManifestHash
+   ```
+
+   This deployment does not launch Caelestia, modify per-user integration or
+   enroll a task.
+3. In a **non-elevated** PowerShell, run the deployed `Start-Caelestia.ps1`.
+   In Caelestia Settings, open **Window management**, then choose **Enable
+   elevated window support**. Approve the one-time UAC request under the same
+   interactive administrator account. Settings distinguishes a connected helper
+   from a task that is enrolled but not connected. The deployment's
+   `Caelestia-ElevatedHelper.ps1 -Action Status`, `Enable`, `Disable` and `Trigger`
+   expose the same management operations. Disable also needs administrator
+   approval to remove the protected task.
+
+The `Caelestia-ElevatedHelper` task runs only on demand, under the enrolling
+user at Highest run level. It runs the helper executable with no arguments.
+The helper authenticates the exact sibling `qs.exe` and waits up to 30 seconds
+for it to connect. Normal start and restart request a task run without UAC.
+The task allows the user to read and run it but not edit its action.
+
+Nexus updates per-user installs as before and never enrolls the helper. It
+does not update protected deployments. For a protected update, disable the
+old enrollment, quit Caelestia, and deploy the verified new release to a new
+protected directory. Start that release without elevation and opt in again if
+wanted. Never move or relax permissions on an enrolled deployment. To retire
+one, quit its shell as the desktop user and run that deployment's
+`Uninstall-Caelestia.ps1` as administrator. It removes the matching task
+before removing the deployment and leaves the profile alone.
 
 ## Bundle format and developer packaging
 

@@ -14,7 +14,7 @@ function Test-CaelestiaProtectedDescriptor($Descriptor) {
     if (-not $Descriptor.Owner -or $Descriptor.Owner.Value -notin $trusted -or
         $null -eq $Descriptor.DiscretionaryAcl) { return $false }
     foreach ($ace in $Descriptor.DiscretionaryAcl) {
-        if ($ace.AceFlags -band [Security.AccessControl.AceFlags]::InheritOnly) { continue }
+        if ([int]$ace.AceFlags -band [int][Security.AccessControl.AceFlags]::InheritOnly) { continue }
         if ($ace.AceType -eq [Security.AccessControl.AceType]::AccessDenied) { continue }
         if ($ace.AceType -ne [Security.AccessControl.AceType]::AccessAllowed) { return $false }
         # Generic write/all, DELETE, WRITE_DAC, WRITE_OWNER, write data, append
@@ -40,7 +40,7 @@ function Get-CaelestiaProtectedAcl([string]$Path, [bool]$Directory) {
 
 function Assert-CaelestiaProtectedItem([string]$Path, [bool]$Directory) {
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
-    if ($item.PSIsContainer -ne $Directory -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    if ($item.PSIsContainer -ne $Directory -or ([int]$item.Attributes -band [int][IO.FileAttributes]::ReparsePoint)) {
         throw "Elevated window support refuses a link or unexpected file type: $Path"
     }
     if (-not (Test-CaelestiaProtectedDescriptor (Get-CaelestiaProtectedAcl $Path $Directory))) {
@@ -135,7 +135,7 @@ function New-CaelestiaElevatedTaskXml([string]$Runtime, [string]$Sid) {
     <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
     <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
     <AllowStartOnDemand>true</AllowStartOnDemand>
-    <Enabled>true</Enabled>
+    <Enabled>false</Enabled>
     <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
   </Settings>
   <Actions Context="InteractiveUser"><Exec><Command>$command</Command><WorkingDirectory>$workingDirectory</WorkingDirectory></Exec></Actions>
@@ -273,9 +273,16 @@ function Invoke-CaelestiaElevatedTaskOperation([string]$Operation, [string]$Runt
         $sddl = "O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;$Sid)"
         $created = $folder.RegisterTask('Caelestia-ElevatedHelper',
             (New-CaelestiaElevatedTaskXml $Runtime $Sid), 18, $Sid, $null, 3, $sddl)
-        if (-not (Test-CaelestiaElevatedTask $created $Runtime $Sid) -or -not (Test-CaelestiaElevatedTaskSecurity $created)) {
+        try {
+            if (-not (Test-CaelestiaElevatedTask $created $Runtime $Sid) -or -not (Test-CaelestiaElevatedTaskSecurity $created)) {
+                throw 'Task Scheduler did not preserve the requested enrollment settings.'
+            }
+            # No on-demand grant is usable until the task and its ACL pass
+            # readback. A readback failure leaves the task disabled.
+            $created.Enabled = $true
+        } catch {
             $folder.DeleteTask('Caelestia-ElevatedHelper', 0)
-            throw 'Task Scheduler did not preserve the requested enrollment settings.'
+            throw
         }
         return
     }

@@ -97,7 +97,7 @@ Only trusted main pushes upload these artifacts. Fourteen-day retention keeps
 recent producers useful without indefinitely storing executable build outputs;
 older ones deterministically fall back to compilation.
 
-The artifact contains `b-public/logs/build.json`, `quickshell/qs.exe`,
+The artifact contains `b-public/logs/build.json`, `quickshell/qs.exe`, `quickshell/caelestia-elevated-helper.exe`,
 `install/caelestia-capture.exe`, `install/DesktopTakeover.dll`, the installed
 native QML tree, and plugin test EXEs/DLLs plus generated `CTestTestfile.cmake`
 entry points under `caelestia/`. `reuse-files.json` inventories every transferred
@@ -378,7 +378,7 @@ The receipt join stages `nexus-inputs-<run_id>-<run_attempt>` for one day. Its
 allowlist preserves these paths, restored under `C:\` on the sealing runner:
 
 - `b-public/logs/build.json`: tested provenance, toolchain and native hash inventory.
-- `b-public/quickshell/qs.exe`, `b-public/install/caelestia-capture.exe`,
+- `b-public/quickshell/qs.exe`, `b-public/quickshell/caelestia-elevated-helper.exe`, `b-public/install/caelestia-capture.exe`,
   `b-public/install/DesktopTakeover.dll`: tested executable/supervisor bytes.
 - Every file recursively under `b-public/install/qml/`: tested plugins, helper
   DLLs and module metadata, independently re-hashed at sealing.
