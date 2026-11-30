@@ -381,8 +381,10 @@ function Get-SourcePayloadOwner([string]$Path, [hashtable]$Known, [hashtable]$St
     if ($Path -like 'payload/shell/*' -and $Path -cne 'payload/shell/sources.json') {
         throw "Unknown payload component (not in candidate staging map): $Path"
     }
-    if (-not $Known.ContainsKey($Path)) { throw "Unknown payload component: $Path" }
-    return $Known[$Path]
+    if ($Known.ContainsKey($Path)) { return $Known[$Path] }
+    # The pinned backend builds this executable even when the reference predates it.
+    if ($Path -ceq 'payload/caelestia-elevated-helper.exe') { return 'backend' }
+    throw "Unknown payload component: $Path"
 }
 
 function Assert-SourcePayloadCoverage($Inventory, $Manifest) {
