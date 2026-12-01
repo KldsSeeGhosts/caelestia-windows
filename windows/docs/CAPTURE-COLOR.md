@@ -1,8 +1,8 @@
 ﻿# Capture color policy: HDR and SDR
 
-Status: accepted for the current release candidate. The reasoning
-behind the choice is in [decisions/capture-color-policy.md](decisions/capture-color-policy.md);
-this page is the route map, the code policy and the manual check.
+The original SDR output decision is in
+[decisions/capture-color-policy.md](decisions/capture-color-policy.md).
+This page covers the capture routes, formats and manual checks.
 
 The exact shell, backend and Glazier revisions for a package are recorded in
 its release manifest and `windows/sources.lock.json`.
@@ -11,7 +11,7 @@ its release manifest and `windows/sources.lock.json`.
 
 | Route | Owner | Capture path and pixel format | Consumer | Shipped | Output needs |
 | --- | --- | --- | --- | --- | --- |
-| Screenshot (hotkeys, launcher, IPC) | QML area picker | Backend `ScreencopyView`, non-live monitor frame; QML `grabToImage` reads the composition | PNG save or image clipboard | yes | SDR sRGB |
+| Screenshot (hotkeys, launcher, IPC) | QML area picker | Non-live `ScreencopyView` monitor frame; with a compatible backend, recognized HDR monitors can use FP16 capture with tone mapping to SDR before QML composition | PNG save or image clipboard | yes | SDR sRGB |
 | Screen recording | Glazier `--record` | WGC monitor, `B8G8R8A8UIntNormalized` (`src/recording_media.rs`) | H.264 MP4, MF `MFVideoFormat_RGB32` | yes | SDR sRGB |
 | Bar active-window preview | Backend `ScreencopyView` | WGC window, SDR frame pool (`src/windows/capture.cpp`) | Shared NT-handle texture, then a Qt Quick D3D11 texture (`src/windows/wayland/screencopy_view.cpp`) | yes | SDR sRGB |
 | `Screenshot` QML singleton | Backend `CaptureThread::grabMonitor` | WGC monitor, SDR frame pool, staging readback to `QImage` | PNG | no shell consumer | SDR sRGB |
@@ -39,20 +39,28 @@ OBS's WGC implementation makes the same distinction: it requests FP16 on an HDR
 monitor and tone maps in its own shader, while its "force SDR" option is the
 8-bit path.
 
-So HDR highlights can clip in the preview on an HDR display. Accepted: no visual
-defect has been reproduced, and a real HDR path would need FP16 capture, SDR
-white level scaling and a tone-mapping pass in every consumer. The code never
-requests an FP16 pool (no `R16G16B16A16` in `src/windows`).
+Only the area picker's frozen monitor view opts into `toneMapHdr`. With a
+backend that supports this property, a monitor that reports DXGI HDR10 can use
+FP16 scRGB capture and tone mapping to 8-bit sRGB before the frame reaches Qt
+Quick. The backend scales against that monitor's SDR white level, or uses the
+80-nit scRGB reference when the metadata is missing or ambiguous. If the HDR
+attempt fails without device loss, the backend tries legacy SDR capture once.
+That fallback can still clip HDR highlights.
+
+SDR and unrecognized display modes use the legacy capture path. Recording,
+live window previews and the `Screenshot` singleton do not opt in. The
+picker's PNG and clipboard exports still receive SDR pixels.
 
 ## Code policy
 
 - `src/windows/capture_format.hpp` owns the SDR layout once:
   `SDR_FRAME_FORMAT` = `B8G8R8A8_UNORM` / `B8G8R8A8UIntNormalized` /
   `QImage::Format_RGB32`, the format Microsoft documents for the WGC pool.
-- `chooseFrameFormat` tries that format, then the 8-bit `R8G8B8A8` fallback
-  (the format the backend used before the policy was explicit), then reports
-  that no format is available. Each rejected attempt logs its HRESULT; a session with no
-  format stops with `stopped(true)` instead of staying silently black.
+- For legacy SDR capture, `chooseFrameFormat` tries that format, then the
+  8-bit `R8G8B8A8` fallback (the format the backend used before the policy was
+  explicit), then reports that no format is available. Each rejected attempt
+  logs its HRESULT; a session with no format stops with `stopped(true)` instead
+  of staying silently black.
 - The chosen format travels with the frame: `SharedFrame::format` is set by the
   producer and the Qt consumer creates its scene-graph texture with
   `frame->format`. The producer, the shared texture and the consumer cannot
@@ -69,11 +77,14 @@ requests an FP16 pool (no `R16G16B16A16` in `src/windows`).
 
 ## Validation limits
 
-The public production smoke does not start capture sessions. Format
-negotiation must keep policy/fallback descriptors, negotiation order and the
-Qt RHI texture format consistent; a no-format outcome must remain explicit.
-Repeated live sessions' handle/GPU-object lifetime and physical HDR output
-need separate checks. Driver-retained shared-resource handles alone do not
+The public production smoke does not start capture sessions. The offscreen
+picker fixture checks that the frozen view loads with `toneMapHdr` enabled and
+exercises export with synthetic frames. It does not verify live HDR capture,
+image quality on physical displays or panel recovery after monitor changes.
+Format negotiation must keep policy/fallback descriptors, negotiation order
+and the Qt RHI texture format consistent; a no-format outcome must remain
+explicit. Repeated live sessions' handle and GPU object lifetime also need
+separate checks. Driver-retained shared-resource handles alone do not
 establish an application leak.
 
 ## Manual check (three steps)
@@ -85,9 +96,11 @@ mode and SDR white level with the result.
    SDR window. Hover the bar's active-window preview over each. Correct: the SDR
    window matches the screen; the HDR window may lose highlight detail but has
    no red/blue swap, banding or black frame.
-2. Take a Glazier screenshot and a five-second Glazier recording of the same SDR
-   window, then open both in an SDR viewer. Correct: colors match the screen, no
-   magenta or green cast.
+2. On the HDR display, use the area picker to capture both SDR content and HDR
+   highlights. Compare the frozen frame, saved PNG and pasted image in an SDR
+   viewer. Check for neutral grays, distinct highlights and matching crop sizes.
+   Repeat on the SDR display and compare with legacy SDR capture. Check a
+   short Glazier recording separately; recording still uses the legacy SDR path.
 3. Move that window from the SDR display to the HDR display while the preview is
    live. Correct: the preview keeps updating and its colors stay correct after
    the move.

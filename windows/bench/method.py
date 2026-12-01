@@ -59,15 +59,55 @@ def tree(root):
             for p in sorted(Path(root).rglob("*")) if p.is_file()}
 
 
-def identity(source, build, qt):
+def verify_candidate(source, root, expected, receipt, revision, pin):
+    """Apply the exact-pair checkout and build receipt checks to the idle fixture."""
+    if not re.fullmatch("[0-9a-f]{40}", expected):
+        raise ValueError("Candidate backend revision must be a full SHA.")
+    source, root = source.resolve(), Path(root).resolve(strict=True)
+    if root.is_relative_to(source) or source.is_relative_to(root):
+        raise ValueError("Candidate backend checkout must be separate from the shell checkout.")
+    git = lambda *a: command(["git", "-C", root, *a])
+    if Path(git("rev-parse", "--show-toplevel")).resolve() != root:
+        raise ValueError("Candidate backend must be a checkout root.")
+    lock = read(source / "windows/sources.lock.json")["quickshell"]
+    canonical = "https://github.com/KldsSeeGhosts/caelestia-quickshell-windows"
+    if (git("remote", "get-url", "origin").removesuffix(".git") != canonical
+            or lock["repository"].removesuffix(".git") != canonical):
+        raise ValueError("Candidate backend repository mismatch.")
+    if git("rev-parse", "HEAD") != expected:
+        raise ValueError("Candidate backend checkout SHA differs from the requested SHA.")
+    status = ("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none")
+    if git(*status):
+        raise ValueError("Candidate backend working tree is dirty.")
+    if command(["git", "-C", source, *status]):
+        raise ValueError("Shell source working tree is dirty.")
+    entry = command(["git", "-C", source, "ls-tree", "HEAD", "--", "windows/deps/quickshell"])
+    if entry != f"160000 commit {pin}\twindows/deps/quickshell" or lock["revision"] != pin:
+        raise ValueError("Backend gitlink and source lock disagree.")
+    if (receipt.get("backendMode") != "candidate" or receipt["backendRevision"] != expected
+            or receipt.get("pinnedBackendRevision") != pin or receipt.get("lockBackendRevision") != pin
+            or receipt["sourceRevision"] != revision or receipt.get("sourceDirty") is not False):
+        raise ValueError("Candidate build identity differs from the exact shell/backend request.")
+
+
+def identity(source, build, qt, *, candidate_backend_root=None, candidate_backend_revision=None):
     """Record actual inputs, not a toolchain selector or mutable branch name."""
     source, build, qt = map(Path, (source, build, qt))
     git = lambda *a: command(["git", "-C", source, *a])
     receipt = read(build / "logs/build.json")
     revision = git("rev-parse", "HEAD")
     backend = git("rev-parse", "HEAD:windows/deps/quickshell")
-    if receipt["backendRevision"] != backend:
-        raise ValueError("Build backend differs from source pin.")
+    if (candidate_backend_root is None) != (candidate_backend_revision is None):
+        raise ValueError("Candidate backend root and revision must be supplied together.")
+    if candidate_backend_root is not None:
+        verify_candidate(source, candidate_backend_root, candidate_backend_revision, receipt, revision, backend)
+        backend_identity = {"backendMode": "candidate", "backendRevision": candidate_backend_revision}
+    else:
+        if receipt["backendRevision"] != backend:
+            raise ValueError("Build backend differs from source pin.")
+        if receipt.get("backendMode", "pinned") != "pinned":
+            raise ValueError("Non-pinned build requires explicit candidate context.")
+        backend_identity = {}
     # QML-only changes are permitted, but native input changes require a rebuild.
     changed = git("diff", "--name-only", receipt["sourceRevision"], revision).splitlines()
     dirty = git("status", "--porcelain", "--untracked-files=all")
@@ -89,7 +129,7 @@ def identity(source, build, qt):
             binaries[name] = sha(qt / "bin" / name)
     if "quickshell/qs.exe" not in binaries:
         raise ValueError("Missing built runner.")
-    return {"sourceSha": revision, "backendPin": backend,
+    return {"sourceSha": revision, "backendPin": backend, **backend_identity,
             "nativeSourceSha": receipt["sourceRevision"], "sourceDirty": bool(dirty),
             "workingDiffSha256": digest(git("diff", "HEAD")),
             "buildReceiptSha256": sha(build / "logs/build.json"),

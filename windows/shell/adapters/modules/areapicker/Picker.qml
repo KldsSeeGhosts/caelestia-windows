@@ -395,6 +395,7 @@ MouseArea {
                 anchors.fill: parent
                 captureSource: root.screen
                 live: false
+                toneMapHdr: true
             }
         }
 

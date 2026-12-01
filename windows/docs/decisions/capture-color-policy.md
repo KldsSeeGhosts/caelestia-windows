@@ -1,19 +1,17 @@
 # Capture color policy on mixed HDR and SDR displays
 
-This records the original capture paths. For the current shell-owned screenshot path, see [Capture color policy](../CAPTURE-COLOR.md).
-
-Status: accepted for the current release candidate.
-The route map, the implemented format policy and the manual check are in
-[CAPTURE-COLOR.md](../CAPTURE-COLOR.md).
+This records the original capture paths and the decision to keep SDR output.
+For the current routes, including the backend requirements for HDR-to-SDR
+conversion in the still picker, see [Capture color policy](../CAPTURE-COLOR.md).
 
 Every shipped capture output is 8-bit SDR sRGB. This is a deliberate policy, not an oversight. This page records what each shipped consumer does, what Windows does with it on an HDR display, and what would make us revisit the policy.
 
 The package's release manifest and `windows/sources.lock.json` identify its
 exact shell, backend and Glazier sources.
 
-## Shipped consumers
+## Original capture consumers
 
-The shell ships three capture consumers. No other shipped QML captures screen pixels.
+The shell shipped three capture consumers when this decision was made.
 
 | Consumer | Capture route | Output | Policy |
 | --- | --- | --- | --- |

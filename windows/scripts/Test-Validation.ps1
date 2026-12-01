@@ -9,7 +9,9 @@ param(
     [string]$OutputRoot,
     [ValidateRange(1, 4)][int]$QmlJobs = 1,
     [ValidateSet('1/2', '2/2', '1/3', '2/3', '3/3')][string]$Shard,
-    [switch]$ListTests
+    [switch]$ListTests,
+    [string]$BackendRoot,
+    [ValidatePattern('^[a-f0-9]{40}$')][string]$CandidateBackendRevision
 )
 
 $ErrorActionPreference = 'Stop'
@@ -68,6 +70,10 @@ if ($Shard) {
     }
 }
 if ($QmlJobs -ne 1 -and $Suite -notin @('Shell', 'Services')) { throw 'QmlJobs applies only to the QML suites.' }
+if ([bool]$BackendRoot -ne [bool]$CandidateBackendRevision) {
+    throw 'BackendRoot and CandidateBackendRevision must be supplied together.'
+}
+if ($CandidateBackendRevision -and $Suite -ne 'Shell') { throw 'Candidate context applies only to the Shell idle regression.' }
 if (@($unitTests | Where-Object { $_.shard -isnot [int] -or $_.shard -notin @(1, 2, 3) }).Count -or
     @($unitTests.name | Select-Object -Unique).Count -ne $unitTests.Count) {
     throw 'Every unit test requires exactly one valid shard assignment and a unique name.'
@@ -182,6 +188,13 @@ function Get-QmlSchedule([string[]]$Names) {
         ForEach-Object { $_.name }
 }
 
+function Get-FixtureArguments([string]$Name, [string[]]$CommonArguments) {
+    if ($Name -eq 'Test-IdleWork' -and $CandidateBackendRevision) {
+        $CommonArguments += @('-BackendRoot', $BackendRoot, '-CandidateBackendRevision', $CandidateBackendRevision)
+    }
+    return $CommonArguments
+}
+
 function Invoke-ParallelScriptChecks([string[]]$Names, [string[]]$Extra) {
     if (-not $Names.Count -or @($Names | Select-Object -Unique).Count -ne $Names.Count) {
         throw 'Parallel validation requires a nonempty, unique test inventory.'
@@ -199,7 +212,8 @@ function Invoke-ParallelScriptChecks([string[]]$Names, [string[]]$Extra) {
                 New-Item -ItemType Directory -Force -Path $fixtureRoot | Out-Null
                 $info = New-Object Diagnostics.ProcessStartInfo
                 $info.FileName = $powershell
-                $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot "$name.ps1")) + $Extra
+                $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot "$name.ps1")) +
+                    (Get-FixtureArguments $name $Extra)
                 $info.Arguments = ($arguments | ForEach-Object { ConvertTo-ValidationArgument $_ }) -join ' '
                 $info.WorkingDirectory = $repoRoot
                 $info.UseShellExecute = $false
@@ -319,7 +333,7 @@ try {
         if ($QmlJobs -gt 1) {
             Invoke-ParallelScriptChecks $scripts $fixtureArguments
         } else {
-            foreach ($name in $scripts) { Invoke-ScriptCheck $name $fixtureArguments }
+            foreach ($name in $scripts) { Invoke-ScriptCheck $name (Get-FixtureArguments $name $fixtureArguments) }
         }
         if ($Suite -eq 'Services') {
             # This check resolves pinned backend/capture source files. The

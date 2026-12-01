@@ -98,6 +98,9 @@ function Get-ServicesArguments([string]$OutputRoot) {
 function Get-ShellArguments {
     $arguments = $common + @("$scripts\Test-Validation.ps1", '-Suite', 'Shell',
         '-BuildRoot', $BuildRoot, '-QtPrefix', $qt, '-OutputRoot', "$Results\Shell")
+    if ($Mode -eq 'candidate' -and -not $TestOnly) {
+        $arguments += @('-BackendRoot', $BackendRoot, '-CandidateBackendRevision', $BackendSha)
+    }
     if ($QmlJobs -gt 1) { $arguments += @('-QmlJobs', "$QmlJobs") }
     return $arguments
 }
