@@ -228,5 +228,138 @@ class Analysis(unittest.TestCase):
                 m.profile_events(path)
 
 
+class BackendIdentityTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="idle identity ")
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.source, self.build, self.backend = (root / name for name in ("shell", "build", "candidate"))
+        self.origin = "https://github.com/KldsSeeGhosts/caelestia-quickshell-windows.git"
+        for repo in (self.source, self.backend):
+            self.git(repo.parent, "init", "-q", str(repo))
+        self.pin = self.commit(self.backend)
+        self.pinned_checkout = self.source / "windows/deps/quickshell"
+        self.git(root, "clone", "-q", str(self.backend), str(self.pinned_checkout))
+        self.candidate = self.commit(self.backend)
+        self.git(self.backend, "remote", "add", "origin", self.origin)
+        m.write(self.source / "windows/sources.lock.json",
+                {"quickshell": {"revision": self.pin, "repository": self.origin}})
+        self.git(self.source, "add", "windows/sources.lock.json")
+        self.git(self.source, "update-index", "--add", "--cacheinfo",
+                 f"160000,{self.pin},windows/deps/quickshell")
+        self.base = self.commit(self.source)
+        for name in ("logs/build.json", "quickshell/qs.exe", "bin/Qt6Core.dll",
+                     "bin/Qt6Quick.dll", "plugins/platforms/qoffscreen.dll"):
+            artifact = self.build / name
+            artifact.parent.mkdir(parents=True, exist_ok=True)
+            artifact.write_bytes(b"synthetic")
+        self.record = {"backendMode": "candidate", "backendRevision": self.candidate,
+                       "pinnedBackendRevision": self.pin, "lockBackendRevision": self.pin,
+                       "sourceRevision": self.base, "sourceDirty": False, "toolchain": {}}
+
+    def git(self, root, *args):
+        return m.command(["git", "-C", root, *args])
+
+    def commit(self, root):
+        self.git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                 "commit", "--allow-empty", "-qm", "fixture")
+        return self.git(root, "rev-parse", "HEAD")
+
+    def identity(self, *args, **kwargs):
+        m.write(self.build / "logs/build.json", self.record)
+        return m.identity(self.source, self.build, self.build, *args, **kwargs)
+
+    def candidate_identity(self, root=None, revision=None):
+        return self.identity(candidate_backend_root=self.backend if root is None else root,
+                             candidate_backend_revision=self.candidate if revision is None else revision)
+
+    def test_prior_pinned_call_rejects_candidate_build(self):
+        with self.assertRaisesRegex(ValueError, "Build backend differs from source pin"):
+            self.identity()
+
+    def test_candidate_requires_explicit_context_even_when_it_equals_pin(self):
+        self.record["backendRevision"] = self.pin
+        with self.assertRaisesRegex(ValueError, "explicit candidate"):
+            self.identity()
+        for args in ({"candidate_backend_root": self.backend},
+                     {"candidate_backend_revision": self.pin}):
+            with self.assertRaisesRegex(ValueError, "supplied together"):
+                self.identity(**args)
+        self.git(self.backend, "checkout", "-q", "--detach", self.pin)
+        self.assertEqual("candidate", self.candidate_identity(revision=self.pin)["backendMode"])
+
+    def test_matching_candidate_keeps_pin_and_records_actual_backend_revision(self):
+        identity = self.candidate_identity()
+        self.assertEqual(self.pin, identity["backendPin"])
+        self.assertEqual(self.candidate, identity["backendRevision"])
+        self.assertEqual("candidate", identity["backendMode"])
+        self.assertEqual(self.base, identity["nativeSourceSha"])
+        self.assertFalse(identity["sourceDirty"])
+        self.assertEqual(m.sha(self.build / "quickshell/qs.exe"), identity["binaries"]["quickshell/qs.exe"])
+        self.assertEqual(m.sha(self.build / "logs/build.json"), identity["buildReceiptSha256"])
+
+    def test_candidate_rejects_receipt_mismatches(self):
+        for key, value in (("backendMode", "pinned"), ("backendRevision", self.pin),
+                           ("pinnedBackendRevision", self.candidate),
+                           ("lockBackendRevision", self.candidate),
+                           ("sourceRevision", self.pin), ("sourceDirty", True)):
+            with self.subTest(key=key), patch.dict(self.record, {key: value}):
+                with self.assertRaisesRegex(ValueError, "Candidate build identity"):
+                    self.candidate_identity()
+
+    def test_candidate_rejects_wrong_or_unclean_checkout(self):
+        with self.assertRaisesRegex(ValueError, "full SHA"):
+            self.candidate_identity(revision=self.candidate[:12])
+        with self.assertRaisesRegex(ValueError, "checkout SHA"):
+            self.candidate_identity(revision=self.pin)
+        with self.assertRaisesRegex(ValueError, "separate"):
+            self.candidate_identity(root=self.pinned_checkout)
+        self.git(self.backend, "checkout", "-q", "--detach", self.pin)
+        with self.assertRaisesRegex(ValueError, "checkout SHA"):
+            self.candidate_identity()
+        self.git(self.backend, "checkout", "-q", "--detach", self.candidate)
+        (self.backend / "untracked").touch()
+        with self.assertRaisesRegex(ValueError, "Candidate backend.*dirty"):
+            self.candidate_identity()
+        (self.backend / "untracked").unlink()
+        (self.source / "untracked").touch()
+        with self.assertRaisesRegex(ValueError, "Shell source.*dirty"):
+            self.candidate_identity()
+        (self.source / "untracked").unlink()
+        self.git(self.backend, "remote", "set-url", "origin", "https://example.invalid/backend")
+        with self.assertRaisesRegex(ValueError, "repository mismatch"):
+            self.candidate_identity()
+
+    def test_candidate_rejects_clean_lock_and_gitlink_disagreement(self):
+        lock = self.source / "windows/sources.lock.json"
+        m.write(lock, {"quickshell": {"revision": self.candidate, "repository": self.origin}})
+        self.git(self.source, "add", str(lock))
+        self.record["sourceRevision"] = self.commit(self.source)
+        with self.assertRaisesRegex(ValueError, "gitlink and source lock disagree"):
+            self.candidate_identity()
+
+    def test_pinned_native_reuse_still_allows_qml_only_commits(self):
+        self.record.update(backendMode="pinned", backendRevision=self.pin)
+        qml = self.source / "Test.qml"
+        qml.touch()
+        self.git(self.source, "add", str(qml))
+        current = self.commit(self.source)
+        identity = self.identity()
+        self.assertEqual(current, identity["sourceSha"])
+        self.assertEqual(self.base, identity["nativeSourceSha"])
+        self.assertEqual(self.pin, identity["backendPin"])
+        self.assertNotIn("backendMode", identity)
+        (self.pinned_checkout / "untracked").touch()
+        with self.assertRaisesRegex(ValueError, "Backend working tree is dirty"):
+            self.identity()
+        (self.pinned_checkout / "untracked").unlink()
+        native = self.source / "test.cpp"
+        native.touch()
+        self.git(self.source, "add", str(native))
+        self.commit(self.source)
+        with self.assertRaisesRegex(ValueError, "Native inputs changed"):
+            self.identity()
+
+
 if __name__ == "__main__":
     unittest.main()

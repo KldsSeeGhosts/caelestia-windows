@@ -102,7 +102,13 @@ def main():
     parser.add_argument("--seconds", type=int, default=60)
     parser.add_argument("--sessions", type=int, default=3)
     parser.add_argument("--test", action="store_true")
+    parser.add_argument("--candidate-backend-root", type=Path)
+    parser.add_argument("--candidate-backend-revision")
     args = parser.parse_args()
+    if (args.candidate_backend_root is None) != (args.candidate_backend_revision is None):
+        parser.error("Candidate backend root and revision must be supplied together.")
+    if args.candidate_backend_root is not None and not args.test:
+        parser.error("Candidate backend context requires --test.")
     if not 16 <= args.seconds <= 120 or not 1 <= args.sessions <= 3:
         parser.error("Use 16..120 seconds and 1..3 sessions.")
     args.output = args.output or Path(tempfile.mkdtemp(prefix="caelestia-idle-"))
@@ -113,11 +119,13 @@ def main():
     args.output.mkdir(exist_ok=True)
     if any(args.output.iterdir()):
         parser.error("Output must be empty; never overwrite an acquisition.")
+    identity = method.identity(ROOT, args.build, args.qt,
+                               candidate_backend_root=args.candidate_backend_root,
+                               candidate_backend_revision=args.candidate_backend_revision)
     args.stub = args.output / "status-stub.exe"
     method.command([Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe",
                     "/nologo", "/target:exe", f"/out:{args.stub}", HERE / "StatusStub.cs"])
-    receipt = {"identity": method.identity(ROOT, args.build, args.qt),
-               "helperSha256": method.sha(args.stub), "sessions": []}
+    receipt = {"identity": identity, "helperSha256": method.sha(args.stub), "sessions": []}
     if args.test:
         receipt["test"] = run(args, "regression")
     else:

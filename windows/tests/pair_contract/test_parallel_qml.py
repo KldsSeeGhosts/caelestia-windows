@@ -12,6 +12,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
 VALIDATION = ROOT / "windows/scripts/Test-Validation.ps1"
+IDLE_WORK = VALIDATION.with_name("Test-IdleWork.ps1")
 HINTS = VALIDATION.with_name("Qml-DurationHints.json")
 SOURCE = VALIDATION.read_text()
 INVENTORY = re.findall(r"'(Test-[A-Za-z0-9]+)'", SOURCE.split(
@@ -58,6 +59,7 @@ class ParallelQmlTests(unittest.TestCase):
                         " Start-Sleep -Milliseconds 20\n}\n")
             (self.scripts / (name + ".ps1")).write_text(
                 "param($QtPrefix, $BuildRoot)\n"
+                "if ($args.Count) { exit 8 }\n"
                 "$start = [DateTime]::UtcNow.Ticks\n"
                 f"Set-Content (Join-Path $PSScriptRoot '{name}.started') 'started'\n"
                 + barrier +
@@ -75,12 +77,12 @@ class ParallelQmlTests(unittest.TestCase):
                 "[Console]::Error.WriteLine('synthetic harmless stderr')\n"
                 f"exit {7 if failure and index == 3 else 0}\n")
 
-    def run_suite(self, jobs=2, **env):
+    def run_suite(self, jobs=2, arguments=(), **env):
         return subprocess.run([
             "pwsh", "-NoProfile", "-NonInteractive", "-File",
             str(self.scripts / VALIDATION.name), "-Suite", "Shell",
             "-QtPrefix", "C:\\Qt path\\", "-BuildRoot", "C:\\Build path\\",
-            "-OutputRoot", str(self.output), "-QmlJobs", str(jobs)],
+            "-OutputRoot", str(self.output), "-QmlJobs", str(jobs), *arguments],
             capture_output=True, text=True, timeout=90,
             env={**os.environ, **env})
 
@@ -127,6 +129,30 @@ class ParallelQmlTests(unittest.TestCase):
         result = self.run_suite()
         self.assertNotEqual(0, result.returncode)
         self.check_complete(True, result)
+
+    def test_candidate_arguments_reach_only_idle_work_with_both_schedulers(self):
+        self.populate(jobs=1)
+        shutil.copyfile(IDLE_WORK, self.scripts / IDLE_WORK.name)
+        bench = self.shell / "windows/bench"
+        bench.mkdir()
+        (bench / "idle_work.py").write_text("import json, sys\nprint(json.dumps(sys.argv[1:]))\n")
+        revision = "a" * 40
+        backend = str(self.root / "candidate with spaces") + "\\"
+        for jobs in (1, 3):
+            with self.subTest(jobs=jobs):
+                self.output = self.root / f"candidate-output-{jobs}"
+                result = self.run_suite(jobs, ("-BackendRoot", backend,
+                                               "-CandidateBackendRevision", revision))
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                summary = json.loads((self.output / "summary.json").read_text(encoding="utf-8-sig"))
+                self.assertTrue(summary["passed"])
+                self.assertEqual(INVENTORY, [row["name"] for row in summary["results"]])
+                idle_log = (self.output / "Test-IdleWork.log").read_text(encoding="utf-8-sig")
+                self.assertEqual(["--test", "--seconds", "16", "--build", "C:\\Build path\\",
+                                  "--qt", "C:\\Qt path\\", "--candidate-backend-root", backend,
+                                  "--candidate-backend-revision", revision],
+                                 json.loads(idle_log.splitlines()[0]))
+                self.assertIn('{"assertions": 14}', idle_log)
 
     def test_schedule_is_longest_first_with_stable_ties_and_unknowns_last(self):
         # Extract the real function without running the suite. Deliberately
