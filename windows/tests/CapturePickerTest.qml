@@ -320,6 +320,7 @@ ShellRoot {
             check(window.anchors.left && window.anchors.right && window.anchors.top && window.anchors.bottom, "covers its screen");
             const view = find(window.contentItem, "areaPickerView");
             check(view !== null && view.live === false, "a non-live ScreencopyView");
+            check(view.toneMapHdr === true, "the frozen monitor view opts into HDR-to-SDR tone mapping");
             check(view.visible, "the frozen view is never hidden");
             check(view.captureSource === window.screen, "the view captures this window's screen");
             const overlay = find(window.contentItem, "areaPickerOverlay");
