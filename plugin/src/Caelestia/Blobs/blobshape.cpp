@@ -26,6 +26,21 @@ float deformPadding(const QMatrix4x4& dm, float hw, float hh) {
     return std::max(extraX, extraY);
 }
 
+float deformationShadowScale(const QMatrix4x4& dm) {
+    // The shader approximates screen-space distance with minEigenvalue * local
+    // distance. That lower bound can keep a shadow visible out to
+    // radius * maxEigenvalue / minEigenvalue in screen space. Pad for that
+    // conservative reach instead of clipping it at the undeformed radius.
+    const float halfTr = 0.5f * (dm(0, 0) + dm(1, 1));
+    const float halfDiff = 0.5f * (dm(0, 0) - dm(1, 1));
+    const float split = std::sqrt(halfDiff * halfDiff + dm(0, 1) * dm(0, 1));
+    const float minEig = halfTr - split;
+    const float maxEig = halfTr + split;
+    const float lo = std::max(minEig, 0.01f);
+    const float hi = std::max(maxEig, lo);
+    return hi / lo;
+}
+
 float cpuSdBox(float px, float py, float cx, float cy, float hw, float hh) {
     const float dx = std::abs(px - cx) - hw;
     const float dy = std::abs(py - cy) - hh;
@@ -117,18 +132,36 @@ void BlobShape::componentComplete() {
 void BlobShape::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
     updateCenteredDeformMatrix();
+    const bool wasOwnershipCandidate = m_ownershipCandidate;
+    m_ownershipCandidate = isOwnershipCandidate();
     if (m_group) {
         // Accumulate sub-pixel drift so slow movements don't desync the shader
         m_pendingDx += static_cast<float>(newGeometry.x() - oldGeometry.x());
         m_pendingDy += static_cast<float>(newGeometry.y() - oldGeometry.y());
         const auto dw = std::abs(newGeometry.width() - oldGeometry.width());
         const auto dh = std::abs(newGeometry.height() - oldGeometry.height());
-        if (std::abs(m_pendingDx) > 0.5f || std::abs(m_pendingDy) > 0.5f || dw > 0.5 || dh > 0.5) {
+        if (wasOwnershipCandidate != m_ownershipCandidate || std::abs(m_pendingDx) > 0.5f || std::abs(m_pendingDy) > 0.5f ||
+            dw > 0.5 || dh > 0.5) {
             m_pendingDx = 0;
             m_pendingDy = 0;
             m_group->markShapeDirty(this);
         }
     }
+}
+
+void BlobShape::itemChange(ItemChange change, const ItemChangeData& data) {
+    QQuickItem::itemChange(change, data);
+
+    if (change != ItemVisibleHasChanged && change != ItemOpacityHasChanged)
+        return;
+
+    const bool candidate = isOwnershipCandidate();
+    if (candidate == m_ownershipCandidate)
+        return;
+
+    m_ownershipCandidate = candidate;
+    if (m_group)
+        m_group->markShapeDirty(this);
 }
 
 void BlobShape::updateCenteredDeformMatrix() {
@@ -188,11 +221,11 @@ void BlobShape::updatePolish() {
 
     const auto pad = static_cast<float>(m_group->smoothing());
 
-    updatePaddedBounds(pad);
+    updatePaddedBounds(renderPadding());
 
     // Tracks shape pointers parallel to m_cachedRects for pairwise exclusion lookups
     QVector<BlobShape*> rectShapes;
-    collectNearbyRects(pad, rectShapes);
+    collectNearbyRects(rectShapes);
     computeExcludeMasks(rectShapes);
     cacheInvertedRect(pad);
     applyCornerFill(pad, rectShapes);
@@ -211,6 +244,20 @@ QRectF BlobShape::localPaddedRect(float pad) const {
 
 QRectF BlobShape::paddedSceneRect(const QPointF& scenePos, float pad) const {
     return localPaddedRect(pad).translated(scenePos);
+}
+
+QRectF BlobShape::currentPaddedSceneRect() const {
+    return paddedSceneRect(mapToScene(QPointF(0, 0)), renderPadding());
+}
+
+float BlobShape::renderPadding() const {
+    if (!m_group)
+        return 0.0f;
+    return static_cast<float>(m_group->smoothing()) + m_group->shadowPadding() * deformationShadowScale(m_deformMatrix);
+}
+
+bool BlobShape::isOwnershipCandidate() const {
+    return isVisible() && opacity() > 0.0 && width() > 0.0 && height() > 0.0;
 }
 
 void BlobShape::updatePaddedBounds(float pad) {
@@ -250,19 +297,22 @@ void BlobShape::writeRectData(BlobRectData& r, const QPointF& scenePos) const {
     const float halfTr = 0.5f * (m00 + m11);
     const float halfDiff = 0.5f * (m00 - m11);
     r.minEig = halfTr - std::sqrt(halfDiff * halfDiff + m01 * m01);
+    r.shadowScale = deformationShadowScale(dm);
+    r.ownershipIndex = m_group ? m_group->indexOfShape(this) : -2;
 
     // Pre-compute screen-space AABB half-extents
     r.screenHalfX = std::abs(m00) * r.hw + std::abs(m01) * r.hh;
     r.screenHalfY = std::abs(m10) * r.hw + std::abs(m11) * r.hh;
 }
 
-void BlobShape::collectNearbyRects(float pad, QVector<BlobShape*>& rectShapes) {
+void BlobShape::collectNearbyRects(QVector<BlobShape*>& rectShapes) {
     m_cachedRects.clear();
     m_cachedMyIndex = -2;
 
     const QRectF myPadded(static_cast<double>(m_cachedPaddedX), static_cast<double>(m_cachedPaddedY),
         static_cast<double>(m_cachedPaddedW), static_cast<double>(m_cachedPaddedH));
     const bool inverted = isInvertedRect();
+    const float basePad = static_cast<float>(m_group->smoothing());
 
     rectShapes.reserve(k_maxRects);
     m_cachedRects.reserve(k_maxRects);
@@ -274,21 +324,22 @@ void BlobShape::collectNearbyRects(float pad, QVector<BlobShape*>& rectShapes) {
         if (other->isInvertedRect())
             continue;
 
-        // Skip zero-size rects
-        if (other->width() <= 0 || other->height() <= 0)
-            continue;
-
-        if (isExcluded(other))
+        // Hidden and non-rendering shapes cannot own pixels.
+        if (!other->isOwnershipCandidate())
             continue;
 
         const QPointF otherScene = other->mapToScene(QPointF(0, 0));
 
-        // An inverted rect smins against every shape, others only against overlapping ones
-        if (!inverted && !myPadded.intersects(other->paddedSceneRect(otherScene, pad)))
+        // Excluded pairs still participate in ownership. Their exclusion only
+        // suppresses the pairwise smin blend in the shader. Use each other's own
+        // deformation-adjusted mesh reach when testing overlap so both sides of
+        // an overlapping pair collect the same ownership candidates.
+        const float otherPad = basePad + m_group->shadowPadding() * deformationShadowScale(other->m_deformMatrix);
+        if (!inverted && !myPadded.intersects(other->paddedSceneRect(otherScene, otherPad)))
             continue;
 
         if (other == this)
-            m_cachedMyIndex = static_cast<int>(m_cachedRects.size());
+            m_cachedMyIndex = m_group->indexOfShape(other);
 
         BlobRectData r;
         other->writeRectData(r, otherScene);
@@ -350,8 +401,10 @@ void BlobShape::cacheInvertedRect(float pad) {
     const float innerHW = outerHW - static_cast<float>((inv->borderLeft() + inv->borderRight()) / 2.0);
     const float innerHH = outerHH - static_cast<float>((inv->borderTop() + inv->borderBottom()) / 2.0);
 
-    // Only rects near the border (within 2x smoothing of the inner edge) need it
-    if (!isInvertedRect() && !isNearInvertedBorder(innerCX, innerCY, innerHW, innerHH, pad * 2.0f))
+    // Only rects near the border need it. The shadow reach expands the zone where
+    // a panel mesh can overlap the frame's merged SDF.
+    const float borderMargin = pad * 2.0f + m_group->shadowPadding() * deformationShadowScale(m_deformMatrix);
+    if (!isInvertedRect() && !isNearInvertedBorder(innerCX, innerCY, innerHW, innerHH, borderMargin))
         return;
 
     m_cachedHasInverted = true;
@@ -485,6 +538,10 @@ QSGNode* BlobShape::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* data)
     material->m_invertedRadius = m_cachedInvertedRadius;
     memcpy(material->m_invertedOuter, m_cachedInvertedOuter, sizeof(m_cachedInvertedOuter));
     memcpy(material->m_invertedInner, m_cachedInvertedInner, sizeof(m_cachedInvertedInner));
+    material->m_shadowEnabled = m_group->shadowEnabled() ? 1 : 0;
+    material->m_shadowRadius = static_cast<float>(m_group->shadowRadius());
+    material->m_shadowOpacity = static_cast<float>(m_group->shadowOpacity());
+    material->m_shadowColor = m_group->shadowColor();
 
     const int count = static_cast<int>(m_cachedRects.size());
     material->m_rectCount = count;

@@ -16,6 +16,10 @@ class BlobGroup : public QObject {
     Q_PROPERTY(qreal smoothing READ smoothing WRITE setSmoothing NOTIFY smoothingChanged)
     Q_PROPERTY(QColor color READ color WRITE setColor NOTIFY colorChanged)
     Q_PROPERTY(bool cornerFill READ cornerFill WRITE setCornerFill NOTIFY cornerFillChanged)
+    Q_PROPERTY(bool shadowEnabled READ shadowEnabled WRITE setShadowEnabled NOTIFY shadowEnabledChanged)
+    Q_PROPERTY(QColor shadowColor READ shadowColor WRITE setShadowColor NOTIFY shadowColorChanged)
+    Q_PROPERTY(qreal shadowOpacity READ shadowOpacity WRITE setShadowOpacity NOTIFY shadowOpacityChanged)
+    Q_PROPERTY(qreal shadowRadius READ shadowRadius WRITE setShadowRadius NOTIFY shadowRadiusChanged)
 
 public:
     explicit BlobGroup(QObject* parent = nullptr);
@@ -30,6 +34,21 @@ public:
     [[nodiscard]] bool cornerFill() const;
     void setCornerFill(bool e);
 
+    [[nodiscard]] bool shadowEnabled() const;
+    void setShadowEnabled(bool enabled);
+
+    [[nodiscard]] QColor shadowColor() const;
+    void setShadowColor(const QColor& color);
+
+    [[nodiscard]] qreal shadowOpacity() const;
+    void setShadowOpacity(qreal opacity);
+
+    [[nodiscard]] qreal shadowRadius() const;
+    void setShadowRadius(qreal radius);
+
+    // Geometry padding beyond the SDF smoothing radius needed to contain the shadow.
+    [[nodiscard]] float shadowPadding() const;
+
     void addShape(BlobShape* shape);
     void removeShape(BlobShape* shape);
 
@@ -37,6 +56,7 @@ public:
     void clearInvertedRect(BlobInvertedRect* rect);
 
     [[nodiscard]] const QList<BlobShape*>& shapes() const;
+    [[nodiscard]] int indexOfShape(const BlobShape* shape) const;
     [[nodiscard]] BlobInvertedRect* invertedRect() const;
 
     void markDirty();
@@ -48,6 +68,10 @@ signals:
     void smoothingChanged();
     void colorChanged();
     void cornerFillChanged();
+    void shadowEnabledChanged();
+    void shadowColorChanged();
+    void shadowOpacityChanged();
+    void shadowRadiusChanged();
 
 private:
     void deliverAnimationTurn();
@@ -55,6 +79,10 @@ private:
     qreal m_smoothing = 32.0;
     QColor m_color{ 0x44, 0x88, 0xff };
     bool m_cornerFill = true;
+    bool m_shadowEnabled = false;
+    QColor m_shadowColor{ 0, 0, 0 };
+    qreal m_shadowOpacity = 1.0;
+    qreal m_shadowRadius = 15.0;
     QList<BlobShape*> m_shapes;
     BlobInvertedRect* m_invertedRect = nullptr;
     bool m_physicsUpdated = false;

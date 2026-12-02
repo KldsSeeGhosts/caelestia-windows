@@ -41,6 +41,7 @@ signals:
 protected:
     void componentComplete() override;
     void geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) override;
+    void itemChange(ItemChange change, const ItemChangeData& data) override;
     void updatePolish() override;
     QSGNode* updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* data) override;
 
@@ -57,9 +58,12 @@ protected:
 
     [[nodiscard]] QRectF localPaddedRect(float pad) const;
     [[nodiscard]] QRectF paddedSceneRect(const QPointF& scenePos, float pad) const;
+    [[nodiscard]] QRectF currentPaddedSceneRect() const;
+    [[nodiscard]] float renderPadding() const;
+    [[nodiscard]] bool isOwnershipCandidate() const;
     void writeRectData(BlobRectData& r, const QPointF& scenePos) const;
     void updatePaddedBounds(float pad);
-    void collectNearbyRects(float pad, QVector<BlobShape*>& rectShapes);
+    void collectNearbyRects(QVector<BlobShape*>& rectShapes);
     void computeExcludeMasks(const QVector<BlobShape*>& rectShapes);
     [[nodiscard]] bool isNearInvertedBorder(float cx, float cy, float hw, float hh, float margin) const;
     void cacheInvertedRect(float pad);
@@ -86,6 +90,7 @@ protected:
     float m_pendingDx = 0;
     float m_pendingDy = 0;
     bool m_cachedHasInverted = false;
+    bool m_ownershipCandidate = false;
     float m_cachedInvertedRadius = 0;
     float m_cachedInvertedOuter[4] = {};
     float m_cachedInvertedInner[4] = {};

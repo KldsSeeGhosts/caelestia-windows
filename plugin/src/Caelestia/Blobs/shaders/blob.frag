@@ -19,6 +19,10 @@ layout(std140, binding = 0) uniform buf {
     vec4 invertedOuter;
     vec4 invertedInner;
     vec4 rectData[80];
+    vec4 shadowColor;
+    float shadowRadius;
+    float shadowOpacity;
+    int shadowEnabled;
 };
 
 float sdRoundedBox(vec2 p, vec2 center, vec2 halfSize, float radius) {
@@ -66,6 +70,8 @@ float smaxSharpA(float a, float b, float k) {
 
 void main() {
     vec2 pixel = vec2(paddedX, paddedY) + qt_TexCoord0 * vec2(paddedW, paddedH);
+    float shadowReach = shadowEnabled != 0 ? max(shadowRadius, 0.0) : 0.0;
+    float ownershipRange = smoothFactor + shadowReach;
 
     // Phase 1: compute per-rect SDF, track owner. We can't smin yet because excluded
     // pairs need to skip the smooth blend, which requires pairwise pass below.
@@ -77,14 +83,15 @@ void main() {
         vec4 rect = rectData[i * 5];         // cx, cy, hw, hh
         vec4 props = rectData[i * 5 + 1];    // excludeMask(int bits), offsetX, offsetY, minEig
         vec4 invDm = rectData[i * 5 + 2];    // inverse deform matrix
-        vec4 sh = rectData[i * 5 + 3];       // screenHalfX, screenHalfY, 0, 0
+        vec4 sh = rectData[i * 5 + 3];       // screenHalfX, screenHalfY, ownershipIndex, shadowScale
         vec4 radii = rectData[i * 5 + 4];    // effective per-corner radii (tr, br, bl, tl)
 
         // Offset center for asymmetric deformation
         vec2 center = rect.xy + props.yz;
 
-        // AABB early-out: skip rects far from this pixel
-        vec2 extent = sh.xy + vec2(smoothFactor * 1.5);
+        // AABB early-out: skip rects far from this pixel. The deformation-adjusted
+        // shadow extends the ownership/evaluation reach without widening the smooth blend itself.
+        vec2 extent = sh.xy + vec2(smoothFactor * 1.5 + shadowReach * max(sh.w, 1.0));
         if (abs(pixel.x - center.x) > extent.x || abs(pixel.y - center.y) > extent.y) {
             dArr[i] = 1e10;
             continue;
@@ -144,9 +151,10 @@ void main() {
         }
 
         dArr[i] = d;
-        if (d < smoothFactor && d < minDist) {
+        int shapeOwner = int(sh.z + 0.5);
+        if (d < ownershipRange && (d < minDist || (d == minDist && shapeOwner < owner))) {
             minDist = d;
-            owner = i;
+            owner = shapeOwner;
         }
     }
 
@@ -256,14 +264,28 @@ void main() {
         }
     }
 
-    // Each renderer only outputs pixels it owns, but allow rendering
-    // blend zones to prevent gaps (mergedSdf < smoothFactor means in blend)
+    // Exactly one renderer emits each pixel. Ownership uses stable group indices,
+    // not each renderer's local rectData position, and ignored blend pairs still
+    // participate in ownership. Without that separation, overlapping translucent
+    // meshes composite the same fill or shadow more than once.
     // myIndex == -1: inverted rect renders border-owned pixels
     // myIndex >= 0: individual rect renders its owned pixels
-    if (owner != myIndex && mergedSdf > smoothFactor)
+    if (owner != myIndex)
         discard;
 
     float fw = fwidth(mergedSdf);
-    float alpha = 1.0 - smoothstep(-fw, fw, mergedSdf);
-    fragColor = vec4(color.rgb * alpha, alpha) * qt_Opacity;
+    float surfaceAlpha = 1.0 - smoothstep(-fw, fw, mergedSdf);
+
+    // Qt's RectangularShadow uses the squared smoothstep SDF falloff. Evaluate it
+    // through the antialiasing band as well as outside the contour; the fill then
+    // occludes it continuously instead of stepping from partial fill to full shadow.
+    float shadowAlpha = 0.0;
+    if (owner == myIndex && shadowReach > 0.0) {
+        float falloff = 1.0 - smoothstep(0.0, shadowReach, mergedSdf);
+        shadowAlpha = shadowColor.a * clamp(shadowOpacity, 0.0, 1.0) * falloff * falloff;
+    }
+
+    float outAlpha = surfaceAlpha + shadowAlpha * (1.0 - surfaceAlpha);
+    vec3 outRgb = color.rgb * surfaceAlpha + shadowColor.rgb * shadowAlpha * (1.0 - surfaceAlpha);
+    fragColor = vec4(outRgb, outAlpha) * qt_Opacity;
 }

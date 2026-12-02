@@ -3,6 +3,8 @@
 #include "blobinvertedrect.hpp"
 #include "blobshape.hpp"
 
+#include <cmath>
+
 namespace caelestia::shell::blobs {
 
 BlobGroup::BlobGroup(QObject* parent)
@@ -51,6 +53,61 @@ void BlobGroup::setCornerFill(bool e) {
     markDirty();
 }
 
+bool BlobGroup::shadowEnabled() const {
+    return m_shadowEnabled;
+}
+
+void BlobGroup::setShadowEnabled(bool enabled) {
+    if (m_shadowEnabled == enabled)
+        return;
+    m_shadowEnabled = enabled;
+    emit shadowEnabledChanged();
+    markDirty();
+}
+
+QColor BlobGroup::shadowColor() const {
+    return m_shadowColor;
+}
+
+void BlobGroup::setShadowColor(const QColor& color) {
+    if (m_shadowColor == color)
+        return;
+    m_shadowColor = color;
+    emit shadowColorChanged();
+    markDirty();
+}
+
+qreal BlobGroup::shadowOpacity() const {
+    return m_shadowOpacity;
+}
+
+void BlobGroup::setShadowOpacity(qreal opacity) {
+    if (qFuzzyCompare(m_shadowOpacity, opacity))
+        return;
+    m_shadowOpacity = opacity;
+    emit shadowOpacityChanged();
+    markDirty();
+}
+
+qreal BlobGroup::shadowRadius() const {
+    return m_shadowRadius;
+}
+
+void BlobGroup::setShadowRadius(qreal radius) {
+    radius = qMax(0.0, radius);
+    if (qFuzzyCompare(m_shadowRadius, radius))
+        return;
+    m_shadowRadius = radius;
+    emit shadowRadiusChanged();
+    markDirty();
+}
+
+float BlobGroup::shadowPadding() const {
+    if (!m_shadowEnabled || m_shadowRadius <= 0.0 || m_shadowOpacity <= 0.0 || m_shadowColor.alpha() == 0)
+        return 0.0f;
+    return std::ceil(static_cast<float>(m_shadowRadius)) + 1.0f;
+}
+
 void BlobGroup::addShape(BlobShape* shape) {
     if (!shape || m_shapes.contains(shape))
         return;
@@ -81,6 +138,14 @@ const QList<BlobShape*>& BlobGroup::shapes() const {
     return m_shapes;
 }
 
+int BlobGroup::indexOfShape(const BlobShape* shape) const {
+    for (qsizetype i = 0; i < m_shapes.size(); ++i) {
+        if (m_shapes[i] == shape)
+            return static_cast<int>(i);
+    }
+    return -2;
+}
+
 BlobInvertedRect* BlobGroup::invertedRect() const {
     return m_invertedRect;
 }
@@ -103,18 +168,22 @@ void BlobGroup::markShapeDirty(BlobShape* source) {
     source->polish();
     source->update();
 
-    // Use cached padded rects to find spatial neighbors
+    // Use cached padded rects to find spatial neighbors. The cache still holds
+    // the mover's previous bounds, so compare the current bounds separately: a
+    // jump into overlap must repaint the shape it jumped over.
     const float pad = static_cast<float>(m_smoothing) * 2.0f;
-    const QRectF srcRect(static_cast<double>(source->m_cachedPaddedX - pad),
-        static_cast<double>(source->m_cachedPaddedY - pad), static_cast<double>(source->m_cachedPaddedW + pad * 2.0f),
-        static_cast<double>(source->m_cachedPaddedH + pad * 2.0f));
+    const QRectF oldRect(static_cast<double>(source->m_cachedPaddedX), static_cast<double>(source->m_cachedPaddedY),
+        static_cast<double>(source->m_cachedPaddedW), static_cast<double>(source->m_cachedPaddedH));
+    const QRectF newRect = source->currentPaddedSceneRect();
+    const QRectF oldSearch = oldRect.adjusted(-pad, -pad, pad, pad);
+    const QRectF newSearch = newRect.adjusted(-pad, -pad, pad, pad);
 
     for (auto* shape : std::as_const(m_shapes)) {
         if (shape == source)
             continue;
         const QRectF otherRect(static_cast<double>(shape->m_cachedPaddedX), static_cast<double>(shape->m_cachedPaddedY),
             static_cast<double>(shape->m_cachedPaddedW), static_cast<double>(shape->m_cachedPaddedH));
-        if (srcRect.intersects(otherRect)) {
+        if (oldSearch.intersects(otherRect) || newSearch.intersects(otherRect)) {
             shape->polish();
             shape->update();
         }

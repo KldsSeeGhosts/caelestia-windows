@@ -17,10 +17,15 @@ struct BlobRectData {
     float invDeform[4] = { 1, 0, 0, 1 };
     // Screen-space AABB half-extents of the deformed rect
     float screenHalfX = 0, screenHalfY = 0;
+    // Stable group membership index. Unlike the local rectData position, this
+    // is identical in every overlapping renderer and is used only for ownership.
+    int ownershipIndex = -2;
+    // Conservative screen-space multiplier for the shadow reach under deformation.
+    float shadowScale = 1.0f;
     // Effective per-corner radii (tr, br, bl, tl), pre-computed on CPU
     float radius[4] = { 0, 0, 0, 0 };
     // Bitmask of indices in this rect's m_cachedRects that mutually exclude (or are excluded by) this rect.
-    // Used by the shader to skip smin between excluded pairs.
+    // Used by the shader to skip smin between excluded pairs. Ownership still sees every rect.
     quint32 excludeMask = 0;
 };
 
@@ -42,6 +47,10 @@ public:
     float m_invertedRadius = 0;
     float m_invertedOuter[4] = {};
     float m_invertedInner[4] = {};
+    int m_shadowEnabled = 0;
+    float m_shadowRadius = 0.0f;
+    float m_shadowOpacity = 1.0f;
+    QColor m_shadowColor{ 0, 0, 0 };
     BlobRectData m_rects[k_maxRects] = {};
 };
 
