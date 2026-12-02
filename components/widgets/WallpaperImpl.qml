@@ -82,7 +82,7 @@ Item {
         ++captureSerial;
         transitionProgress = 1;
         releaseCaptures();
-        live.source = source;
+        setLiveSource(source);
     }
 
     function failTransition(): void {
@@ -92,7 +92,28 @@ Item {
         // Keep the last decoded wallpaper visible when the requested file is
         // empty, unreadable or never finishes decoding.
         if (fallback && live.source !== fallback)
-            live.source = fallback;
+            setLiveSource(fallback);
+    }
+
+    function noteLiveReady(): void {
+        if (live.status !== Image.Ready)
+            return;
+        lastGoodSource = live.source;
+        if (live.source === source && transitionProgress < 1)
+            transitionAnim.start();
+    }
+
+    function setLiveSource(nextSource): void {
+        live.source = nextSource;
+        noteLiveReady();
+    }
+
+    function recoverCaptureTimeout(): void {
+        if (pendingCapture && source) {
+            applyDirect();
+            return;
+        }
+        failTransition();
     }
 
     function beginCapture(): void {
@@ -152,9 +173,7 @@ Item {
             failTransition();
             return;
         }
-        live.source = source;
-        if (live.ready)
-            transitionAnim.start();
+        setLiveSource(source);
     }
 
     // Windows : the underlay retains its own source while covered.
@@ -186,7 +205,7 @@ Item {
         beginCapture();
     }
 
-    Component.onCompleted: live.source = source
+    Component.onCompleted: setLiveSource(source)
 
     NumberAnimation on transitionProgress {
         id: transitionAnim
@@ -203,7 +222,7 @@ Item {
 
         interval: 10000 + root.shader.duration * Tokens.anim.durations.scale
         repeat: false
-        onTriggered: root.failTransition()
+        onTriggered: root.recoverCaptureTimeout()
     }
 
     Component {
@@ -234,11 +253,8 @@ Item {
         layer.enabled: Qt.platform.os === "windows" ? root.transitionActive : root.transitionProgress < 1
 
         onReadyChanged: {
-            if (!ready)
-                return;
-            root.lastGoodSource = source;
-            if (source === root.source && root.transitionProgress < 1)
-                transitionAnim.start();
+            if (ready)
+                root.noteLiveReady();
         }
         onStatusChanged: {
             if (status === Image.Error && source === root.source && root.transitionActive)
