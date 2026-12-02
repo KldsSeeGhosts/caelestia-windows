@@ -42,6 +42,7 @@ Item {
     property int captureSerial: 0
     property bool displayingPreview: false
     property bool transitionActive: false
+    property bool directDecodePending: false
     property Item pendingCapture: null
     property string lastGoodSource: ""
 
@@ -64,6 +65,7 @@ Item {
 
     function releaseCaptures(): void {
         transitionWatchdog.stop();
+        directDecodePending = false;
         const pending = pendingCapture;
         const from = transition.from;
         pendingCapture = null;
@@ -85,6 +87,16 @@ Item {
         setLiveSource(source);
     }
 
+    function applyDirectDecodeRetry(): void {
+        transitionAnim.stop();
+        ++captureSerial;
+        transitionProgress = 1;
+        releaseCaptures();
+        directDecodePending = true;
+        transitionWatchdog.restart();
+        setLiveSource(source);
+    }
+
     function failTransition(): void {
         transitionAnim.stop();
         const fallback = lastGoodSource;
@@ -98,6 +110,10 @@ Item {
     function noteLiveReady(): void {
         if (live.status !== Image.Ready)
             return;
+        if (directDecodePending) {
+            directDecodePending = false;
+            transitionWatchdog.stop();
+        }
         lastGoodSource = live.source;
         if (live.source === source && transitionProgress < 1)
             transitionAnim.start();
@@ -110,7 +126,7 @@ Item {
 
     function recoverCaptureTimeout(): void {
         if (pendingCapture && source) {
-            applyDirect();
+            applyDirectDecodeRetry();
             return;
         }
         failTransition();
@@ -124,6 +140,7 @@ Item {
             return;
         }
 
+        directDecodePending = false;
         transitionAnim.stop();
         const serial = ++captureSerial;
         // Create live's texture provider before the capture is scheduled and
@@ -257,7 +274,7 @@ Item {
                 root.noteLiveReady();
         }
         onStatusChanged: {
-            if (status === Image.Error && source === root.source && root.transitionActive)
+            if (status === Image.Error && source === root.source && (root.transitionActive || root.directDecodePending))
                 root.failTransition();
         }
     }
