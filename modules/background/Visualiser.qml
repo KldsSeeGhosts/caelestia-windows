@@ -18,12 +18,26 @@ Item {
     readonly property bool shouldBeActive: Config.background.visualiser.enabled && (!Config.background.visualiser.autoHide || (Hypr.monitorFor(screen)?.activeWorkspace?.toplevels?.values.every(t => t.lastIpcObject?.floating) ?? true))
     property real offset: shouldBeActive ? 0 : screen.height * 0.2
 
+    readonly property real blurRadius: 32
+    readonly property real barsLeft: (ShellState.componentsFor(root.screen)?.bar?.exclusiveZone ?? 0) + Tokens.spacing.small * Config.background.visualiser.spacing
+    readonly property real barsTop: root.offset + Config.border.thickness + (root.height - Config.border.thickness * 2) * 0.6
+    readonly property real barsBottom: root.offset + root.height - Config.border.thickness
+    readonly property rect blurCaptureRect: {
+        const padding = root.blurRadius + 1;
+        const x0 = Math.max(0, root.barsLeft - padding);
+        const y0 = Math.max(0, root.barsTop - padding);
+        const x1 = Math.min(root.width, root.width - Config.border.thickness + padding);
+        const y1 = Math.min(root.height, root.barsBottom + padding);
+        return Qt.rect(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
+    }
+    readonly property bool blurCaptureVisible: blurCaptureRect.width > 0 && blurCaptureRect.height > 0
+
     opacity: shouldBeActive ? 1 : 0
 
     Loader {
         asynchronous: true
         anchors.fill: parent
-        active: root.opacity > 0 && Config.background.visualiser.blur
+        active: root.opacity > 0 && Config.background.visualiser.blur && root.blurCaptureVisible
 
         sourceComponent: Item {
             anchors.fill: parent
@@ -35,18 +49,28 @@ Item {
             ShaderEffectSource {
                 id: visualiserBlurSource
 
-                anchors.fill: parent
                 sourceItem: root.wallpaper
+                sourceRect: root.blurCaptureRect
+            }
+
+            ShaderEffectSource {
+                id: visualiserMaskSource
+
+                sourceItem: wrapper
+                sourceRect: root.blurCaptureRect
             }
 
             MultiEffect {
-                anchors.fill: parent
+                x: root.blurCaptureRect.x
+                y: root.blurCaptureRect.y
+                width: root.blurCaptureRect.width
+                height: root.blurCaptureRect.height
                 source: visualiserBlurSource
-                maskSource: wrapper
+                maskSource: visualiserMaskSource
                 maskEnabled: true
                 blurEnabled: true
                 blur: 1
-                blurMax: 32
+                blurMax: root.blurRadius
                 autoPaddingEnabled: false
             }
         }
@@ -56,7 +80,6 @@ Item {
         id: wrapper
 
         anchors.fill: parent
-        layer.enabled: root.opacity > 0 && Config.background.visualiser.blur
 
         Loader {
             asynchronous: true

@@ -2,7 +2,7 @@ qml_module(caelestia-core
     URI Caelestia
     INCLUDE_PREFIX core
     SOURCES
-        cutils.cpp dragfile.cpp imagedrag.cpp requests.cpp toaster.cpp circularbuffer.cpp
+        cutils.cpp capturepreviews.cpp dragfile.cpp imagedrag.cpp requests.cpp toaster.cpp circularbuffer.cpp
     LIBRARIES
         Qt::Gui Qt::Quick Qt::Concurrent Qt::Network
 )
@@ -18,6 +18,12 @@ if(CAELESTIA_WINDOWS_TESTS)
     target_link_libraries(requests-tests PRIVATE Qt::Core Qt::Qml Qt::Network Qt::Test Qt6::ZlibPrivate)
     add_test(NAME requests COMMAND requests-tests)
     set_tests_properties(requests PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(capturepreviews-tests test/capturepreviews_test.cpp capturepreviews.cpp capturepreviews.hpp)
+    target_include_directories(capturepreviews-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(capturepreviews-tests PRIVATE Qt::Core Qt::Gui Qt::Test)
+    add_test(NAME capturepreviews COMMAND capturepreviews-tests)
+    set_tests_properties(capturepreviews PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 # Node macros expand to Q_OBJECT, automoc can't see it otherwise

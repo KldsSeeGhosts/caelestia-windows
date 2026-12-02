@@ -18,6 +18,7 @@
 #include <qtconcurrentrun.h>
 #include <quuid.h>
 
+#include "capturepreviews.hpp"
 #include "dragfile.hpp"
 #include "imagedrag.hpp"
 #include "util/metaenum.hpp"
@@ -85,32 +86,6 @@ struct CaptureOutput {
 } // namespace
 
 namespace caelestia::shell {
-
-class CapturePreviews {
-public:
-    QImage image(const QString& id) {
-        const QMutexLocker lock(&this->mutex);
-        return this->images.value(id);
-    }
-
-    QUrl add(QImage image) {
-        const auto id = QUuid::createUuid().toString(QUuid::Id128);
-        const QMutexLocker lock(&this->mutex);
-        this->images.insert(id, std::move(image));
-        return QUrl(QStringLiteral("image://caelestia-capture-preview/") + id);
-    }
-
-    void release(const QUrl& url) {
-        if (url.scheme() != QStringLiteral("image") || url.host() != QStringLiteral("caelestia-capture-preview"))
-            return;
-        const QMutexLocker lock(&this->mutex);
-        this->images.remove(url.path().mid(1));
-    }
-
-private:
-    QMutex mutex;
-    QHash<QString, QImage> images;
-};
 
 class CapturePreviewProvider : public QQuickImageProvider {
 public:
