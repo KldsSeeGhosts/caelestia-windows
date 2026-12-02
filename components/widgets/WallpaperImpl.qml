@@ -24,7 +24,6 @@ Item {
     // Windows keeps each background's image with its owning display.
     property string source: Qt.platform.os === "windows" && typeof Wallpapers.currentForScreen === "function"
         ? Wallpapers.currentForScreen(root.QsWindow.window?.screen) : Wallpapers.current
-    property ShaderEffectSource currentCapture: capture1
     property real transitionProgress: 1
     // the Windows shell keeps Wallpaper Engine's process alive after the
     // engine closes its wallpaper. On that handback the source changes while
@@ -43,24 +42,119 @@ Item {
     property int captureSerial: 0
     property bool displayingPreview: false
     property bool transitionActive: false
+    property Item pendingCapture: null
+    property string lastGoodSource: ""
+
+    function destroyCapture(capture): void {
+        if (!capture)
+            return;
+        // Invalidate a completion already posted to the event queue, detach the
+        // frozen texture from every shader input, then destroy the object. A
+        // live:false ShaderEffectSource keeps its frozen texture after
+        // sourceItem=null; destruction is what releases that texture.
+        capture.captureSerial = 0;
+        capture.visible = false;
+        capture.sourceItem = null;
+        if (pendingCapture === capture)
+            pendingCapture = null;
+        if (transition.from === capture)
+            transition.from = null;
+        capture.destroy();
+    }
 
     function releaseCaptures(): void {
-        // A finished transition leaves each capture holding a full-screen
-        // texture provider; dropping the source frees it while idle.
-        capture1.sourceItem = null;
-        capture2.sourceItem = null;
+        transitionWatchdog.stop();
+        const pending = pendingCapture;
+        const from = transition.from;
+        pendingCapture = null;
         transition.from = null;
+        transition.to = null;
+        if (pending)
+            destroyCapture(pending);
+        if (from)
+            destroyCapture(from);
+        transitionProgress = 1;
         transitionActive = false;
     }
 
     function applyDirect(): void {
         transitionAnim.stop();
         ++captureSerial;
-        capture1.visible = false;
-        capture2.visible = false;
         transitionProgress = 1;
         releaseCaptures();
         live.source = source;
+    }
+
+    function failTransition(): void {
+        transitionAnim.stop();
+        const fallback = lastGoodSource;
+        releaseCaptures();
+        // Keep the last decoded wallpaper visible when the requested file is
+        // empty, unreadable or never finishes decoding.
+        if (fallback && live.source !== fallback)
+            live.source = fallback;
+    }
+
+    function beginCapture(): void {
+        if (pendingCapture)
+            return;
+        if (!source) {
+            failTransition();
+            return;
+        }
+
+        transitionAnim.stop();
+        const serial = ++captureSerial;
+        // Create live's texture provider before the capture is scheduled and
+        // keep it until releaseCaptures() after the transition or handback.
+        transitionActive = true;
+
+        // Every capture is a new object. It therefore cannot be the object
+        // already sampled by transition.from, even when a transition is
+        // restarted before the previous capture object is destroyed.
+        const captureSource = transitionProgress < 1 && transition.from !== null ? transition : live;
+        const capture = captureComponent.createObject(root, {
+            "captureSerial": serial,
+            "sourceItem": captureSource,
+            "visible": true
+        });
+        if (!capture) {
+            failTransition();
+            return;
+        }
+        pendingCapture = capture;
+        transitionWatchdog.restart();
+        capture.scheduleUpdate();
+    }
+
+    function completeCapture(capture): void {
+        capture.visible = false;
+        // A handback replaced this transition with the verified source
+        // directly; an older capture must not set the progress back over it.
+        if (capture !== pendingCapture || capture.captureSerial !== captureSerial || engineHandedBack()) {
+            destroyCapture(capture);
+            return;
+        }
+
+        pendingCapture = null;
+        // The scheduled copy is complete. Detach the captured scene immediately
+        // so the frozen frame cannot feed back into the transition. The frozen
+        // texture remains available on this object until the transition ends.
+        capture.sourceItem = null;
+        const previousFrom = transition.from;
+        transition.from = capture;
+        transition.to = live;
+        if (previousFrom && previousFrom !== capture)
+            destroyCapture(previousFrom);
+
+        transitionProgress = 0;
+        if (!source) {
+            failTransition();
+            return;
+        }
+        live.source = source;
+        if (live.ready)
+            transitionAnim.start();
     }
 
     // Windows : the underlay retains its own source while covered.
@@ -85,24 +179,11 @@ Item {
             applyDirect();
             return;
         }
-        transitionAnim.stop();
-        const serial = ++captureSerial;
-        // Create live's texture provider before the capture is scheduled and
-        // keep it until releaseCaptures() after the transition or handback.
-        transitionActive = true;
-
-        // Always toggle capture so transition.from changes and re-acquires
-        // live's texture provider after its layer was disabled while idle.
-        currentCapture = currentCapture === capture1 ? capture2 : capture1;
-        if (transitionProgress < 1) {
-            currentCapture.sourceItem = transition;
-        } else {
-            currentCapture.sourceItem = live;
-        }
-
-        currentCapture.captureSerial = serial;
-        currentCapture.visible = true;
-        currentCapture.scheduleUpdate();
+        // Rapid picks share the capture already in flight. Its completion uses
+        // the current value of root.source, so intermediate decodes never start.
+        if (pendingCapture)
+            return;
+        beginCapture();
     }
 
     Component.onCompleted: live.source = source
@@ -117,47 +198,27 @@ Item {
         onFinished: root.releaseCaptures()
     }
 
-    ShaderEffectSource {
-        id: capture1
-        property int captureSerial: 0
+    Timer {
+        id: transitionWatchdog
 
-        anchors.fill: parent
-        live: false
-        visible: false
-
-        onScheduledUpdateCompleted: {
-            visible = false;
-            // A handback replaced this transition with the verified source
-            // directly; an older capture must not set the progress back over
-            // it.
-            if (root.engineHandedBack() || captureSerial !== root.captureSerial)
-                return;
-            transition.from = this;
-            root.transitionProgress = 0;
-            live.source = root.source;
-            if (live.ready)
-                transitionAnim.start();
-        }
+        interval: 10000 + root.shader.duration * Tokens.anim.durations.scale
+        repeat: false
+        onTriggered: root.failTransition()
     }
 
-    ShaderEffectSource {
-        id: capture2
-        property int captureSerial: 0
+    Component {
+        id: captureComponent
 
-        anchors.fill: parent
-        live: false
-        visible: false
+        ShaderEffectSource {
+            id: capture
 
-        onScheduledUpdateCompleted: {
-            visible = false;
-            // See capture1: a capture scheduled before the handback is stale.
-            if (root.engineHandedBack() || captureSerial !== root.captureSerial)
-                return;
-            transition.from = this;
-            root.transitionProgress = 0;
-            live.source = root.source;
-            if (live.ready)
-                transitionAnim.start();
+            property int captureSerial: 0
+
+            anchors.fill: parent
+            live: false
+            visible: false
+
+            onScheduledUpdateCompleted: root.completeCapture(capture)
         }
     }
 
@@ -173,8 +234,15 @@ Item {
         layer.enabled: Qt.platform.os === "windows" ? root.transitionActive : root.transitionProgress < 1
 
         onReadyChanged: {
-            if (ready && source === root.source && root.transitionProgress < 1)
+            if (!ready)
+                return;
+            root.lastGoodSource = source;
+            if (source === root.source && root.transitionProgress < 1)
                 transitionAnim.start();
+        }
+        onStatusChanged: {
+            if (status === Image.Error && source === root.source && root.transitionActive)
+                root.failTransition();
         }
     }
 
@@ -182,7 +250,7 @@ Item {
         id: transition
 
         property Item from
-        property Item to: live
+        property Item to
         property real progress: root.transitionProgress
 
         anchors.fill: parent

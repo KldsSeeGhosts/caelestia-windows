@@ -10,6 +10,7 @@ Item {
     property bool playing: false
     property bool animate: true
     readonly property bool ready: image.status === Image.Ready
+    readonly property int status: image.status
 
     Image {
         id: image
