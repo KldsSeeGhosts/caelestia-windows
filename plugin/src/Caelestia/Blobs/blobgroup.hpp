@@ -56,6 +56,7 @@ public:
     void clearInvertedRect(BlobInvertedRect* rect);
 
     [[nodiscard]] const QList<BlobShape*>& shapes() const;
+    [[nodiscard]] int indexOfShape(const BlobShape* shape) const;
     [[nodiscard]] BlobInvertedRect* invertedRect() const;
 
     void markDirty();

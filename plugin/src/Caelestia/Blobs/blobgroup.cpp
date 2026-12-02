@@ -138,6 +138,14 @@ const QList<BlobShape*>& BlobGroup::shapes() const {
     return m_shapes;
 }
 
+int BlobGroup::indexOfShape(const BlobShape* shape) const {
+    for (qsizetype i = 0; i < m_shapes.size(); ++i) {
+        if (m_shapes[i] == shape)
+            return static_cast<int>(i);
+    }
+    return -2;
+}
+
 BlobInvertedRect* BlobGroup::invertedRect() const {
     return m_invertedRect;
 }

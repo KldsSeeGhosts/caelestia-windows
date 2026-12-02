@@ -26,6 +26,21 @@ float deformPadding(const QMatrix4x4& dm, float hw, float hh) {
     return std::max(extraX, extraY);
 }
 
+float deformationShadowScale(const QMatrix4x4& dm) {
+    // The shader approximates screen-space distance with minEigenvalue * local
+    // distance. That lower bound can keep a shadow visible out to
+    // radius * maxEigenvalue / minEigenvalue in screen space. Pad for that
+    // conservative reach instead of clipping it at the undeformed radius.
+    const float halfTr = 0.5f * (dm(0, 0) + dm(1, 1));
+    const float halfDiff = 0.5f * (dm(0, 0) - dm(1, 1));
+    const float split = std::sqrt(halfDiff * halfDiff + dm(0, 1) * dm(0, 1));
+    const float minEig = halfTr - split;
+    const float maxEig = halfTr + split;
+    const float lo = std::max(minEig, 0.01f);
+    const float hi = std::max(maxEig, lo);
+    return hi / lo;
+}
+
 float cpuSdBox(float px, float py, float cx, float cy, float hw, float hh) {
     const float dx = std::abs(px - cx) - hw;
     const float dy = std::abs(py - cy) - hh;
@@ -187,13 +202,13 @@ void BlobShape::updatePolish() {
     m_group->ensurePhysicsUpdated();
 
     const auto pad = static_cast<float>(m_group->smoothing());
-    const float renderPad = pad + m_group->shadowPadding();
+    const float renderPad = pad + m_group->shadowPadding() * deformationShadowScale(m_deformMatrix);
 
     updatePaddedBounds(renderPad);
 
     // Tracks shape pointers parallel to m_cachedRects for pairwise exclusion lookups
     QVector<BlobShape*> rectShapes;
-    collectNearbyRects(renderPad, rectShapes);
+    collectNearbyRects(rectShapes);
     computeExcludeMasks(rectShapes);
     cacheInvertedRect(pad);
     applyCornerFill(pad, rectShapes);
@@ -251,19 +266,22 @@ void BlobShape::writeRectData(BlobRectData& r, const QPointF& scenePos) const {
     const float halfTr = 0.5f * (m00 + m11);
     const float halfDiff = 0.5f * (m00 - m11);
     r.minEig = halfTr - std::sqrt(halfDiff * halfDiff + m01 * m01);
+    r.shadowScale = deformationShadowScale(dm);
+    r.ownershipIndex = m_group ? m_group->indexOfShape(this) : -2;
 
     // Pre-compute screen-space AABB half-extents
     r.screenHalfX = std::abs(m00) * r.hw + std::abs(m01) * r.hh;
     r.screenHalfY = std::abs(m10) * r.hw + std::abs(m11) * r.hh;
 }
 
-void BlobShape::collectNearbyRects(float pad, QVector<BlobShape*>& rectShapes) {
+void BlobShape::collectNearbyRects(QVector<BlobShape*>& rectShapes) {
     m_cachedRects.clear();
     m_cachedMyIndex = -2;
 
     const QRectF myPadded(static_cast<double>(m_cachedPaddedX), static_cast<double>(m_cachedPaddedY),
         static_cast<double>(m_cachedPaddedW), static_cast<double>(m_cachedPaddedH));
     const bool inverted = isInvertedRect();
+    const float basePad = static_cast<float>(m_group->smoothing());
 
     rectShapes.reserve(k_maxRects);
     m_cachedRects.reserve(k_maxRects);
@@ -279,17 +297,18 @@ void BlobShape::collectNearbyRects(float pad, QVector<BlobShape*>& rectShapes) {
         if (other->width() <= 0 || other->height() <= 0)
             continue;
 
-        if (isExcluded(other))
-            continue;
-
         const QPointF otherScene = other->mapToScene(QPointF(0, 0));
 
-        // An inverted rect smins against every shape, others only against overlapping ones
-        if (!inverted && !myPadded.intersects(other->paddedSceneRect(otherScene, pad)))
+        // Excluded pairs still participate in ownership. Their exclusion only
+        // suppresses the pairwise smin blend in the shader. Use each other's own
+        // deformation-adjusted mesh reach when testing overlap so both sides of
+        // an overlapping pair collect the same ownership candidates.
+        const float otherPad = basePad + m_group->shadowPadding() * deformationShadowScale(other->m_deformMatrix);
+        if (!inverted && !myPadded.intersects(other->paddedSceneRect(otherScene, otherPad)))
             continue;
 
         if (other == this)
-            m_cachedMyIndex = static_cast<int>(m_cachedRects.size());
+            m_cachedMyIndex = m_group->indexOfShape(other);
 
         BlobRectData r;
         other->writeRectData(r, otherScene);
@@ -353,7 +372,7 @@ void BlobShape::cacheInvertedRect(float pad) {
 
     // Only rects near the border need it. The shadow reach expands the zone where
     // a panel mesh can overlap the frame's merged SDF.
-    const float borderMargin = pad * 2.0f + m_group->shadowPadding();
+    const float borderMargin = pad * 2.0f + m_group->shadowPadding() * deformationShadowScale(m_deformMatrix);
     if (!isInvertedRect() && !isNearInvertedBorder(innerCX, innerCY, innerHW, innerHH, borderMargin))
         return;
 

@@ -59,7 +59,7 @@ protected:
     [[nodiscard]] QRectF paddedSceneRect(const QPointF& scenePos, float pad) const;
     void writeRectData(BlobRectData& r, const QPointF& scenePos) const;
     void updatePaddedBounds(float pad);
-    void collectNearbyRects(float pad, QVector<BlobShape*>& rectShapes);
+    void collectNearbyRects(QVector<BlobShape*>& rectShapes);
     void computeExcludeMasks(const QVector<BlobShape*>& rectShapes);
     [[nodiscard]] bool isNearInvertedBorder(float cx, float cy, float hw, float hh, float margin) const;
     void cacheInvertedRect(float pad);
