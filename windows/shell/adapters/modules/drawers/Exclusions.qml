@@ -2,20 +2,18 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import Quickshell.Windows
 import Caelestia.Config
-import qs.components.containers
 
 // Windows stand-in for modules/drawers/Exclusions.qml, staged only by the
 // combined and installed shell. Preserve upstream's four per-edge exclusions:
-// the left edge reserves the bar, the other edges reserve the border. Each
-// PanelWindow maps to the existing tracked native AppBar registration, including
-// normal removal and watchdog/stale-registration recovery after a crash.
-// Fullscreen hides the visible frame separately. Keeping the empty AppBars
-// registered avoids changing the Windows work area while applications save
-// and restore their window placement. Their z-order is native: the panel stack
-// drops Top-layer panels below a fullscreen application on ABN_FULLSCREENAPP
-// and raises them again on exit, so these windows must stay visible here;
-// hiding them would remove the reservation instead of only lowering it.
+// the left edge reserves the bar, the other edges reserve the border. Unlike
+// the former rendering-window fixtures, each AppBarExclusion is only a hidden Win32
+// message window around the native AppBar reservation. No QQuickWindow,
+// scene-graph render thread, graphics device or swapchain is created.
+// Fullscreen keeps the reservations registered so the work area does not
+// change while applications save and restore their window placement; the
+// native object answers ABN_FULLSCREENAPP by lowering its helper HWND instead.
 Scope {
     id: root
 
@@ -26,25 +24,34 @@ Scope {
     // Optional deterministic border reservation for the isolated frame
     // fixture. The staged shell keeps the configured border thickness.
     property int borderZone: -1
+    readonly property int effectiveBorderZone: root.borderZone >= 0
+        ? root.borderZone : GlobalConfig.forScreen(root.screen.name).border.thickness
 
-    ExclusionZone {
+    AppBarExclusion {
+        screen: root.screen
+        edge: Qt.LeftEdge
         exclusiveZone: root.zone
-        anchors.left: true
+        enabled: root.active && root.zone > 0
     }
 
-    ExclusionZone { anchors.top: true }
-    ExclusionZone { anchors.right: true }
-    ExclusionZone { anchors.bottom: true }
-
-    component ExclusionZone: StyledWindow {
+    AppBarExclusion {
         screen: root.screen
-        name: "border-exclusion"
-        exclusiveZone: root.borderZone >= 0
-            ? root.borderZone : contentItem.Config.border.thickness
-        visible: root.active
-        exclusionMode: ExclusionMode.Normal
-        mask: Region {}
-        implicitWidth: 1
-        implicitHeight: 1
+        edge: Qt.TopEdge
+        exclusiveZone: root.effectiveBorderZone
+        enabled: root.active && root.effectiveBorderZone > 0
+    }
+
+    AppBarExclusion {
+        screen: root.screen
+        edge: Qt.RightEdge
+        exclusiveZone: root.effectiveBorderZone
+        enabled: root.active && root.effectiveBorderZone > 0
+    }
+
+    AppBarExclusion {
+        screen: root.screen
+        edge: Qt.BottomEdge
+        exclusiveZone: root.effectiveBorderZone
+        enabled: root.active && root.effectiveBorderZone > 0
     }
 }
