@@ -270,6 +270,35 @@ private slots:
         QCOMPARE(shown.cachedRectData().constFirst().ownershipIndex, group.indexOfShape(&shown));
     }
 
+    void ownershipGeometryFlipInvalidatesNeighbourBelowThreshold() {
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+        QQuickWindow window;
+        window.resize(240, 160);
+
+        BlobGroup group;
+        group.setSmoothing(4.0);
+        Shape shown, tiny;
+        prepareWindowShape(shown, window, 20);
+        prepareWindowShape(tiny, window, 60);
+        tiny.setWidth(0.4);
+        shown.setGroup(&group);
+        tiny.setGroup(&group);
+
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(waitForPolishPasses(shown, 1));
+        QVERIFY(waitForPolishPasses(tiny, 1));
+        QCOMPARE(shown.cachedRectData().size(), qsizetype(2));
+
+        const int baseline = shown.polishPasses;
+        tiny.setWidth(0);
+
+        QVERIFY2(waitForPolishPasses(shown, baseline + 1),
+            "zero-width ownership loss did not polish the overlapping neighbour");
+        QCOMPARE(shown.cachedRectData().size(), qsizetype(1));
+        QCOMPARE(shown.cachedRectData().constFirst().ownershipIndex, group.indexOfShape(&shown));
+    }
+
     void hiddenShapesAreNotOwnershipCandidates() {
         BlobGroup group;
         group.setSmoothing(4.0);
