@@ -46,11 +46,23 @@ test("the left edge reserves the bar and the other edges reserve the border", ()
 test("reservations stay gated by shell activity and a positive thickness", () => {
     assert.ok(exclusions.includes("property int borderZone: -1"));
     assert.ok(exclusions.includes(
-        "root.borderZone >= 0\n        ? root.borderZone : GlobalConfig.forScreen(root.screen.name).border.thickness"
+        "root.borderZone >= 0\n        ? root.borderZone : (root.screen ? GlobalConfig.forScreen(root.screen.name).border.thickness : 0)"
     ));
     const blocks = exclusionBlocks();
     assert.equal(blocks.filter(block => block.includes("enabled: root.active && root.zone > 0")).length, 1);
     assert.equal(blocks.filter(block => block.includes("enabled: root.active && root.effectiveBorderZone > 0")).length, 3);
+});
+
+test("a null screen resolves the automatic border thickness to zero", () => {
+    const binding = exclusions.match(
+        /readonly property int effectiveBorderZone:\s*([\s\S]*?)\n\n/
+    )?.[1] ?? "";
+    const screenGuard = binding.indexOf("root.screen ?");
+    const screenName = binding.indexOf("root.screen.name");
+    assert.notEqual(screenGuard, -1, "automatic border lookup must guard root.screen");
+    assert.notEqual(screenName, -1, "automatic border lookup must read the screen name");
+    assert.ok(screenGuard < screenName, "root.screen must be guarded before reading root.screen.name");
+    assert.ok(/:\s*0\)?\s*$/.test(binding), "null screen must fall back to a zero border thickness");
 });
 
 test("fullscreen does not remove the work-area reservations", () => {

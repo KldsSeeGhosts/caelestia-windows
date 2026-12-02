@@ -25,7 +25,7 @@ Scope {
     // fixture. The staged shell keeps the configured border thickness.
     property int borderZone: -1
     readonly property int effectiveBorderZone: root.borderZone >= 0
-        ? root.borderZone : GlobalConfig.forScreen(root.screen.name).border.thickness
+        ? root.borderZone : (root.screen ? GlobalConfig.forScreen(root.screen.name).border.thickness : 0)
 
     AppBarExclusion {
         screen: root.screen
