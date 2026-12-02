@@ -21,16 +21,16 @@ Item {
     readonly property real blurRadius: 32
     // The capture rectangle is fixed for the whole reveal/fade and bar-margin
     // animation. Border thickness is the smallest possible left margin; the
-    // right edge already covers every wider bar position. Hidden bars move only
-    // downward from the shown position, so the shown vertical span covers all
-    // on-screen portions of that movement.
+    // right edge already covers every wider bar position. Spatial overshoot can
+    // carry the bars above their settled top while they return on screen.
     readonly property real barsCaptureLeft: Config.border.thickness + Tokens.spacing.small * Config.background.visualiser.spacing
     readonly property real barsTop: Config.border.thickness + (root.height - Config.border.thickness * 2) * 0.6
     readonly property real barsBottom: root.height - Config.border.thickness
+    readonly property real barsOvershootHeadroom: Math.max(64, screen.height * 0.2 * 0.2)
     readonly property rect blurCaptureRect: {
         const padding = root.blurRadius + 1;
         const x0 = Math.max(0, root.barsCaptureLeft - padding);
-        const y0 = Math.max(0, root.barsTop - padding);
+        const y0 = Math.max(0, root.barsTop - padding - root.barsOvershootHeadroom);
         const x1 = Math.min(root.width, root.width - Config.border.thickness + padding);
         const y1 = Math.min(root.height, root.barsBottom + padding);
         return Qt.rect(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
