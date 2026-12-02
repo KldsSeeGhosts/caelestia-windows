@@ -36,7 +36,7 @@ bool BlobMaterialShader::updateUniformData(RenderState& state, QSGMaterial* newM
     Q_UNUSED(oldMaterial);
     auto* mat = static_cast<BlobMaterial*>(newMaterial);
     QByteArray* buf = state.uniformData();
-    Q_ASSERT(buf->size() >= 1440);
+    Q_ASSERT(buf->size() >= 1468);
 
     if (state.isMatrixDirty()) {
         const QMatrix4x4 m = state.combinedMatrix();
@@ -102,6 +102,18 @@ bool BlobMaterialShader::updateUniformData(RenderState& state, QSGMaterial* newM
         memcpy(buf->data() + base + 48, d3, 16);
         memcpy(buf->data() + base + 64, r.radius, 16);
     }
+
+    // Shadow color and scalar controls follow rectData at offsets 1440/1456.
+    const float shadowColor[4] = {
+        mat->m_shadowColor.redF(),
+        mat->m_shadowColor.greenF(),
+        mat->m_shadowColor.blueF(),
+        mat->m_shadowColor.alphaF(),
+    };
+    memcpy(buf->data() + 1440, shadowColor, 16);
+    memcpy(buf->data() + 1456, &mat->m_shadowRadius, 4);
+    memcpy(buf->data() + 1460, &mat->m_shadowOpacity, 4);
+    memcpy(buf->data() + 1464, &mat->m_shadowEnabled, 4);
 
     return true;
 }

@@ -187,12 +187,13 @@ void BlobShape::updatePolish() {
     m_group->ensurePhysicsUpdated();
 
     const auto pad = static_cast<float>(m_group->smoothing());
+    const float renderPad = pad + m_group->shadowPadding();
 
-    updatePaddedBounds(pad);
+    updatePaddedBounds(renderPad);
 
     // Tracks shape pointers parallel to m_cachedRects for pairwise exclusion lookups
     QVector<BlobShape*> rectShapes;
-    collectNearbyRects(pad, rectShapes);
+    collectNearbyRects(renderPad, rectShapes);
     computeExcludeMasks(rectShapes);
     cacheInvertedRect(pad);
     applyCornerFill(pad, rectShapes);
@@ -350,8 +351,10 @@ void BlobShape::cacheInvertedRect(float pad) {
     const float innerHW = outerHW - static_cast<float>((inv->borderLeft() + inv->borderRight()) / 2.0);
     const float innerHH = outerHH - static_cast<float>((inv->borderTop() + inv->borderBottom()) / 2.0);
 
-    // Only rects near the border (within 2x smoothing of the inner edge) need it
-    if (!isInvertedRect() && !isNearInvertedBorder(innerCX, innerCY, innerHW, innerHH, pad * 2.0f))
+    // Only rects near the border need it. The shadow reach expands the zone where
+    // a panel mesh can overlap the frame's merged SDF.
+    const float borderMargin = pad * 2.0f + m_group->shadowPadding();
+    if (!isInvertedRect() && !isNearInvertedBorder(innerCX, innerCY, innerHW, innerHH, borderMargin))
         return;
 
     m_cachedHasInverted = true;
@@ -485,6 +488,10 @@ QSGNode* BlobShape::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData* data)
     material->m_invertedRadius = m_cachedInvertedRadius;
     memcpy(material->m_invertedOuter, m_cachedInvertedOuter, sizeof(m_cachedInvertedOuter));
     memcpy(material->m_invertedInner, m_cachedInvertedInner, sizeof(m_cachedInvertedInner));
+    material->m_shadowEnabled = m_group->shadowEnabled() ? 1 : 0;
+    material->m_shadowRadius = static_cast<float>(m_group->shadowRadius());
+    material->m_shadowOpacity = static_cast<float>(m_group->shadowOpacity());
+    material->m_shadowColor = m_group->shadowColor();
 
     const int count = static_cast<int>(m_cachedRects.size());
     material->m_rectCount = count;

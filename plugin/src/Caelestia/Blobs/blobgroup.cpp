@@ -3,6 +3,8 @@
 #include "blobinvertedrect.hpp"
 #include "blobshape.hpp"
 
+#include <cmath>
+
 namespace caelestia::shell::blobs {
 
 BlobGroup::BlobGroup(QObject* parent)
@@ -49,6 +51,61 @@ void BlobGroup::setCornerFill(bool e) {
     m_cornerFill = e;
     emit cornerFillChanged();
     markDirty();
+}
+
+bool BlobGroup::shadowEnabled() const {
+    return m_shadowEnabled;
+}
+
+void BlobGroup::setShadowEnabled(bool enabled) {
+    if (m_shadowEnabled == enabled)
+        return;
+    m_shadowEnabled = enabled;
+    emit shadowEnabledChanged();
+    markDirty();
+}
+
+QColor BlobGroup::shadowColor() const {
+    return m_shadowColor;
+}
+
+void BlobGroup::setShadowColor(const QColor& color) {
+    if (m_shadowColor == color)
+        return;
+    m_shadowColor = color;
+    emit shadowColorChanged();
+    markDirty();
+}
+
+qreal BlobGroup::shadowOpacity() const {
+    return m_shadowOpacity;
+}
+
+void BlobGroup::setShadowOpacity(qreal opacity) {
+    if (qFuzzyCompare(m_shadowOpacity, opacity))
+        return;
+    m_shadowOpacity = opacity;
+    emit shadowOpacityChanged();
+    markDirty();
+}
+
+qreal BlobGroup::shadowRadius() const {
+    return m_shadowRadius;
+}
+
+void BlobGroup::setShadowRadius(qreal radius) {
+    radius = qMax(0.0, radius);
+    if (qFuzzyCompare(m_shadowRadius, radius))
+        return;
+    m_shadowRadius = radius;
+    emit shadowRadiusChanged();
+    markDirty();
+}
+
+float BlobGroup::shadowPadding() const {
+    if (!m_shadowEnabled || m_shadowRadius <= 0.0 || m_shadowOpacity <= 0.0 || m_shadowColor.alpha() == 0)
+        return 0.0f;
+    return std::ceil(static_cast<float>(m_shadowRadius)) + 1.0f;
 }
 
 void BlobGroup::addShape(BlobShape* shape) {

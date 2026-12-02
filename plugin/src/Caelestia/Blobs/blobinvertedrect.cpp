@@ -58,9 +58,10 @@ QSGNode* BlobInvertedRect::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData
 
     const auto pad = static_cast<float>(m_group->smoothing());
 
-    // Compute inner hole boundary in local coords
-    // Inset past the inner border edge by 2x smoothing to cover the blend zone
-    const float inset = pad * 2.0f;
+    // Compute inner hole boundary in local coords. Inset past the inner border
+    // edge by 2x smoothing to cover the blend zone, then far enough to contain
+    // the analytical shadow cast into the hollow side.
+    const float inset = pad * 2.0f + m_group->shadowPadding();
     const float holeLeft = static_cast<float>(m_borderLeft) + inset;
     const float holeTop = static_cast<float>(m_borderTop) + inset;
     const float holeRight = static_cast<float>(width() - m_borderRight) - inset;
@@ -135,6 +136,10 @@ QSGNode* BlobInvertedRect::updatePaintNode(QSGNode* oldNode, UpdatePaintNodeData
     material->m_invertedRadius = m_cachedInvertedRadius;
     memcpy(material->m_invertedOuter, m_cachedInvertedOuter, sizeof(m_cachedInvertedOuter));
     memcpy(material->m_invertedInner, m_cachedInvertedInner, sizeof(m_cachedInvertedInner));
+    material->m_shadowEnabled = m_group->shadowEnabled() ? 1 : 0;
+    material->m_shadowRadius = static_cast<float>(m_group->shadowRadius());
+    material->m_shadowOpacity = static_cast<float>(m_group->shadowOpacity());
+    material->m_shadowColor = m_group->shadowColor();
 
     const int count = static_cast<int>(m_cachedRects.size());
     material->m_rectCount = count;

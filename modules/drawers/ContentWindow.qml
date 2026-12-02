@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
@@ -400,20 +399,18 @@ StyledWindow {
     Item {
         anchors.fill: parent
         opacity: root.surfaceColour.a
-        // Fullscreen drops the shadow entirely; keeping the layer would hold a
-        // full-screen FBO and the blur ping-pong textures for nothing.
-        layer.enabled: root.shadowOpacity > 0
-        layer.effect: MultiEffect {
-            shadowEnabled: true
-            blurMax: 15
-            shadowColor: Qt.alpha(Colours.palette.m3shadow, Math.max(0, root.shadowOpacity))
-        }
 
         BlobGroup {
             id: blobGroup
 
             color: root.surfaceColour
             smoothing: root.contentItem.Config.border.smoothing
+            // The blob shader casts this shadow analytically from the same merged
+            // SDF, so the monitor-sized layer and blur ping-pong textures are gone.
+            shadowEnabled: root.shadowOpacity > 0
+            shadowColor: Colours.palette.m3shadow
+            shadowOpacity: Math.max(0, Math.min(1, root.shadowOpacity))
+            shadowRadius: 15
         }
 
         BlobInvertedRect {

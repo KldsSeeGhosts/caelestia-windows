@@ -92,6 +92,29 @@ private slots:
         QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
         QVERIFY(!survivor.group());
     }
+
+    void shadowPaddingFollowsControls() {
+        BlobGroup group;
+        QCOMPARE(group.shadowPadding(), 0.0f);
+
+        group.setShadowRadius(15.0);
+        group.setShadowOpacity(0.7);
+        group.setShadowColor(QColor(12, 34, 56));
+        group.setShadowEnabled(true);
+        QCOMPARE(group.shadowPadding(), 16.0f);
+
+        group.setShadowRadius(15.1);
+        QCOMPARE(group.shadowPadding(), 17.0f);
+        group.setShadowOpacity(0.0);
+        QCOMPARE(group.shadowPadding(), 0.0f);
+        group.setShadowOpacity(1.0);
+        group.setShadowColor(QColor(12, 34, 56, 0));
+        QCOMPARE(group.shadowPadding(), 0.0f);
+        group.setShadowColor(QColor(12, 34, 56));
+        group.setShadowRadius(-4.0);
+        QCOMPARE(group.shadowRadius(), 0.0);
+        QCOMPARE(group.shadowPadding(), 0.0f);
+    }
 };
 
 QTEST_GUILESS_MAIN(BlobsAnimationTest)

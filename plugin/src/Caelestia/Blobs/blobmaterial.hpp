@@ -42,6 +42,10 @@ public:
     float m_invertedRadius = 0;
     float m_invertedOuter[4] = {};
     float m_invertedInner[4] = {};
+    int m_shadowEnabled = 0;
+    float m_shadowRadius = 0.0f;
+    float m_shadowOpacity = 1.0f;
+    QColor m_shadowColor{ 0, 0, 0 };
     BlobRectData m_rects[k_maxRects] = {};
 };
 
