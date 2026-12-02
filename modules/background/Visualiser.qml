@@ -19,12 +19,17 @@ Item {
     property real offset: shouldBeActive ? 0 : screen.height * 0.2
 
     readonly property real blurRadius: 32
-    readonly property real barsLeft: (ShellState.componentsFor(root.screen)?.bar?.exclusiveZone ?? 0) + Tokens.spacing.small * Config.background.visualiser.spacing
-    readonly property real barsTop: root.offset + Config.border.thickness + (root.height - Config.border.thickness * 2) * 0.6
-    readonly property real barsBottom: root.offset + root.height - Config.border.thickness
+    // The capture rectangle is fixed for the whole reveal/fade and bar-margin
+    // animation. Border thickness is the smallest possible left margin; the
+    // right edge already covers every wider bar position. Hidden bars move only
+    // downward from the shown position, so the shown vertical span covers all
+    // on-screen portions of that movement.
+    readonly property real barsCaptureLeft: Config.border.thickness + Tokens.spacing.small * Config.background.visualiser.spacing
+    readonly property real barsTop: Config.border.thickness + (root.height - Config.border.thickness * 2) * 0.6
+    readonly property real barsBottom: root.height - Config.border.thickness
     readonly property rect blurCaptureRect: {
         const padding = root.blurRadius + 1;
-        const x0 = Math.max(0, root.barsLeft - padding);
+        const x0 = Math.max(0, root.barsCaptureLeft - padding);
         const y0 = Math.max(0, root.barsTop - padding);
         const x1 = Math.min(root.width, root.width - Config.border.thickness + padding);
         const y1 = Math.min(root.height, root.barsBottom + padding);
