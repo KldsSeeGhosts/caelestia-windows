@@ -132,6 +132,7 @@ void BlobShape::componentComplete() {
 void BlobShape::geometryChange(const QRectF& newGeometry, const QRectF& oldGeometry) {
     QQuickItem::geometryChange(newGeometry, oldGeometry);
     updateCenteredDeformMatrix();
+    m_ownershipCandidate = isOwnershipCandidate();
     if (m_group) {
         // Accumulate sub-pixel drift so slow movements don't desync the shader
         m_pendingDx += static_cast<float>(newGeometry.x() - oldGeometry.x());
@@ -144,6 +145,21 @@ void BlobShape::geometryChange(const QRectF& newGeometry, const QRectF& oldGeome
             m_group->markShapeDirty(this);
         }
     }
+}
+
+void BlobShape::itemChange(ItemChange change, const ItemChangeData& data) {
+    QQuickItem::itemChange(change, data);
+
+    if (change != ItemVisibleHasChanged && change != ItemOpacityHasChanged)
+        return;
+
+    const bool candidate = isOwnershipCandidate();
+    if (candidate == m_ownershipCandidate)
+        return;
+
+    m_ownershipCandidate = candidate;
+    if (m_group)
+        m_group->markShapeDirty(this);
 }
 
 void BlobShape::updateCenteredDeformMatrix() {
@@ -202,9 +218,8 @@ void BlobShape::updatePolish() {
     m_group->ensurePhysicsUpdated();
 
     const auto pad = static_cast<float>(m_group->smoothing());
-    const float renderPad = pad + m_group->shadowPadding() * deformationShadowScale(m_deformMatrix);
 
-    updatePaddedBounds(renderPad);
+    updatePaddedBounds(renderPadding());
 
     // Tracks shape pointers parallel to m_cachedRects for pairwise exclusion lookups
     QVector<BlobShape*> rectShapes;
@@ -227,6 +242,20 @@ QRectF BlobShape::localPaddedRect(float pad) const {
 
 QRectF BlobShape::paddedSceneRect(const QPointF& scenePos, float pad) const {
     return localPaddedRect(pad).translated(scenePos);
+}
+
+QRectF BlobShape::currentPaddedSceneRect() const {
+    return paddedSceneRect(mapToScene(QPointF(0, 0)), renderPadding());
+}
+
+float BlobShape::renderPadding() const {
+    if (!m_group)
+        return 0.0f;
+    return static_cast<float>(m_group->smoothing()) + m_group->shadowPadding() * deformationShadowScale(m_deformMatrix);
+}
+
+bool BlobShape::isOwnershipCandidate() const {
+    return isVisible() && opacity() > 0.0 && width() > 0.0 && height() > 0.0;
 }
 
 void BlobShape::updatePaddedBounds(float pad) {
@@ -293,8 +322,8 @@ void BlobShape::collectNearbyRects(QVector<BlobShape*>& rectShapes) {
         if (other->isInvertedRect())
             continue;
 
-        // Skip zero-size rects
-        if (other->width() <= 0 || other->height() <= 0)
+        // Hidden and non-rendering shapes cannot own pixels.
+        if (!other->isOwnershipCandidate())
             continue;
 
         const QPointF otherScene = other->mapToScene(QPointF(0, 0));

@@ -3,6 +3,7 @@
 
 #include <qcoreapplication.h>
 #include <qfile.h>
+#include <qquickwindow.h>
 #include <qtest.h>
 
 #include <cmath>
@@ -14,6 +15,7 @@ namespace {
 class Shape : public BlobRect {
 public:
     int physicsPasses = 0;
+    int polishPasses = 0;
     const BlobShape* excludedShape = nullptr;
 
     void request() {
@@ -33,6 +35,10 @@ public:
     [[nodiscard]] QRectF cachedLocalPaddedRect() const { return m_localPaddedRect; }
 
 protected:
+    void updatePolish() override {
+        ++polishPasses;
+        BlobRect::updatePolish();
+    }
     [[nodiscard]] bool isExcluded(const BlobShape* other) const override { return other == excludedShape; }
 };
 
@@ -56,6 +62,18 @@ qsizetype localIndexForOwner(const QVector<BlobRectData>& rects, int owner) {
             return i;
     }
     return -1;
+}
+
+bool waitForPolishPasses(const Shape& shape, int passes) {
+    return QTest::qWaitFor([&] { return shape.polishPasses >= passes; }, 3000);
+}
+
+void prepareWindowShape(Shape& shape, QQuickWindow& window, qreal x) {
+    shape.setParentItem(window.contentItem());
+    shape.setX(x);
+    shape.setY(10);
+    shape.setWidth(80);
+    shape.setHeight(80);
 }
 }
 
@@ -188,6 +206,105 @@ private slots:
         QVERIFY((bRects[bLocal].excludeMask & (1u << static_cast<quint32>(aInB))) != 0);
     }
 
+    void jumpIntoOverlapInvalidatesNeighbour() {
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+        QQuickWindow window;
+        window.resize(480, 160);
+
+        BlobGroup group;
+        group.setSmoothing(4.0);
+        Shape mover, stationary;
+        prepareWindowShape(stationary, window, 20);
+        prepareWindowShape(mover, window, 320);
+        mover.setGroup(&group);
+        stationary.setGroup(&group);
+
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(waitForPolishPasses(mover, 1));
+        QVERIFY(waitForPolishPasses(stationary, 1));
+        const int stationaryBaseline = stationary.polishPasses;
+
+        mover.setX(60);
+
+        QVERIFY2(waitForPolishPasses(stationary, stationaryBaseline + 1),
+            "the stationary neighbour was not polished after the jump into overlap");
+        QCOMPARE(stationary.cachedRectData().size(), qsizetype(2));
+        QVERIFY(localIndexForOwner(stationary.cachedRectData(), group.indexOfShape(&mover)) >= 0);
+        QVERIFY(localIndexForOwner(stationary.cachedRectData(), group.indexOfShape(&stationary)) >= 0);
+    }
+
+    void visibilityAndOpacityTogglesInvalidateNeighbour() {
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+        QQuickWindow window;
+        window.resize(240, 160);
+
+        BlobGroup group;
+        group.setSmoothing(4.0);
+        Shape shown, toggled;
+        prepareWindowShape(shown, window, 20);
+        prepareWindowShape(toggled, window, 60);
+        shown.setGroup(&group);
+        toggled.setGroup(&group);
+
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        QVERIFY(waitForPolishPasses(shown, 1));
+        QVERIFY(waitForPolishPasses(toggled, 1));
+
+        int baseline = shown.polishPasses;
+        toggled.setVisible(false);
+        QVERIFY2(waitForPolishPasses(shown, baseline + 1), "hiding did not polish the overlapping neighbour");
+        QCOMPARE(shown.cachedRectData().size(), qsizetype(1));
+        QCOMPARE(shown.cachedRectData().constFirst().ownershipIndex, group.indexOfShape(&shown));
+
+        baseline = shown.polishPasses;
+        toggled.setVisible(true);
+        QVERIFY2(waitForPolishPasses(shown, baseline + 1), "showing did not polish the overlapping neighbour");
+        QCOMPARE(shown.cachedRectData().size(), qsizetype(2));
+
+        baseline = shown.polishPasses;
+        toggled.setOpacity(0.0);
+        QVERIFY2(waitForPolishPasses(shown, baseline + 1), "zero opacity did not polish the overlapping neighbour");
+        QCOMPARE(shown.cachedRectData().size(), qsizetype(1));
+        QCOMPARE(shown.cachedRectData().constFirst().ownershipIndex, group.indexOfShape(&shown));
+    }
+
+    void hiddenShapesAreNotOwnershipCandidates() {
+        BlobGroup group;
+        group.setSmoothing(4.0);
+        Shape shown, hidden;
+        for (auto* shape : { &shown, &hidden }) {
+            shape->setY(0);
+            shape->setWidth(80);
+            shape->setHeight(80);
+        }
+        shown.setX(0);
+        hidden.setX(40);
+        shown.setGroup(&group);
+        hidden.setGroup(&group);
+
+        shown.polishNow();
+        QCOMPARE(shown.cachedRectData().size(), qsizetype(2));
+
+        hidden.setVisible(false);
+        shown.polishNow();
+        QCOMPARE(shown.cachedRectData().size(), qsizetype(1));
+        QCOMPARE(shown.cachedRectData().constFirst().ownershipIndex, group.indexOfShape(&shown));
+
+        hidden.setVisible(true);
+        hidden.setOpacity(0.0);
+        shown.polishNow();
+        QCOMPARE(shown.cachedRectData().size(), qsizetype(1));
+        QCOMPARE(shown.cachedRectData().constFirst().ownershipIndex, group.indexOfShape(&shown));
+
+        hidden.setOpacity(1.0);
+        hidden.setWidth(0);
+        shown.polishNow();
+        QCOMPARE(shown.cachedRectData().size(), qsizetype(1));
+        QCOMPARE(shown.cachedRectData().constFirst().ownershipIndex, group.indexOfShape(&shown));
+    }
+
     void deformationExpandsShadowPadding() {
         BlobGroup group;
         group.setSmoothing(2.0);
@@ -232,5 +349,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(BlobsAnimationTest)
+QTEST_MAIN(BlobsAnimationTest)
 #include "blobsanimation_test.moc"

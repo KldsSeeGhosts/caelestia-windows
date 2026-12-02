@@ -168,18 +168,22 @@ void BlobGroup::markShapeDirty(BlobShape* source) {
     source->polish();
     source->update();
 
-    // Use cached padded rects to find spatial neighbors
+    // Use cached padded rects to find spatial neighbors. The cache still holds
+    // the mover's previous bounds, so compare the current bounds separately: a
+    // jump into overlap must repaint the shape it jumped over.
     const float pad = static_cast<float>(m_smoothing) * 2.0f;
-    const QRectF srcRect(static_cast<double>(source->m_cachedPaddedX - pad),
-        static_cast<double>(source->m_cachedPaddedY - pad), static_cast<double>(source->m_cachedPaddedW + pad * 2.0f),
-        static_cast<double>(source->m_cachedPaddedH + pad * 2.0f));
+    const QRectF oldRect(static_cast<double>(source->m_cachedPaddedX), static_cast<double>(source->m_cachedPaddedY),
+        static_cast<double>(source->m_cachedPaddedW), static_cast<double>(source->m_cachedPaddedH));
+    const QRectF newRect = source->currentPaddedSceneRect();
+    const QRectF oldSearch = oldRect.adjusted(-pad, -pad, pad, pad);
+    const QRectF newSearch = newRect.adjusted(-pad, -pad, pad, pad);
 
     for (auto* shape : std::as_const(m_shapes)) {
         if (shape == source)
             continue;
         const QRectF otherRect(static_cast<double>(shape->m_cachedPaddedX), static_cast<double>(shape->m_cachedPaddedY),
             static_cast<double>(shape->m_cachedPaddedW), static_cast<double>(shape->m_cachedPaddedH));
-        if (srcRect.intersects(otherRect)) {
+        if (oldSearch.intersects(otherRect) || newSearch.intersects(otherRect)) {
             shape->polish();
             shape->update();
         }
