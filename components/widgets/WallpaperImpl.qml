@@ -42,6 +42,7 @@ Item {
     }
     property int captureSerial: 0
     property bool displayingPreview: false
+    property bool transitionActive: false
 
     function releaseCaptures(): void {
         // A finished transition leaves each capture holding a full-screen
@@ -49,6 +50,7 @@ Item {
         capture1.sourceItem = null;
         capture2.sourceItem = null;
         transition.from = null;
+        transitionActive = false;
     }
 
     function applyDirect(): void {
@@ -85,6 +87,9 @@ Item {
         }
         transitionAnim.stop();
         const serial = ++captureSerial;
+        // Create live's texture provider before the capture is scheduled and
+        // keep it until releaseCaptures() after the transition or handback.
+        transitionActive = true;
 
         // Always toggle capture so transition.from changes and re-acquires
         // live's texture provider after its layer was disabled while idle.
@@ -163,10 +168,9 @@ Item {
         anchors.fill: parent
         playing: PersistentState.wallpaperPlaying
         animate: false
-        // Windows: retain the original texture-provider lifetime across
-        // idle -> capture -> transition, rather than re-creating the
-        // shader input during the handoff. Other platforms keep idle gating.
-        layer.enabled: Qt.platform.os === "windows" || root.transitionProgress < 1
+        // Windows: the texture provider exists only for a capture/transition
+        // handoff. Other platforms keep the original progress-based gating.
+        layer.enabled: Qt.platform.os === "windows" ? root.transitionActive : root.transitionProgress < 1
 
         onReadyChanged: {
             if (ready && source === root.source && root.transitionProgress < 1)
