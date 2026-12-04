@@ -1257,10 +1257,25 @@ function Invoke-ManagedSupervisorChecks {
     $actionJson = [Caelestia.Takeover.Native]::SerializeTaskbarAction($action)
     Assert ($actionJson -match '"Operation":"hide"' -and $actionJson -match '"ShowToHideMilliseconds":5\.5' -and
         $actionJson -notmatch ' ') 'Taskbar action JSON is not compact or changed its keys.'
-    $status = [Caelestia.Takeover.TakeoverJson]::DeserializeObject(
-        '{"phase":"running","shellPid":1,"watchdogPid":2,"heartbeat":true,"utc":"2026-01-01T00:00:00.0000000Z","quickCrashes":0,"forcedChildTermination":false,"shellReady":true,"taskbarTakenOver":true,"livenessSupported":true,"shellFrozen":false,"livenessMisses":0,"restartFrozenShell":true,"lastUnhealthyReason":null,"hideTaskbar":true,"restartOnCrash":true,"exitCode":0}')
+    $statusJson = '{"phase":"running","shellPid":1,"watchdogPid":2,"heartbeat":true,"utc":"2026-01-01T00:00:00.0000000Z","quickCrashes":0,"forcedChildTermination":false,"shellReady":true,"taskbarTakenOver":true,"livenessSupported":true,"shellFrozen":false,"livenessMisses":0,"restartFrozenShell":true,"lastUnhealthyReason":null,"hideTaskbar":true,"restartOnCrash":true,"exitCode":0}'
+    $status = [Caelestia.Takeover.TakeoverJson]::DeserializeObject($statusJson)
     Assert ($status['phase'] -eq 'running' -and $status['shellPid'] -eq 1 -and $status['heartbeat'] -eq $true -and
         $status['watchdogPid'] -eq 2) 'watchdog.json status keys changed.'
+    $statusDir = New-TestTempDirectory 'caelestia-watchdog-status-'
+    $statusFile = Join-Path $statusDir 'watchdog.json'
+    try {
+        [IO.File]::WriteAllText($statusFile, $statusJson)
+        # Simulate the replacement file's still-open write handle after
+        # publication. It allows readers and never changes the published bytes.
+        $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+        $publisher = [IO.File]::Open($statusFile, [IO.FileMode]::Open, [IO.FileAccess]::Write, $share)
+        try {
+            Assert ((Read-CaelestiaSupervisorStatus $statusFile).phase -eq 'running') 'Could not read the published status during replacement.'
+        } finally { $publisher.Dispose() }
+    } finally {
+        [IO.File]::Delete($statusFile)
+        [IO.Directory]::Delete($statusDir)
+    }
     # Non-object JSON must fail loudly instead of producing a default Snapshot
     # that falsely claims TaskbarFlagsSaved. Deep nesting and oversized input
     # hit the JavaScriptSerializer-compatible depth/byte limits.
