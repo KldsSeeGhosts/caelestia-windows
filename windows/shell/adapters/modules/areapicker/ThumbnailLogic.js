@@ -2,13 +2,13 @@
 // clock: callers pass in what they read, so node can test every rule. There is
 // no .pragma line because node loads this file as a plain script.
 //
-// All sizes are logical (device independent) pixels. The thumbnail panel covers
-// the work area of one screen, so a rectangle here is relative to the panel's
-// top left corner.
+// All sizes are logical (device independent) pixels. A card rectangle is
+// relative to its screen's work area, independent of the native panel size.
 
 var MAX_PREVIEWS = 5;
 var GAP = 8;
 var EDGE = 16;
+var SHADOW_PAD = 16;
 var WIDTH = 240;
 var HEIGHT = 160;
 var DEFAULT_SECONDS = 5;
@@ -64,6 +64,29 @@ function stackRects(work, count, size, corner) {
         rects.push({ x: x, y: y, width: size.width, height: size.height });
     }
     return rects;
+}
+
+// The anchored edge of the panel stays at the work-area edge, like the old
+// full-size panel. That clips the outward slide and swipe at the same place.
+// Leave room for the shadow on the inward edges and include the cards' current
+// positions until any vertical movement after a close has finished.
+function panelSize(work, rects, corner, cards) {
+    var left = corner.endsWith("-left");
+    var top = corner.startsWith("top-");
+    var width = 0;
+    var height = 0;
+    for (var rect of rects) {
+        width = Math.max(width, left ? rect.x + rect.width : work.width - rect.x);
+        height = Math.max(height, top ? rect.y + rect.height : work.height - rect.y);
+    }
+    for (var card of cards) {
+        if (card.visible && card.height > 0)
+            height = Math.max(height, top ? card.y + card.height : work.height - card.y);
+    }
+    return {
+        width: Math.min(work.width, Math.ceil(width + SHADOW_PAD)),
+        height: Math.min(work.height, Math.ceil(height + SHADOW_PAD))
+    };
 }
 
 // Which previews a new one pushes out. The limit is global, as in the classic

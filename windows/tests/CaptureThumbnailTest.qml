@@ -515,10 +515,11 @@ ShellRoot {
         check(window.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None, "that takes no keyboard focus");
         check(window.excludeFromCapture === true, "excluded from capture");
         const card = cardFor(entry);
-        check(card && window.width <= card.width + 32 && window.height <= card.height + 32,
+        check(card && window.width === card.width + 32 && window.height === card.height + 32,
             "a single card never puts a native window over the rest of the work area: " + window.width + "x" + window.height);
-        check(window.exclusionMode === ExclusionMode.Normal && window.exclusiveZone === 0, "reserving no space, so it is the work area");
-        check(window.anchors.left && window.anchors.right && window.anchors.top && window.anchors.bottom, "anchored to the work area");
+        check(window.exclusionMode === ExclusionMode.Normal && window.exclusiveZone === 0, "reserving no space in the work area");
+        check(!window.anchors.left && window.anchors.right && !window.anchors.top && window.anchors.bottom,
+            "anchored to the bottom right of the work area without stretching");
         check(window.visible, "visible once the picker is gone");
         waitForCards(1, cardLook);
     }
@@ -528,9 +529,11 @@ ShellRoot {
         const list = cards();
         check(list.length === 1, "one card");
         const card = list[0];
-        const scale = Math.min(1, (window.width - 32) / 240, (window.height - 64) / 800);
+        const scale = Math.min(1, (window.area.width - 32) / 240, (window.area.height - 64) / 800);
         check(card.width === Math.round(240 * scale) && card.height === Math.floor(160 * scale), "240 x 160 scaled to fit five cards");
-        check(card.x + card.width === window.width - 16 && card.y + card.height === window.height - 16, "16 px from the bottom right corner");
+        const origin = card.mapToItem(window.contentItem, 0, 0);
+        check(origin.x + card.width === window.width - 16 && origin.y + card.height === window.height - 16,
+            "16 px from the bottom right corner");
         check(card.fade === 1 && card.slide === 1 && card.opacity === 1 && card.transform[0].x === 0, "the entrance has finished");
         const image = find(card, "captureThumbnailImage");
         check(image !== null && image.status === Image.Ready, "the image is loaded");
@@ -605,14 +608,24 @@ ShellRoot {
         const list = cards();
         check(list.length === 2, "two cards");
         check(list[0].entry === thumbs.entries[0] && list[1].entry === thumbs.entries[1], "the newest is at the bottom");
-        check(list[1].y + list[1].height === window.height - 16, "on the bottom edge gap");
+        check(list[1].y + list[1].height === window.area.height - 16, "on the bottom edge gap");
         check(list[0].y + list[0].height + 8 === list[1].y, "with 8 px between them");
         check(find(list[1], "captureThumbnailAction-save") !== null, "a copy-only capture offers Save");
         check(find(list[1], "captureThumbnailAction-save").text === "Save", "Save has a visible label");
         check(find(list[0], "captureThumbnailAction-save") !== null, "the saved card uses the same control layout");
         const image = find(list[1], "captureThumbnailImage");
         check(image.status === Image.Ready && image.paintedWidth >= list[1].width && image.paintedHeight >= list[1].height, "the copy fills its thumbnail");
-        actionsStep();
+        config({ thumbnailSeconds: 0, thumbnailCorner: "top-left" });
+        waitForCards(2, () => {
+            const newest = cards()[0];
+            const point = newest.mapToItem(window.contentItem, 0, 0);
+            check(window.anchors.left && !window.anchors.right && window.anchors.top && !window.anchors.bottom,
+                "the compact panel follows the configured corner");
+            check(newest.entry === thumbs.entries[1] && point.x === 16 && point.y === 16,
+                "the newest card sits 16 px from the top left");
+            config({ thumbnailSeconds: 0 });
+            waitForCards(2, actionsStep);
+        });
     }
 
     // 3. The hover buttons and the card body.
@@ -728,25 +741,27 @@ ShellRoot {
             check(list[i].entry === thumbs.entries[i], "oldest highest, newest lowest: " + i);
         for (let i = 0; i < 4; i++)
             check(list[i].y + list[i].height + 8 === list[i + 1].y, "8 px between cards " + i + " and " + (i + 1));
-        check(list[4].y + list[4].height === window.height - 16, "the newest on the bottom edge gap");
-        check(list[0].y >= 0, "the oldest is inside the panel");
+        check(list[4].y + list[4].height === window.area.height - 16, "the newest on the bottom edge gap");
+        check(window.width === list[4].width + 32 && window.height === 5 * list[4].height + 4 * 8 + 32,
+            "five cards fill a stack-sized window with room for the shadows");
         // The input mask is one region per card. It covers every card and nothing
         // else: not the gaps between cards, not the margin, not the rest of the panel.
         const rects = maskRects(window);
         check(rects.length === 5, "one mask region per card: " + rects.length);
         for (let i = 0; i < 5; i++) {
             const card = list[i];
-            for (const [px, py] of [[card.x + 1, card.y + 1], [card.x + card.width / 2, card.y + card.height / 2],
-                    [card.x + card.width - 1, card.y + card.height - 1]])
+            const { x, y } = card.mapToItem(window.contentItem, 0, 0);
+            for (const [px, py] of [[x + 1, y + 1], [x + card.width / 2, y + card.height / 2],
+                    [x + card.width - 1, y + card.height - 1]])
                 check(inMask(rects, px, py), "a point on card " + i + " is inside the mask");
-            check(!inMask(rects, card.x + card.width / 2, card.y - 1), "the row above card " + i + " is outside");
-            check(!inMask(rects, card.x - 1, card.y + card.height / 2), "and the column left of it");
-            check(!inMask(rects, card.x + card.width + 1, card.y + card.height / 2), "and the column right of it");
+            check(!inMask(rects, x + card.width / 2, y - 1), "the row above card " + i + " is outside");
+            check(!inMask(rects, x - 1, y + card.height / 2), "and the column left of it");
+            check(!inMask(rects, x + card.width + 1, y + card.height / 2), "and the column right of it");
+            if (i + 1 < list.length)
+                check(!inMask(rects, x + card.width / 2, y + card.height + 6), "the gap under card " + i + " is outside the mask");
         }
-        for (let i = 0; i < 4; i++)
-            check(!inMask(rects, list[i].x + list[i].width / 2, list[i].y + list[i].height + 6), "the middle of the gap under card " + i + " is outside the mask");
-        check(!inMask(rects, 5, 5) && !inMask(rects, window.width / 2, window.height / 2) && !inMask(rects, window.width - 3, window.height - 3),
-            "so is the rest of the panel, including its corner margin");
+        check(!inMask(rects, 5, 5) && !inMask(rects, window.width - 3, window.height - 3),
+            "the corner margins are outside the mask");
         // A sixth pushes out the oldest, a copy-only one, and its file with it.
         const firstSerial = thumbs.entries[1].serial;
         thumbs.addSaved(info(), savedPath);
@@ -765,7 +780,7 @@ ShellRoot {
         check(list.length === 5, "five cards after the evictions");
         for (let i = 0; i < 4; i++)
             check(list[i].y + list[i].height + 8 === list[i + 1].y, "the stack closed up: " + i);
-        check(list[4].y + list[4].height === window.height - 16, "and still sits on the bottom edge gap");
+        check(list[4].y + list[4].height === window.area.height - 16, "and still sits on the bottom edge gap");
         closeStep();
     }
 
@@ -778,11 +793,14 @@ ShellRoot {
         // While it slides in, its mask region is where the card is drawn.
         waitFor(() => cardFor(entry)?.entered, () => {
             const card = cardFor(entry);
-            const rects = maskRects(panels()[0]);
+            const window = panels()[0];
+            const rects = maskRects(window);
             const mask = card.maskItem;
+            const drawn = card.mapToItem(window.contentItem, 0, 0);
+            const resting = card.parent.mapToItem(window.contentItem, card.x, card.y);
             check(rects.length === 5, "a mask region per card while the oldest one leaves and the new one enters");
-            check(mask.x === card.x + (1 - card.slide) * 60 && mask.y === card.y, "the region follows the slide: " + mask.x + " for card x " + card.x + " at slide " + card.slide);
-            check(card.slide >= 1 || mask.x > card.x, "a card still sliding in is masked where it is drawn, to the right of its place");
+            check(Math.abs(mask.x - drawn.x) < 0.01 && mask.y === drawn.y, "the region follows the drawn card during the slide");
+            check(card.slide >= 1 || mask.x > resting.x, "a card still sliding in is masked to the right of its resting place");
             check(card.fade > 0 ? mask.width === card.width : mask.width === 0, "and takes no presses until it is visible");
             waitFor(() => cardSettled(card), () => closeCard(entry, temp), "new card entrance");
         }, "new thumbnail card");
@@ -790,7 +808,8 @@ ShellRoot {
 
     function closeCard(entry, temp): void {
         const card = cardFor(entry);
-        check(card.slide === 1 && card.maskItem.x === card.x, "after the slide the region is the card");
+        check(card.slide === 1 && card.maskItem.x === card.mapToItem(panels()[0].contentItem, 0, 0).x,
+            "after the slide the region is the card");
         find(card, "captureThumbnailAction-close").clicked();
         check(entry.closing, "Close starts the exit");
         waitFor(() => !thumbs.entries.includes(entry) && cards().length === 4, () => {
@@ -798,7 +817,10 @@ ShellRoot {
             check(!WindowsFiles.isFile(temp), "and so is its preview file");
             check(cards().length === 4, "with its card");
             check(maskRects(panels()[0]).length === 4, "and its mask region");
-            clipboardDiscardStep();
+            waitForCards(4, () => {
+                check(panels()[0].height === 4 * cards()[0].height + 3 * 8 + 32, "the window shrinks when the stack settles");
+                clipboardDiscardStep();
+            });
         }, "closed thumbnail card to disappear");
     }
 

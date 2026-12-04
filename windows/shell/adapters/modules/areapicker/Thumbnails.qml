@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls as Controls
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Wayland
 import Quickshell.Windows as Native
 import Caelestia
@@ -20,10 +21,9 @@ import "../../utils/FileUrls.js" as FileUrls
 // "shell"). AreaPicker hands it each finished capture. The classic capture tool
 // has its own thumbnail and never reaches this file.
 //
-// One overlay panel per screen that has previews. The panel covers the screen's
-// work area, is excluded from capture and takes no keyboard focus. Its input
-// mask is one region per card, following the card's drawn position, so every
-// other press (including the gaps between cards) passes through to the desktop.
+// One overlay panel per screen that has previews. The panel bounds the stack,
+// is excluded from capture and takes no keyboard focus. Its input mask is one
+// region per card, following the card's drawn position.
 // Up to five previews exist in total, as in the classic tool. Each screen stacks
 // its own from the bottom right corner with the newest at the bottom, and a
 // sixth preview anywhere pushes out the oldest.
@@ -1116,32 +1116,44 @@ Scope {
             required property ShellScreen modelData
 
             readonly property var stack: root.entries.filter(entry => entry.screen === modelData.name)
-            readonly property var area: ({ width: width, height: height })
+            readonly property string corner: root.appearance.corner
+            readonly property bool atLeft: corner.endsWith("-left")
+            readonly property bool atTop: corner.startsWith("top-")
+            // The Windows monitor adapter supplies logical left/top/right/bottom
+            // insets for the same work area that PanelWindow anchors to.
+            readonly property var reserved: Hyprland.monitorFor(modelData)?.lastIpcObject?.reserved ?? [0, 0, 0, 0]
+            readonly property var area: ({
+                width: Math.max(1, modelData.width - reserved[0] - reserved[2]),
+                height: Math.max(1, modelData.height - reserved[1] - reserved[3])
+            })
             readonly property var size: Logic.previewSize(area, root.appearance.scale)
-            readonly property var rects: Logic.stackRects(area, stack.length, size, root.appearance.corner)
+            readonly property var rects: Logic.stackRects(area, stack.length, size, corner)
+            readonly property var panelSize: Logic.panelSize(area, rects, corner, cardItems)
             // The cards that exist, for the input mask.
             property var cardItems: []
 
             screen: modelData
             name: "capture-thumbnail"
             excludeFromCapture: true
-            // No reserved space and no fixed size: anchored on every side, the
-            // panel is exactly the work area, which the stack is placed in.
+            // Windows applies input-mask changes on the GUI thread. Keep the
+            // native window small so a delayed update can't catch clicks
+            // elsewhere on the desktop.
             exclusionMode: ExclusionMode.Normal
             exclusiveZone: 0
             WlrLayershell.layer: WlrLayer.Overlay
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             visible: !root.suspended || root.editingCapture
-            // Only the cards take presses. One region per card, so the gaps
-            // between cards and the rest of the work area reach the windows below.
+            // The mask passes clicks through the gaps and padding in the panel.
             mask: Region {
                 regions: maskRegions.instances
             }
 
-            anchors.top: true
-            anchors.bottom: true
-            anchors.left: true
-            anchors.right: true
+            anchors.top: atTop
+            anchors.bottom: !atTop
+            anchors.left: atLeft
+            anchors.right: !atLeft
+            implicitWidth: panelSize.width
+            implicitHeight: panelSize.height
 
             Variants {
                 id: maskRegions
@@ -1157,21 +1169,33 @@ Scope {
                 }
             }
 
-            Repeater {
-                model: ScriptModel {
-                    values: win.stack
-                }
+            Item {
+                id: workArea
 
-                onItemAdded: (index, item) => win.cardItems = win.cardItems.concat([item])
-                onItemRemoved: (index, item) => win.cardItems = win.cardItems.filter(card => card !== item)
+                // Keep card coordinates and their y animations independent of
+                // the panel's changing origin. Only the visible window is small.
+                x: win.atLeft ? 0 : Logic.snap(win.width - width, win.devicePixelRatio)
+                y: win.atTop ? 0 : Logic.snap(win.height - height, win.devicePixelRatio)
+                width: win.area.width
+                height: win.area.height
 
-                ThumbnailCard {
-                    required property var modelData
+                Repeater {
+                    model: ScriptModel {
+                        values: win.stack
+                    }
 
-                    owner: root
-                    entry: modelData
-                    slot: win.rects[win.stack.indexOf(modelData)] ?? ({ x: 0, y: 0, width: 0, height: 0 })
-                    present: win.visible && !root.suspended
+                    onItemAdded: (index, item) => win.cardItems = win.cardItems.concat([item])
+                    onItemRemoved: (index, item) => win.cardItems = win.cardItems.filter(card => card !== item)
+
+                    ThumbnailCard {
+                        required property var modelData
+
+                        owner: root
+                        entry: modelData
+                        slot: win.rects[win.stack.indexOf(modelData)] ?? ({ x: 0, y: 0, width: 0, height: 0 })
+                        present: win.visible && !root.suspended
+                        maskParent: win.contentItem
+                    }
                 }
             }
         }

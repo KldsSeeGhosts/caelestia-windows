@@ -24,8 +24,9 @@ Item {
     // A Thumbnails entry: path, imagePath, saved, closing, imageWidth,
     // imageHeight, dpr. `dragging` is optional (false when missing).
     required property var entry
-    // This card's rectangle in the panel, from ThumbnailLogic.stackRects().
+    // This card's work-area rectangle, from ThumbnailLogic.stackRects().
     required property var slot
+    property Item maskParent: parent
     // Whether the panel is on screen. Suspension pauses the timer without
     // rewinding the entrance of a card that was already displayed.
     required property bool present
@@ -278,19 +279,18 @@ Item {
     }
 
     // The rectangle this card occupies on screen, for the panel's input mask. It
-    // is a sibling of the card, not a child, and follows the card's slide, so the
-    // mask moves with the card as it enters and leaves. A region only watches an
-    // item's x, y, width and height, and the slide is a transform. A card that
-    // is fully transparent takes no presses.
+    // sits in panel coordinates because a Region does not watch ancestors for
+    // movement. Include both the work-area origin and the card's slide.
+    // A card that is fully transparent takes no presses.
     readonly property Item maskItem: maskArea
 
     Item {
         id: maskArea
 
         objectName: "captureThumbnailMask"
-        parent: root.parent
-        x: root.x + (1 - root.slide) * root.drift + root.swipeX
-        y: root.y
+        parent: root.maskParent
+        x: (parent === root.parent ? 0 : root.parent.x) + root.x + (1 - root.slide) * root.drift + root.swipeX
+        y: (parent === root.parent ? 0 : root.parent.y) + root.y
         width: root.visible ? root.width : 0
         height: root.visible ? root.height : 0
     }

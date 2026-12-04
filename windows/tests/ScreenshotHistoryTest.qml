@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Windows as Native
@@ -20,6 +21,7 @@ ShellRoot {
     property string original
     property string exported
     property bool publishedBeforeCopy
+    property bool pickerHiddenBeforePathCopy
     property var retiringEditor: null
     property int safeEditorCloses
     property string waitingFor
@@ -76,6 +78,9 @@ ShellRoot {
             return id;
         }
         function copyText(path: string): int {
+            const windows = Array.from(picker.windows);
+            root.pickerHiddenBeforePathCopy = windows.length > 0
+                && windows.every(window => !window.contentItem.Window.window?.visible);
             paths = paths.concat([path]);
             const id = ++serial;
             Qt.callLater(() => writeFinished(id, true, ""));
@@ -266,7 +271,8 @@ ShellRoot {
         waitFor(() => card()?.entry === thumbs.entries[0] && card().visible, () => {
             const visibleCard = card();
             check(child(visibleCard, "captureThumbnailImage")?.status === Image.Ready, "the returned card appears with decoded pixels");
-            check(visibleCard.fade === 1 && visibleCard.slide === 1 && visibleCard.maskItem.x === visibleCard.x,
+            check(visibleCard.fade === 1 && visibleCard.slide === 1
+                && visibleCard.maskItem.x === visibleCard.mapToItem(thumbs.windows[0].contentItem, 0, 0).x,
                 "Done reveals the card at its final opacity and position");
             reopenAfterDone();
         }, "finished thumbnail");
@@ -335,6 +341,7 @@ ShellRoot {
         GlobalConfig.windows = { capture: { quickCapture: "save-and-copy-path", historyLimit: 0, thumbnail: false, saveDirectory: exportFolder } };
         selectCapture(() => {
             check(clipboardRecorder.paths.length === 1 && WindowsFiles.isFile(clipboardRecorder.paths[0]), "Quick Capture can save and copy the pathname without a thumbnail");
+            check(pickerHiddenBeforePathCopy, "the fullscreen picker is natively hidden before publishing output");
             check(picker.history.rows.length === 0 && clipboardRecorder.images.length === 4, "disabled history does not retain the capture");
             if (Quickshell.env("CAELESTIA_SCRATCH_FIXTURE") === "1") {
                 const temp = Quickshell.env("TEMP").replace(/\\/g, "/");
