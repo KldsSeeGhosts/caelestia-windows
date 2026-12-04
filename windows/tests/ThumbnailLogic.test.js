@@ -90,6 +90,19 @@ test("a one preview stack has the same position as the top of a longer one's new
     assert.deepEqual(plain(logic.stackRects(work, 1, size)[0]), plain(logic.stackRects(work, 5, size)[4]));
 });
 
+test("the native panel bounds the stack at each configured work-area corner", () => {
+    const work = { width: 1280, height: 720 };
+    const size = logic.previewSize(work);
+    for (const corner of ["top-left", "top-right", "bottom-left", "bottom-right"]) {
+        const rects = logic.stackRects(work, 2, size, corner);
+        assert.deepEqual(plain(logic.panelSize(work, rects, corner, [])),
+            { width: size.width + 32, height: 2 * size.height + 8 + 32 });
+        const top = corner.startsWith("top");
+        const visible = { ...rects[0], y: rects[0].y + (top ? 40 : -40), visible: true };
+        assert.equal(logic.panelSize(work, rects, corner, [visible]).height, 2 * size.height + 8 + 32 + 40);
+    }
+});
+
 test("a work area narrower than a preview still keeps it on the panel", () => {
     const rects = logic.stackRects({ width: 20, height: 600 }, 1, { width: 1, height: 100 });
     assert.ok(rects[0].x >= 0);

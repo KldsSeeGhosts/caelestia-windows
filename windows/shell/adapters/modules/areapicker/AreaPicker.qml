@@ -41,6 +41,7 @@ Scope {
     property bool interactionEnabled: true
     property bool opened
     property bool closing
+    property bool publishingCapture
     property bool saving
     property bool recordingMode
     property bool recordingSound
@@ -157,6 +158,7 @@ Scope {
     function invalidate(): void {
         session++;
         saving = false;
+        publishingCapture = false;
         copyOperation = 0;
         copyInfo = null;
         if (copyPreview) {
@@ -214,9 +216,14 @@ Scope {
     function capturePreviewReady(started: int, path: string, info: var, preview: url, releasedAt: double): bool {
         if (started !== session || !canPreviewCapture(info))
             return false;
+        // The frame has been grabbed. Release the full-screen window before
+        // adding the preview, which can evict a card and clean up its files.
+        publishingCapture = true;
         const entry = thumbnails.addPendingCapture(info, path, preview, releasedAt);
-        if (!entry)
+        if (!entry) {
+            publishingCapture = false;
             return false;
+        }
         captureActions(entry, path, info, captureSettings.mode);
         activeTemp = "";
         finishClose();
@@ -228,13 +235,16 @@ Scope {
             removeTemp(path);
             return;
         }
+        // The grab is complete. Hide the picker before synchronous history,
+        // export or cleanup work. Keep the frozen frame for error recovery.
+        publishingCapture = true;
         const mode = history ? captureSettings.mode : "preview";
         if (history && !captureSettings.openEditor && (mode === "copy" || mode === "preview")
             && thumbnails?.addCapture(info, path)) {
             const entry = thumbnails.entries[thumbnails.entries.length - 1];
             // The card owns the staged PNG now. Its first frame doesn't have
-            // to wait for the history index or the clipboard's synchronous
-            // file read. The thumbnail scope keeps the file through both.
+            // to wait for the history write or for starting the clipboard copy.
+            // The thumbnail scope keeps the file through both.
             entry.captureReleasedAt = releasedAt;
             if (releasedAt)
                 thumbnails.logCaptureTiming(entry, "png");
@@ -718,11 +728,11 @@ Scope {
 
                 required property ShellScreen modelData
                 readonly property bool sessionOpen: root.opened && !sessionWindows.retired
-                readonly property bool acceptsInput: sessionOpen && !root.closing
+                readonly property bool acceptsInput: visible && !root.closing
 
                 screen: modelData
                 name: "area-picker"
-                visible: sessionOpen
+                visible: sessionOpen && !root.publishingCapture
                 excludeFromCapture: true
                 exclusionMode: ExclusionMode.Ignore
                 WlrLayershell.layer: WlrLayer.Overlay
