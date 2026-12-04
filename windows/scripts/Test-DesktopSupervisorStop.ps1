@@ -145,7 +145,7 @@ long fixtureLivenessOffset;
             // the next status heartbeat or racing the remaining miss window.
             bool simulateSuspend = eligible && fixtureLivenessOffset == 0 && liveness.Misses > 0
                 && File.Exists(Path.Combine(launch.WorkingDirectory, "simulate-suspend"))
-                && File.Exists(Path.Combine(launch.WorkingDirectory, "stall-seen"));
+                && File.Exists(Path.Combine(launch.WorkingDirectory, "stall-seen-" + child.Id));
             if (simulateSuspend) fixtureLivenessOffset = ShellLiveness.MaxTickGapMs + 1;
             now += fixtureLivenessOffset;
             if (!liveness.Advance(now, eligible)) {
@@ -859,8 +859,13 @@ if (Test-Path -LiteralPath $order) {
                     if ($mode -eq 'liveness-suspend') {
                         [IO.File]::WriteAllText((Join-Path $case 'simulate-suspend'), 'gap after first miss')
                     }
-                    [IO.File]::WriteAllText((Join-Path $case 'stall'), 'stall')
-                    Wait-Until { Test-Path -LiteralPath (Join-Path $case 'stall-seen') } 'Fake GUI did not stop pumping.'
+                    $stall = Join-Path $case "stall-$($owned.Id)"
+                    $stallSeen = Join-Path $case "stall-seen-$($owned.Id)"
+                    [IO.File]::WriteAllText($stall, 'stall')
+                    Wait-Until {
+                        if ($owned.HasExited) { throw "$mode`: fake GUI $($owned.Id) exited before acknowledging the stall." }
+                        Test-Path -LiteralPath $stallSeen
+                    } "$mode`: fake GUI $($owned.Id) did not acknowledge the stall."
                     $freezeClock = [Diagnostics.Stopwatch]::StartNew()
                     if ($mode -in @('liveness-frozen', 'liveness-disabled')) {
                         if ($mode -eq 'liveness-frozen') {
@@ -892,7 +897,7 @@ if (Test-Path -LiteralPath $order) {
                                 Wait-Until { Test-Path -LiteralPath (Join-Path $case 'gap-seen') } 'Suspend gap did not clear the stalled GUI miss and probe.'
                             } else { Start-Sleep -Milliseconds 1000 }
                             Assert (-not $owned.HasExited -and (Read-CaelestiaSupervisorStatus $statusPath).shellPid -eq $owned.Id) 'Recoverable or excluded stall restarted the child.'
-                            Remove-Item -LiteralPath (Join-Path $case 'stall')
+                            Remove-Item -LiteralPath $stall
                             [IO.File]::WriteAllText((Join-Path $case 'resume-shell'), 'resume')
                         } finally {
                             if ($updateLock) { $updateLock.ReleaseMutex(); $updateLock.Dispose() }
@@ -1380,28 +1385,10 @@ function Invoke-ManagedSupervisorChecks {
     # against it, not the shortened fixture constant.
     Assert (5000 + 45000 + 2000 + 1000 -lt [Caelestia.Takeover.Supervisor]::RecoveryBoundMs) 'Child grace consumes the restore budget.'
 }
-if ($HeadlessOnly) {
-    # Compile the same fixture without starting a supervisor or fake windows.
-    Add-Type -TypeDefinition (New-PatchedSupervisorSource $token $PSScriptRoot) `
-        -ReferencedAssemblies (Get-CaelestiaDesktopTakeoverReferences) -ErrorAction Stop
-    Invoke-ManagedSupervisorChecks
-    return
-}
-
-$powershell = Get-CaelestiaPowerShellPath
-$root = New-TestTempDirectory 'caelestia-supervisor-stop-'
-try {
-    $scripts = Join-Path $root 'scripts'
-    Write-FixtureScripts $scripts $token $root
-    Import-CaelestiaDesktopTakeover -ScriptRoot $scripts -SourceOnly
-    Invoke-ManagedSupervisorChecks
-    $grace = [Caelestia.Takeover.Supervisor]::ChildExitGraceMs
-    # A console fake stands in for qs. The witness owns a hidden, offscreen
-    # window only, never a visible window, AppBar, shortcut or taskbar change.
-    $fake = Join-Path $root 'qs.exe'
+function New-SupervisorStopFixtureExecutable([string]$Path) {
     # PowerShell 7 Add-Type cannot emit a console executable, so the fixture
     # uses the shared inbox csc.exe wrapper to produce a runnable fake.
-    New-CaelestiaTestExecutable -OutputPath $fake -ReferencedAssemblies @('System.Windows.Forms.dll') -Source @'
+    New-CaelestiaTestExecutable -OutputPath $Path -ReferencedAssemblies @('System.Windows.Forms.dll') -Source @'
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -1501,6 +1488,56 @@ public sealed class FakeTaskbarWindow : IDisposable {
     public void Dispose() { DestroyWindow(window); GC.KeepAlive(proc); }
 }
 public static class SupervisorStopFixture {
+    [StructLayout(LayoutKind.Sequential)]
+    struct NativeMessage {
+        public IntPtr Window;
+        public uint Message;
+        public UIntPtr WParam;
+        public IntPtr LParam;
+        public uint Time;
+        public int X, Y;
+        public uint Private;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool PeekMessage(out NativeMessage message, IntPtr window, uint first, uint last, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr DispatchMessage(ref NativeMessage message);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool PostThreadMessage(uint threadId, uint message, UIntPtr wParam, IntPtr lParam);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    const uint RemoveMessage = 1;
+
+    static bool PumpOneMessage() {
+        NativeMessage message;
+        if (!PeekMessage(out message, IntPtr.Zero, 0, 0, RemoveMessage)) return false;
+        DispatchMessage(ref message);
+        return true;
+    }
+    static bool PumpUnlessStalled(string stall, string acknowledgement) {
+        // DoEvents drains the queue, so a busy timer can keep it from returning
+        // to the control loop. Recheck the stall before each message instead.
+        if (!File.Exists(stall)) return PumpOneMessage();
+        if (!File.Exists(acknowledgement)) File.WriteAllText(acknowledgement, "stalled");
+        return false;
+    }
+    static void VerifyPumpControl() {
+        const uint testMessage = 0x8000;
+        NativeMessage message;
+        PeekMessage(out message, IntPtr.Zero, testMessage, testMessage, 0); // Create a thread queue, no window.
+        for (int i = 0; i < 2; i++)
+            if (!PostThreadMessage(GetCurrentThreadId(), testMessage, UIntPtr.Zero, IntPtr.Zero))
+                throw new Exception("Could not enqueue the fixture pump check.");
+        if (!PumpUnlessStalled("pump-check-stall", "pump-check-seen"))
+            throw new Exception("The fixture did not pump the first message.");
+        File.WriteAllText("pump-check-stall", "stall");
+        if (PumpUnlessStalled("pump-check-stall", "pump-check-seen") || !File.Exists("pump-check-seen")
+            || !PeekMessage(out message, IntPtr.Zero, testMessage, testMessage, 0))
+            throw new Exception("The fixture drained a busy queue or pumped while stalled.");
+        File.Delete("pump-check-stall");
+        if (!PumpUnlessStalled("pump-check-stall", "pump-check-seen") ||
+            PeekMessage(out message, IntPtr.Zero, testMessage, testMessage, 0))
+            throw new Exception("The fixture did not resume pumping.");
+    }
     internal static void PublishFile(string path, string text) {
         // Readers poll by name. Publish only after closing the writer, so
         // they never see an empty or write-locked request/reply/ready file.
@@ -1630,6 +1667,7 @@ public static class SupervisorStopFixture {
         return 0;
     }
     [STAThread] public static int Main(string[] args) {
+        if (args[0] == "--check-pump") { VerifyPumpControl(); return 0; }
         if (args[0] == "--slow") {
             using (var window = new SlowSettingsWindow(args[1])) {
                 while (!File.Exists("slow-stop")) { Application.DoEvents(); Thread.Sleep(5); }
@@ -1679,13 +1717,16 @@ public static class SupervisorStopFixture {
             if (mode == "crash") return 7;
             if (mode == "clean" || mode == "early-clean") return 0;
             // Only this STA message-pump timer may echo a probe. The process
-            // stays alive while "stall" prevents pumping, just like a frozen GUI.
+            // stays alive when its PID-specific stall prevents pumping.
             var guiProbe = new System.Windows.Forms.Timer { Interval = 10 };
             guiProbe.Tick += delegate { EchoProbes(); };
-            if (mode.StartsWith("liveness-") && mode != "liveness-legacy") guiProbe.Start();
+            bool liveness = mode.StartsWith("liveness-");
+            int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+            string stall = "stall-" + pid, stallSeen = "stall-seen-" + pid;
+            if (liveness && mode != "liveness-legacy") guiProbe.Start();
             while (true) {
-                if (!File.Exists("stall")) Application.DoEvents();
-                else if (!File.Exists("stall-seen")) File.WriteAllText("stall-seen", "stalled");
+                bool dispatched = liveness && PumpUnlessStalled(stall, stallSeen);
+                if (!liveness) Application.DoEvents();
                 if (File.Exists("pause-shell")) {
                     Console.WriteLine("  INFO qml: CAELESTIA_SHELL_PAUSED");
                     Console.Out.Flush();
@@ -1713,7 +1754,7 @@ public static class SupervisorStopFixture {
                     File.WriteAllText(Path.Combine(prefix, "normal-exit.txt"), "clean");
                     return 0;
                 }
-                Thread.Sleep(25);
+                if (!dispatched) Thread.Sleep(liveness ? 5 : 25);
             }
         }
         if (args.Length >= 2 && args[args.Length - 2] == "supervisorProbe") {
@@ -1730,6 +1771,43 @@ public static class SupervisorStopFixture {
     }
 }
 '@
+}
+if ($HeadlessOnly) {
+    # Compile and check the fixture without starting a supervisor or fake windows.
+    Add-Type -TypeDefinition (New-PatchedSupervisorSource $token $PSScriptRoot) `
+        -ReferencedAssemblies (Get-CaelestiaDesktopTakeoverReferences) -ErrorAction Stop
+    Invoke-ManagedSupervisorChecks
+    $pumpRoot = New-TestTempDirectory 'caelestia-supervisor-pump-'
+    try {
+        $fake = Join-Path $pumpRoot 'qs.exe'
+        New-SupervisorStopFixtureExecutable $fake
+        $pumpCheck = Start-FixtureProcess $fake '--check-pump' $pumpRoot (Join-Path $pumpRoot 'pump')
+        Assert ($pumpCheck.WaitForExit(5000) -and $pumpCheck.ExitCode -eq 0) `
+            ("Fixture pump check failed: " + (Get-Content -LiteralPath (Join-Path $pumpRoot 'pump.err') -Raw))
+        Write-Output 'PASS fixture pump control: a pending message remains queued until the stall is released.'
+    } finally {
+        if ($pumpCheck) {
+            if (-not $pumpCheck.HasExited) { $pumpCheck.Kill(); $pumpCheck.WaitForExit() }
+            $pumpCheck.Dispose()
+        }
+        foreach ($name in @('qs.exe', 'pump.out', 'pump.err', 'pump-check-stall', 'pump-check-seen')) {
+            [IO.File]::Delete((Join-Path $pumpRoot $name))
+        }
+        [IO.Directory]::Delete($pumpRoot)
+    }
+    return
+}
+
+$powershell = Get-CaelestiaPowerShellPath
+$root = New-TestTempDirectory 'caelestia-supervisor-stop-'
+try {
+    $scripts = Join-Path $root 'scripts'
+    Write-FixtureScripts $scripts $token $root
+    Import-CaelestiaDesktopTakeover -ScriptRoot $scripts -SourceOnly
+    Invoke-ManagedSupervisorChecks
+    $grace = [Caelestia.Takeover.Supervisor]::ChildExitGraceMs
+    $fake = Join-Path $root 'qs.exe'
+    New-SupervisorStopFixtureExecutable $fake
     if ($LaneCount -lt 2) {
         # One process, one token: the original fully sequential coverage.
         Invoke-TaskbarsCase
