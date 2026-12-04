@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param([int]$LaneCount = 0, [switch]$HeadlessOnly)
-if ($LaneCount -le 0) { $LaneCount = [Math]::Min(7, [Math]::Max(2, [Environment]::ProcessorCount - 1)) }
+# Each lane pumps a watchdog and a GUI, and can launch IPC clients on a tick.
+# Leave two cores for their child processes and the runner on small machines.
+if ($LaneCount -le 0) { $LaneCount = [Math]::Min(7, [Math]::Max(2, [Environment]::ProcessorCount - 2)) }
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Caelestia-InstallCommon.ps1')
 . "$PSScriptRoot\Test-Common.ps1"
@@ -355,12 +357,22 @@ namespace Caelestia.Takeover {
             return SendMessageTimeout(found, 0x8204, active ? new IntPtr(1) : IntPtr.Zero,
                 new IntPtr(message), 2, 3000, out result) != IntPtr.Zero;
         }
-        public static bool Visible(string directory) {
-            var bar = Read(directory);
-            return bar != null && Native.EventTaskbar(new IntPtr(bar.Handle), bar.Owner).Visible;
+        static Bar Observe(string directory, uint owner) {
+            string path = Path.Combine(directory, "taskbar-ready");
+            if (!File.Exists(path)) return null;
+            var window = new IntPtr(Int64.Parse(File.ReadAllText(path)));
+            // Use the PID retained by the test instead of a second desktop-wide
+            // search while the watchdog is changing window visibility and order.
+            return Native.EventTaskbar(window, owner);
         }
-        public static bool HasRegion(string directory) {
-            var region = Native.CaptureRegion(Read(directory));
+        public static bool VisibilityIs(string directory, uint owner, bool visible) {
+            var bar = Observe(directory, owner);
+            // Missing or unowned is neither visible nor hidden.
+            return bar != null && bar.Visible == visible;
+        }
+        public static bool HasRegion(string directory, uint owner) {
+            var bar = Observe(directory, owner);
+            var region = bar == null ? null : Native.CaptureRegion(bar);
             if (region == null) throw new Exception("Fake taskbar region could not be captured.");
             return region.RegionData != null;
         }
@@ -519,7 +531,7 @@ function Invoke-PipeCase([string]$Mode) {
             $taskbar = Start-FixtureProcess $fake '--taskbar' $case (Join-Path $case 'taskbar')
             Wait-Until { Test-Path -LiteralPath (Join-Path $case 'taskbar-ready') } 'Pipe taskbar did not start.'
             [IO.File]::WriteAllText((Join-Path $case 'taskbar-show-0'), 'show')
-            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Pipe taskbar did not show.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Pipe taskbar did not show.'
         }
         $watchdog = Start-FixtureProcess $powershell `
             ('-NoProfile -Sta -File "' + $scripts + '\Watch-DesktopShell.ps1" -LaunchSpec "' + $spec + '"') `
@@ -548,7 +560,7 @@ function Invoke-PipeCase([string]$Mode) {
             Wait-Until { @(Get-PipeEvents $case 'explorer_settled').Count -eq 1 } 'Initial Explorer settlement was not sent.'
             $settled = Get-PipeEvents $case 'explorer_settled'
             Assert ($settled.taskbarSuppressed -and $settled.explorerEpoch -eq $welcome.explorerEpoch -and
-                -not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case)) 'Explorer settled before taskbar suppression.'
+                [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false)) 'Explorer settled before taskbar suppression.'
             Assert (@(Get-PipeEvents $case 'takeover' | Where-Object takenOver).Count -ge 1) 'Takeover transition was not sent.'
 
             [IO.File]::WriteAllText((Join-Path $case 'pipe-pause'), 'pause')
@@ -571,7 +583,7 @@ function Invoke-PipeCase([string]$Mode) {
             Wait-Until { @(Get-PipeEvents $case 'explorer_settled').Count -ge 2 } 'Replacement Explorer never settled.'
             $replacement = @(Get-PipeEvents $case 'explorer_settled')[-1]
             Assert ($replacement.explorerEpoch -eq $settled.explorerEpoch + 1 -and $replacement.explorerPid -eq $taskbar.Id -and
-                $replacement.taskbarSuppressed -and -not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case)) 'Explorer restart did not reconcile once before settling.'
+                $replacement.taskbarSuppressed -and [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false)) 'Explorer restart did not reconcile once before settling.'
             Assert (-not (Test-Path -LiteralPath (Join-Path $prefix 'legacy-probes.txt'))) 'Authenticated liveness spawned a legacy probe.'
             Assert (-not (Test-Path -LiteralPath (Join-Path $case 'pipe-dead-appbars'))) 'The supervisor attempted cleanup while the pipe child was alive.'
 
@@ -582,15 +594,15 @@ function Invoke-PipeCase([string]$Mode) {
             $preference = Join-Path $case 'fixture-mm-taskbar'
             Assert ([IO.File]::ReadAllText($preference) -eq '0') 'Takeover did not suppress the secondary taskbar preference.'
             Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, 0x0011, $true)) 'Could not target the supervisor session-end window.'
-            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'WM_QUERYENDSESSION did not restore the taskbar immediately.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'WM_QUERYENDSESSION did not restore the taskbar immediately.'
             Assert ([IO.File]::ReadAllText($preference) -eq '1') 'WM_QUERYENDSESSION did not restore MMTaskbarEnabled.'
             Wait-Until { (Test-Path -LiteralPath (Join-Path $state 'takeover-actions.txt')) -and ((Get-Content -LiteralPath (Join-Path $state 'takeover-actions.txt') -Raw) -match 'session-end') } 'Session-end restore did not use the durable snapshot path.'
             Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, 0x0016, $false)) 'Could not target the supervisor session-cancel window.'
-            Wait-Until { -not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'A cancelled session did not re-suppress the taskbar.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false) } 'A cancelled session did not re-suppress the taskbar.'
             Assert ([IO.File]::ReadAllText($preference) -eq '0') 'A cancelled session did not re-suppress MMTaskbarEnabled.'
             Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, 0x0016, $true)) 'Could not target the supervisor for confirmed session end.'
             Assert ([IO.File]::ReadAllText($preference) -eq '1') 'WM_ENDSESSION did not restore MMTaskbarEnabled.'
-            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'WM_ENDSESSION did not leave the taskbar visible.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'WM_ENDSESSION did not leave the taskbar visible.'
             Write-Output 'PASS session end: query and confirmed end restore taskbars and MMTaskbarEnabled; cancellation re-suppresses both.'
         } else {
             Wait-Until { Test-Path -LiteralPath (Join-Path $case 'pipe-rejected') } 'Invalid pipe hello was not disconnected.'
@@ -629,7 +641,7 @@ function Invoke-ReadinessCase([string]$Mode) {
         $taskbar = Start-FixtureProcess $fake '--taskbar' $case (Join-Path $case 'taskbar')
         Wait-Until { Test-Path -LiteralPath (Join-Path $case 'taskbar-ready') } 'Readiness taskbar did not start.'
         [IO.File]::WriteAllText((Join-Path $case 'taskbar-show-0'), 'show')
-        Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Readiness taskbar did not show.'
+        Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Readiness taskbar did not show.'
         $spec = Join-Path $state 'launch.json'
         @{
             Executable = (Join-Path $prefix 'qs.exe'); Arguments = '--child'; WorkingDirectory = $case
@@ -655,22 +667,22 @@ function Invoke-ReadinessCase([string]$Mode) {
             $null = $owned.Handle
             $children.Add($owned)
             Assert (-not (Test-Path -LiteralPath $actions)) 'Takeover changed Explorer before readiness.'
-            Assert ([Caelestia.Takeover.TaskbarEventFixture]::Visible($case)) 'Taskbar hidden before readiness.'
-            Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case)) 'Invisible region applied before readiness.'
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true)) 'Taskbar hidden before readiness.'
+            Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Invisible region applied before readiness.'
             # A slow first frame is not a fixed startup sleep.
             Start-Sleep -Milliseconds 1200
             Assert ((Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'starting') 'Slow start reported running.'
             [IO.File]::WriteAllText((Join-Path $case 'ready-1'), 'draw')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running' } 'First frame did not publish running.'
-            Wait-Until { -not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Ready taskbar not hidden.'
-            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case) } 'Ready taskbar did not get its invisible region.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false) } 'Ready taskbar not hidden.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id) } 'Ready taskbar did not get its invisible region.'
             $s = Read-CaelestiaSupervisorStatus $statusPath
             Assert ($s.shellReady -and $s.taskbarTakenOver) 'Running status lacks readiness/takeover.'
             [IO.File]::WriteAllText((Join-Path $case 'reload-dip'), 'dip')
             Wait-Until { Test-Path -LiteralPath (Join-Path $case 'dip-seen') } 'Reload dip not emitted.'
             Start-Sleep -Milliseconds 2300
             Assert ((Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running') 'Reload dropped the process readiness latch.'
-            Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case)) 'Reload flashed the taskbar.'
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false)) 'Reload flashed the taskbar.'
             Assert ((Get-Content -LiteralPath $actions -Raw) -notmatch 'release') 'Reload released takeover.'
             $restartClock = [Diagnostics.Stopwatch]::StartNew()
             [IO.File]::WriteAllText((Join-Path $case 'exit-1'), 'crash')
@@ -678,23 +690,23 @@ function Invoke-ReadinessCase([string]$Mode) {
                 $s = Read-CaelestiaSupervisorStatus $statusPath
                 $s.phase -eq 'starting' -and $s.quickCrashes -eq 1 -and $s.shellPid -gt 0
             } 'Immediate restart did not wait for its own first frame.'
-            Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case)) 'Immediate restart flashed Explorer.'
-            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Slow restart did not return Explorer after grace.'
-            Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case)) 'Restart grace returned a taskbar with its invisible region still applied.'
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false)) 'Immediate restart flashed Explorer.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Slow restart did not return Explorer after grace.'
+            Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Restart grace returned a taskbar with its invisible region still applied.'
             Assert ($restartClock.ElapsedMilliseconds -ge 1200 -and $restartClock.ElapsedMilliseconds -lt 2700) 'Restart takeover grace was not the fixture grace plus a pump tick/cleanup allowance.'
             $s = Read-CaelestiaSupervisorStatus $statusPath
             Assert ($s.phase -eq 'starting' -and -not $s.taskbarTakenOver -and -not $s.shellReady) 'Slow restart status is not starting/visible.'
             [IO.File]::WriteAllText((Join-Path $case 'ready-2'), 'draw')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running' } 'Replacement did not become ready.'
-            Wait-Until { -not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Ready replacement did not retake Explorer.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false) } 'Ready replacement did not retake Explorer.'
             [IO.File]::WriteAllText((Join-Path $case 'exit-2'), 'crash')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'restart-backoff' } 'Second quick crash did not back off.'
-            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Backoff did not return Explorer.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Backoff did not return Explorer.'
             Wait-Until {
                 $s = Read-CaelestiaSupervisorStatus $statusPath
                 $s.phase -eq 'starting' -and $s.quickCrashes -eq 2
             } 'Backoff replacement did not publish starting.'
-            Assert ([Caelestia.Takeover.TaskbarEventFixture]::Visible($case)) 'Backoff replacement hid Explorer before ready.'
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true)) 'Backoff replacement hid Explorer before ready.'
             [IO.File]::WriteAllText((Join-Path $case 'ready-3'), 'draw')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running' } 'Backoff replacement did not report running.'
             $event = [Threading.EventWaitHandle]::OpenExisting($mutexName + '-Recovery')
@@ -724,13 +736,13 @@ function Invoke-ReadinessCase([string]$Mode) {
             $heartbeatAge = ([DateTime]::UtcNow - (ConvertTo-CaelestiaStatusUtc $s.utc).UtcDateTime).TotalSeconds
             Assert ($heartbeatAge -ge -2 -and $heartbeatAge -lt 3) "Waiting-ready heartbeat age out of range: $heartbeatAge"
             Assert (-not (Test-Path -LiteralPath $actions) -and
-                [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) -and
-                -not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case)) 'Waiting-ready touched Explorer.'
+                [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) -and
+                -not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Waiting-ready touched Explorer.'
             Assert (@(Get-Content -LiteralPath (Join-Path $prefix 'child-starts.txt')).Count -eq 1) 'Missing readiness restarted its live child.'
             [IO.File]::WriteAllText((Join-Path $case 'ready-1'), 'very late draw')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running' } 'Very late readiness was ignored.'
-            Wait-Until { -not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Very late readiness did not take over.'
-            Assert ([Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case)) 'Very late readiness did not apply invisible suppression.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false) } 'Very late readiness did not take over.'
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Very late readiness did not apply invisible suppression.'
             Assert ((Read-CaelestiaSupervisorStatus $statusPath).shellPid -eq $owned.Id) 'Very late readiness used a replacement child.'
             $event = [Threading.EventWaitHandle]::OpenExisting($mutexName + '-Recovery')
             try { $null = $event.Set() } finally { $event.Dispose() }
@@ -743,8 +755,8 @@ function Invoke-ReadinessCase([string]$Mode) {
             Assert (-not $s.shellReady -and -not $s.taskbarTakenOver) 'Failed start status claims readiness/takeover.'
             Assert (@(Get-Content -LiteralPath (Join-Path $prefix 'child-starts.txt')).Count -eq 3) 'Failed start did not use existing retry count.'
         }
-        Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Terminal stop failed to restore the original taskbar.'
-        Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case)) 'Terminal stop changed the original taskbar region.'
+        Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Terminal stop failed to restore the original taskbar.'
+        Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Terminal stop changed the original taskbar region.'
         [IO.File]::WriteAllText((Join-Path $case 'taskbars-stop'), 'stop')
         Assert ($taskbar.WaitForExit(2000)) 'Readiness taskbar did not stop.'
         Write-Output "PASS readiness $mode`: first-frame/status gate, taskbar visibility and bounded failure/recovery."
@@ -1463,7 +1475,7 @@ public sealed class FakeTaskbarWindow : IDisposable {
         window = CreateWindowEx(0x08000080, "Shell_TrayWnd", ready, 0x80000000,
             -30000, -30000, 100, 20, IntPtr.Zero, IntPtr.Zero, wc.Instance, IntPtr.Zero);
         if (window == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-        File.WriteAllText(ready, window.ToInt64().ToString());
+        SupervisorStopFixture.PublishFile(ready, window.ToInt64().ToString());
     }
     public void Show() { ShowWindowAsync(window, 8); }
     public void Dispose() { DestroyWindow(window); GC.KeepAlive(proc); }
