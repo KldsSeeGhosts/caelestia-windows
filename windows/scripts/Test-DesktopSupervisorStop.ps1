@@ -108,7 +108,7 @@ function Request-FixtureStall([string]$Case, [Diagnostics.Process]$Owned, [strin
     Wait-Until {
         if ($Owned.HasExited) { throw "$Mode`: fake GUI $($Owned.Id) exited before acknowledging the stall." }
         Test-Path -LiteralPath $seen
-    } "$Mode`: fake GUI $($Owned.Id) did not acknowledge the stall."
+    } "$Mode`: fake GUI $($Owned.Id) did not acknowledge $stall."
     return $stall
 }
 function Wait-FixtureProbe([string]$Case, [string]$Marker, [string]$Executable) {
@@ -1282,6 +1282,11 @@ try {
         if (Test-Path -LiteralPath $shellError) { Get-Content -LiteralPath $shellError }
     }
     if ($case) {
+        Get-ChildItem -LiteralPath $case -File |
+            Where-Object Name -Match '^(stall-|gui-pump-|observe-|probe-|reply-)' |
+            Sort-Object LastWriteTimeUtc |
+            Select-Object -Last 16 Name, LastWriteTimeUtc |
+            Format-Table -AutoSize | Out-String | Write-Output
         foreach ($log in @('watchdog.out', 'watchdog.err', 'quit.err')) {
             $path = Join-Path $case $log
             if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path }
@@ -1594,19 +1599,28 @@ public static class SupervisorStopFixture {
     static extern IntPtr DispatchMessage(ref NativeMessage message);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern bool PostThreadMessage(uint threadId, uint message, UIntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern UIntPtr SetTimer(IntPtr window, UIntPtr id, uint interval, IntPtr callback);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     const uint RemoveMessage = 1;
+    const uint TimerMessage = 0x0113;
 
-    static bool PumpOneMessage() {
+    static bool PumpOneMessage(UIntPtr probeTimer) {
         NativeMessage message;
         if (!PeekMessage(out message, IntPtr.Zero, 0, 0, RemoveMessage)) return false;
-        DispatchMessage(ref message);
+        // The windowless timer delivers WM_TIMER on this STA queue. Run the
+        // handler here so WinForms cannot open a modal ThreadException dialog
+        // and reenter the GUI pump while the fixture is trying to stall it.
+        if (probeTimer != UIntPtr.Zero && message.Window == IntPtr.Zero &&
+            message.Message == TimerMessage && message.WParam == probeTimer)
+            EchoProbes();
+        else DispatchMessage(ref message);
         return true;
     }
-    static bool PumpUnlessStalled(string stall, string acknowledgement) {
+    static bool PumpUnlessStalled(string stall, string acknowledgement, UIntPtr probeTimer) {
         // DoEvents drains the queue, so a busy timer can keep it from returning
         // to the control loop. Recheck the stall before each message instead.
-        if (!File.Exists(stall)) return PumpOneMessage();
+        if (!File.Exists(stall)) return PumpOneMessage(probeTimer);
         if (!File.Exists(acknowledgement)) File.WriteAllText(acknowledgement, "stalled");
         return false;
     }
@@ -1617,14 +1631,14 @@ public static class SupervisorStopFixture {
         for (int i = 0; i < 2; i++)
             if (!PostThreadMessage(GetCurrentThreadId(), testMessage, UIntPtr.Zero, IntPtr.Zero))
                 throw new Exception("Could not enqueue the fixture pump check.");
-        if (!PumpUnlessStalled("pump-check-stall", "pump-check-seen"))
+        if (!PumpUnlessStalled("pump-check-stall", "pump-check-seen", UIntPtr.Zero))
             throw new Exception("The fixture did not pump the first message.");
         File.WriteAllText("pump-check-stall", "stall");
-        if (PumpUnlessStalled("pump-check-stall", "pump-check-seen") || !File.Exists("pump-check-seen")
+        if (PumpUnlessStalled("pump-check-stall", "pump-check-seen", UIntPtr.Zero) || !File.Exists("pump-check-seen")
             || !PeekMessage(out message, IntPtr.Zero, testMessage, testMessage, 0))
             throw new Exception("The fixture drained a busy queue or pumped while stalled.");
         File.Delete("pump-check-stall");
-        if (!PumpUnlessStalled("pump-check-stall", "pump-check-seen") ||
+        if (!PumpUnlessStalled("pump-check-stall", "pump-check-seen", UIntPtr.Zero) ||
             PeekMessage(out message, IntPtr.Zero, testMessage, testMessage, 0))
             throw new Exception("The fixture did not resume pumping.");
     }
@@ -1635,26 +1649,14 @@ public static class SupervisorStopFixture {
         File.WriteAllText(staged, text);
         File.Move(staged, path);
     }
-    static string ReadProbeFile(string path) {
-        for (int remaining = 5; ; remaining--) {
-            try {
-                // File.Move can make the new name visible before closing its
-                // delete handle. Allow that handle, but never share writes.
-                using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
-                using (var reader = new StreamReader(file))
-                    return reader.ReadToEnd();
-            } catch (IOException error) {
-                const int sharingViolation = 32;
-                if (remaining == 0 || (error.HResult & 0xffff) != sharingViolation) throw;
-                Thread.Sleep(10);
-            }
-        }
-    }
     static void EchoProbes() {
         foreach (string request in Directory.GetFiles(".", "probe-*")) {
-            string nonce = ReadProbeFile(request);
-            PublishFile("reply-" + nonce, nonce);
-            File.Delete(request);
+            // The nonce is in the filename, not the contents. Neither side
+            // opens the other's marker or races a rename or delete handle.
+            string nonce = Path.GetFileName(request).Substring("probe-".Length);
+            if (!Regex.IsMatch(nonce, "^[0-9a-f]{32}$")) continue;
+            string reply = "reply-" + nonce;
+            if (!File.Exists(reply)) File.WriteAllText(reply, "");
         }
     }
     sealed class LeaseWindow : NativeWindow, IDisposable {
@@ -1756,6 +1758,10 @@ public static class SupervisorStopFixture {
         return 0;
     }
     [STAThread] public static int Main(string[] args) {
+        try { return Run(args); }
+        catch (Exception error) { Console.Error.WriteLine(error); return 98; }
+    }
+    static int Run(string[] args) {
         if (args[0] == "--check-pump") { VerifyPumpControl(); return 0; }
         if (args[0] == "--slow") {
             using (var window = new SlowSettingsWindow(args[1])) {
@@ -1805,16 +1811,19 @@ public static class SupervisorStopFixture {
             }
             if (mode == "crash") return 7;
             if (mode == "clean" || mode == "early-clean") return 0;
-            // Only this STA message-pump timer may echo a probe. The process
-            // stays alive when its PID-specific stall prevents pumping.
-            var guiProbe = new System.Windows.Forms.Timer { Interval = 10 };
-            guiProbe.Tick += delegate { EchoProbes(); };
+            // Only this STA message-pump timer may echo a probe. SetTimer
+            // targets the thread queue, so the liveness fake has no windows.
             bool liveness = mode.StartsWith("liveness-");
             int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
             string stall = "stall-" + pid, stallSeen = "stall-seen-" + pid;
-            if (liveness && mode != "liveness-legacy") guiProbe.Start();
+            UIntPtr probeTimer = UIntPtr.Zero;
+            if (liveness && mode != "liveness-legacy") {
+                probeTimer = SetTimer(IntPtr.Zero, UIntPtr.Zero, 10, IntPtr.Zero);
+                if (probeTimer == UIntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                File.WriteAllText("gui-pump-ready-" + pid, Environment.CurrentDirectory);
+            }
             while (true) {
-                bool dispatched = liveness && PumpUnlessStalled(stall, stallSeen);
+                bool dispatched = liveness && PumpUnlessStalled(stall, stallSeen, probeTimer);
                 if (!liveness) Application.DoEvents();
                 if (File.Exists("pause-shell")) {
                     Console.WriteLine("  INFO qml: CAELESTIA_SHELL_PAUSED");
@@ -1849,9 +1858,10 @@ public static class SupervisorStopFixture {
         if (args.Length >= 2 && args[args.Length - 2] == "supervisorProbe") {
             if (mode.StartsWith("pipe-")) File.AppendAllText(Path.Combine(prefix, "legacy-probes.txt"), "probe\n");
             string nonce = args[args.Length - 1];
-            PublishFile("probe-" + nonce, nonce);
+            if (!Regex.IsMatch(nonce, "^[0-9a-f]{32}$")) return 97;
+            File.WriteAllText("probe-" + nonce, "");
             while (!File.Exists("reply-" + nonce)) Thread.Sleep(10);
-            Console.WriteLine(ReadProbeFile("reply-" + nonce));
+            Console.WriteLine(nonce);
             return 0;
         }
         if (args[args.Length - 1] != "quit") return 9;
@@ -1874,14 +1884,27 @@ if ($HeadlessOnly) {
         Assert ($pumpCheck.WaitForExit(5000) -and $pumpCheck.ExitCode -eq 0) `
             ("Fixture pump check failed: " + (Get-Content -LiteralPath (Join-Path $pumpRoot 'pump.err') -Raw))
         Write-Output 'PASS fixture pump control: a pending message remains queued until the stall is released.'
+        [IO.File]::WriteAllText((Join-Path $pumpRoot 'mode.txt'), 'liveness-quit')
+        $gui = Start-FixtureProcess $fake '--child' $pumpRoot (Join-Path $pumpRoot 'child')
+        Wait-Until { Test-Path -LiteralPath (Join-Path $pumpRoot "gui-pump-ready-$($gui.Id)") } 'Windowless timer did not start.' 5000
+        $stall = Request-FixtureStall $pumpRoot $gui 'headless pump check'
+        $nonce = [guid]::NewGuid().ToString('N')
+        $reply = Join-Path $pumpRoot "reply-$nonce"
+        # The old reader tried to open and delete requests during the tick.
+        # Hold the producer's file open to verify that only its name matters.
+        $request = [IO.File]::Open((Join-Path $pumpRoot "probe-$nonce"), 'CreateNew', 'Write', 'None')
+        try {
+            Assert (-not (Test-Path -LiteralPath $reply)) 'The windowless timer answered while stalled.'
+            Remove-Item -LiteralPath $stall
+            Wait-Until { Test-Path -LiteralPath $reply } 'The resumed timer did not reply to a locked request.' 5000
+        } finally { $request.Dispose() }
+        Write-Output 'PASS windowless liveness: the real fake stalled, then answered a probe without opening its locked marker.'
     } finally {
-        if ($pumpCheck) {
-            if (-not $pumpCheck.HasExited) { $pumpCheck.Kill(); $pumpCheck.WaitForExit() }
-            $pumpCheck.Dispose()
+        foreach ($process in $children) {
+            if (-not $process.HasExited) { $process.Kill(); $null = $process.WaitForExit(5000) }
+            $process.Dispose()
         }
-        foreach ($name in @('qs.exe', 'pump.out', 'pump.err', 'pump-check-stall', 'pump-check-seen')) {
-            [IO.File]::Delete((Join-Path $pumpRoot $name))
-        }
+        foreach ($path in [IO.Directory]::GetFiles($pumpRoot)) { [IO.File]::Delete($path) }
         [IO.Directory]::Delete($pumpRoot)
     }
     return
