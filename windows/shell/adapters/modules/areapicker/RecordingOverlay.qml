@@ -95,7 +95,16 @@ Scope {
                     excludeFromCapture: true
                     WlrLayershell.layer: WlrLayer.Overlay
                     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
-                    mask: Region { item: bar }
+                    // The bar fits the clip, but Qt draws its tooltips outside it.
+                    nativeInputMask: !bar.tooltipVisible
+                    mask: Region {
+                        // Region uses whole logical pixels. Round outward so a
+                        // fractional-scale bar keeps its last row and column.
+                        x: Math.floor(bar.x)
+                        y: Math.floor(bar.y)
+                        width: Math.ceil(bar.x + bar.width) - x
+                        height: Math.ceil(bar.y + bar.height) - y
+                    }
                     RecordingBar {
                         id: bar
                         readonly property real dpr: display.modelData.devicePixelRatio

@@ -18,6 +18,11 @@ StyledRect {
     readonly property string primaryAction: Logic.action(recorder.state)
     readonly property string timerText: Logic.timer(recorder.elapsed)
     readonly property real dpr: (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1
+    readonly property bool tooltipVisible: {
+        const tip = primary.ToolTip.toolTip;
+        // Attached tooltips share one popup. Only watch this bar's buttons.
+        return tip.visible && tip.parent?.parent === row;
+    }
     implicitWidth: row.implicitWidth + Tokens.padding.small * 2
     implicitHeight: row.implicitHeight + Tokens.padding.small * 2
     radius: Tokens.rounding.large

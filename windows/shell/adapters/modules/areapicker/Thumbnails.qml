@@ -1144,6 +1144,7 @@ Scope {
             WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
             visible: !root.suspended || root.editingCapture
             // The mask passes clicks through the gaps and padding in the panel.
+            // Keep the default tracker: a native region clips the card shadows.
             mask: Region {
                 regions: maskRegions.instances
             }
