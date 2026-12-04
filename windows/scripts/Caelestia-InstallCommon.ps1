@@ -143,7 +143,17 @@ function Stop-CaelestiaHosts([string]$Prefix, [string]$VersionRoot = '', [int]$T
 # can have no qs.exe; waiting-ready retains a live child. All own prefix files.
 function Read-CaelestiaSupervisorStatus([string]$Path) {
     for ($attempt = 0; ; $attempt++) {
-        try { return ([IO.File]::ReadAllText($Path) | ConvertFrom-Json) }
+        try {
+            # Every published snapshot is immutable. Let the watchdog replace
+            # its name even if this reader still holds the previous snapshot.
+            $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+            $stream = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, $share)
+            try {
+                $reader = [IO.StreamReader]::new($stream)
+                try { $json = $reader.ReadToEnd() } finally { $reader.Dispose() }
+            } finally { $stream.Dispose() }
+            return ($json | ConvertFrom-Json)
+        }
         catch {
             if ($attempt -ge 4 -or $_.Exception.InnerException -isnot [IO.IOException]) { throw }
             Start-Sleep -Milliseconds (25 * [Math]::Pow(2, $attempt))

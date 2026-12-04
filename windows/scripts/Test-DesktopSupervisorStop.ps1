@@ -1,6 +1,8 @@
 [CmdletBinding()]
 param([int]$LaneCount = 0, [switch]$HeadlessOnly)
-if ($LaneCount -le 0) { $LaneCount = [Math]::Min(7, [Math]::Max(2, [Environment]::ProcessorCount - 1)) }
+# Each lane pumps a watchdog and a GUI, and can launch IPC clients on a tick.
+# Leave two cores for their child processes and the runner on small machines.
+if ($LaneCount -le 0) { $LaneCount = [Math]::Min(7, [Math]::Max(2, [Environment]::ProcessorCount - 2)) }
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Caelestia-InstallCommon.ps1')
 . "$PSScriptRoot\Test-Common.ps1"
@@ -99,6 +101,34 @@ function Wait-Until([scriptblock]$Condition, [string]$Message, [int]$Millisecond
         Start-Sleep -Milliseconds 25
     }
 }
+function Request-FixtureStall([string]$Case, [Diagnostics.Process]$Owned, [string]$Mode) {
+    $stall = Join-Path $Case "stall-$($Owned.Id)"
+    $seen = Join-Path $Case "stall-seen-$($Owned.Id)"
+    [IO.File]::WriteAllText($stall, '')
+    Wait-Until {
+        if ($Owned.HasExited) { throw "$Mode`: fake GUI $($Owned.Id) exited before acknowledging the stall." }
+        Test-Path -LiteralPath $seen
+    } "$Mode`: fake GUI $($Owned.Id) did not acknowledge $stall."
+    return $stall
+}
+function Wait-FixtureProbe([string]$Case, [string]$Marker, [string]$Executable) {
+    $notice = @{ Path = $null }
+    Wait-Until {
+        $notice.Path = [IO.Directory]::GetFiles($Case, "$Marker-*") | Select-Object -First 1
+        $null -ne $notice.Path
+    } "Supervisor did not retain a live probe for $Marker."
+    $probeId = [int]([IO.Path]::GetFileName($notice.Path).Substring($Marker.Length + 1))
+    $pending = [Diagnostics.Process]::GetProcessById($probeId)
+    try {
+        $null = $pending.Handle
+        Assert (-not $pending.HasExited -and $pending.Path -eq $Executable) "Supervisor reported the wrong probe for $Marker."
+    } catch {
+        $pending.Dispose()
+        throw
+    }
+    $children.Add($pending)
+    return $pending
+}
 $lanes = @()
 $case = $null
 $statusPath = $null
@@ -134,13 +164,62 @@ function New-PatchedSupervisorSource([string]$Token, [string]$CaseRoot) {
         $source = Replace-Exactly $source $pair[0] $pair[1]
     }
     Assert ($source.Contains('RequiredMisses = 6') -and $source.Contains('MaxTickGapMs = 5000')) 'Production freeze safeguards changed.'
-    $source = Replace-Exactly $source `
-        'return (long)(Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency);' `
-        'return (long)(Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency) + (File.Exists("clock-gap") ? 6000 : 0);'
-    $source = Replace-Exactly $source 'if (!liveness.Advance(now, eligible)) {' @'
-if (!liveness.Advance(now, eligible)) {
-                if (File.Exists(Path.Combine(launch.WorkingDirectory, "clock-gap")))
-                    File.WriteAllText(Path.Combine(launch.WorkingDirectory, "gap-seen"), "reset");
+    $source = Replace-Exactly $source 'void MaintainLiveness() {' @'
+        long fixtureLivenessOffset;
+        string FixtureLivenessPath(string marker) {
+            return Path.Combine(launch.WorkingDirectory, marker + "-" + child.Id);
+        }
+        void MarkFixtureLiveness(string marker) {
+            string path = FixtureLivenessPath(marker);
+            if (!File.Exists(path)) File.WriteAllText(path, "");
+        }
+        void MaintainLiveness() {
+'@
+    $source = Replace-Exactly $source @'
+            if (!liveness.Advance(now, eligible)) {
+                CancelProbe();
+'@ @'
+// Inject the gap on the tick after a real miss, without waiting for
+            // the next status heartbeat or racing the remaining miss window.
+            bool simulateSuspend = eligible && fixtureLivenessOffset == 0 && liveness.Misses > 0
+                && File.Exists(Path.Combine(launch.WorkingDirectory, "simulate-suspend"))
+                && File.Exists(FixtureLivenessPath("stall-seen"));
+            if (simulateSuspend) fixtureLivenessOffset = ShellLiveness.MaxTickGapMs + 1;
+            now += fixtureLivenessOffset;
+            if (!liveness.Advance(now, eligible)) {
+                CancelProbe();
+                if (readiness.Paused) MarkFixtureLiveness("pause-seen");
+                if (simulateSuspend && liveness.Misses == 0 && liveness.Nonce == null && !liveness.Frozen)
+                    MarkFixtureLiveness("gap-seen");
+'@
+    $source = Replace-Exactly $source 'liveness.Accept(probeOutput.Result.Trim());' @'
+                    if (liveness.Accept(probeOutput.Result.Trim()) && File.Exists(FixtureLivenessPath("observe-resume")))
+                        MarkFixtureLiveness("resume-seen");
+'@
+    $source = Replace-Exactly $source 'liveness.Expire(now);' @'
+            // Keep a real job-owned probe pending until the Quit test drives
+            // recovery. Tick still handles the recovery event and cancellation.
+            if (probe != null && !probeExpired && !probe.HasExited && liveness.Nonce != null
+                && File.Exists(FixtureLivenessPath("observe-quit-probe")) && File.Exists(FixtureLivenessPath("stall-seen"))) {
+                string path = Path.Combine(launch.WorkingDirectory, "quit-probe-" + probe.Id);
+                if (!File.Exists(path)) File.WriteAllText(path, "");
+                return;
+            }
+            liveness.Expire(now);
+'@
+    $source = Replace-Exactly $source @'
+            if (liveness.Frozen && SupervisorSession.Updating(launch.InstallLockKey)) {
+                liveness.Reset(now);
+                CancelProbe();
+'@ @'
+            if (liveness.Frozen && SupervisorSession.Updating(launch.InstallLockKey)) {
+                liveness.Reset(now);
+                CancelProbe();
+                MarkFixtureLiveness("update-veto-seen");
+'@
+    $source = Replace-Exactly $source 'if (!control.Send(new { v = 1, type = "ping", nonce })) liveness.Reset(now);' @'
+                if (!control.Send(new { v = 1, type = "ping", nonce })) liveness.Reset(now);
+                else File.WriteAllText(Path.Combine(launch.WorkingDirectory, "pipe-ping-" + nonce), "");
 '@
     # Never broadcast to the desktop, even on the worker. Send to exactly the
     # three hidden fixture recipients instead, preserving serial timeout cost.
@@ -250,12 +329,20 @@ public static class HungExplorerFixture {
         IntPtr result;
         if (call.Try(delegate { return SendMessage(window, 0x8001, IntPtr.Zero, IntPtr.Zero); }, out result)
             && result.ToInt64() == 42) File.WriteAllText(Path.Combine(directory, "fake-retried"), "ok");
-        // Simulate an unforeseen synchronous call outside the new guard too.
-        if (File.Exists(Path.Combine(directory, "block-supervisor")))
-            SendMessage(window, 0x8001, IntPtr.Zero, IntPtr.Zero);
+    }
+    public static void BlockWithProbe(string directory, int probePid) {
+        if (!File.Exists(Path.Combine(directory, "block-supervisor"))) return;
+        var window = new IntPtr(Int64.Parse(File.ReadAllText(Path.Combine(directory, "fake-window.txt"))));
+        // Enter the synchronous call only after the watchdog owns a probe.
+        File.WriteAllText(Path.Combine(directory, "blocked-probe-" + probePid), "");
+        SendMessage(window, 0x8001, IntPtr.Zero, IntPtr.Zero);
     }
 }
 public sealed class Supervisor : NativeWindow, IDisposable {
+'@
+    $source = Replace-Exactly $source 'probeOutput = candidate.StandardOutput.ReadToEndAsync();' @'
+                probeOutput = candidate.StandardOutput.ReadToEndAsync();
+                HungExplorerFixture.BlockWithProbe(launch.WorkingDirectory, candidate.Id);
 '@
     # Exercise the real dead-HWND selection, but intercept the native remove.
     # This test never queries the real AppBar journal or sends ABM_REMOVE.
@@ -347,19 +434,34 @@ namespace Caelestia.Takeover {
             return SendMessageTimeout(found, 0x8204, active ? new IntPtr(1) : IntPtr.Zero,
                 new IntPtr(message), 2, 3000, out result) != IntPtr.Zero;
         }
-        public static bool Visible(string directory) {
-            var bar = Read(directory);
-            return bar != null && Native.EventTaskbar(new IntPtr(bar.Handle), bar.Owner).Visible;
+        static IntPtr ReadHandle(string directory, string marker) {
+            string path = Path.Combine(directory, marker);
+            if (!File.Exists(path)) return IntPtr.Zero;
+            // The ready name may already be visible while File.Move still
+            // holds its delete handle.
+            using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            using (var reader = new StreamReader(file))
+                return new IntPtr(Int64.Parse(reader.ReadToEnd()));
         }
-        public static bool HasRegion(string directory) {
-            var region = Native.CaptureRegion(Read(directory));
+        static Bar Observe(string directory, uint owner) {
+            // Use the PID retained by the test instead of a second desktop-wide
+            // search while the watchdog is changing window visibility and order.
+            return Native.EventTaskbar(ReadHandle(directory, "taskbar-ready"), owner);
+        }
+        public static bool VisibilityIs(string directory, uint owner, bool visible) {
+            var bar = Observe(directory, owner);
+            // Missing or unowned is neither visible nor hidden.
+            return bar != null && bar.Visible == visible;
+        }
+        public static bool HasRegion(string directory, uint owner) {
+            var bar = Observe(directory, owner);
+            var region = bar == null ? null : Native.CaptureRegion(bar);
             if (region == null) throw new Exception("Fake taskbar region could not be captured.");
             return region.RegionData != null;
         }
         static Bar Read(string directory) {
-            string path = Path.Combine(directory, "taskbar-ready");
-            if (!File.Exists(path)) return null;
-            var window = new IntPtr(Int64.Parse(File.ReadAllText(path)));
+            var window = ReadHandle(directory, "taskbar-ready");
+            if (window == IntPtr.Zero) return null;
             uint owner; GetWindowThreadProcessId(window, out owner);
             // Native.ExplorerTaskbarOwner uses the disposable-path identity
             // check injected above. Refuse any HWND outside this fixture.
@@ -379,8 +481,8 @@ namespace Caelestia.Takeover {
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
         public static void Verify(string directory, uint owner, uint decoyOwner) {
-            var fake = new IntPtr(Int64.Parse(File.ReadAllText(Path.Combine(directory, "taskbar-ready"))));
-            var decoy = new IntPtr(Int64.Parse(File.ReadAllText(Path.Combine(directory, "decoy-ready"))));
+            var fake = ReadHandle(directory, "taskbar-ready");
+            var decoy = ReadHandle(directory, "decoy-ready");
             uint fakePid, decoyPid;
             GetWindowThreadProcessId(fake, out fakePid);
             GetWindowThreadProcessId(decoy, out decoyPid);
@@ -511,7 +613,7 @@ function Invoke-PipeCase([string]$Mode) {
             $taskbar = Start-FixtureProcess $fake '--taskbar' $case (Join-Path $case 'taskbar')
             Wait-Until { Test-Path -LiteralPath (Join-Path $case 'taskbar-ready') } 'Pipe taskbar did not start.'
             [IO.File]::WriteAllText((Join-Path $case 'taskbar-show-0'), 'show')
-            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Pipe taskbar did not show.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Pipe taskbar did not show.'
         }
         $watchdog = Start-FixtureProcess $powershell `
             ('-NoProfile -Sta -File "' + $scripts + '\Watch-DesktopShell.ps1" -LaunchSpec "' + $spec + '"') `
@@ -523,7 +625,8 @@ function Invoke-PipeCase([string]$Mode) {
             Assert ($welcome.v -eq 1 -and $welcome.hideTaskbar -and -not $welcome.taskbarTakenOver -and
                 $welcome.explorerPid -eq $taskbar.Id -and $welcome.explorerEpoch -gt 0 -and
                 $welcome.explorerHwnd -eq [long](Get-Content -LiteralPath (Join-Path $case 'taskbar-ready') -Raw)) 'Welcome had incorrect takeover or Explorer identity.'
-            Assert ((Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'starting') 'The handshake alone made the child ready.'
+            $s = Read-CaelestiaSupervisorStatus $statusPath
+            Assert ($s.phase -in @('starting', 'waiting-ready') -and -not $s.shellReady) 'The handshake alone made the child ready.'
             [IO.File]::WriteAllText((Join-Path $case 'pipe-ready'), 'ready')
             Wait-Until {
                 $s = Read-CaelestiaSupervisorStatus $statusPath
@@ -540,21 +643,29 @@ function Invoke-PipeCase([string]$Mode) {
             Wait-Until { @(Get-PipeEvents $case 'explorer_settled').Count -eq 1 } 'Initial Explorer settlement was not sent.'
             $settled = Get-PipeEvents $case 'explorer_settled'
             Assert ($settled.taskbarSuppressed -and $settled.explorerEpoch -eq $welcome.explorerEpoch -and
-                -not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case)) 'Explorer settled before taskbar suppression.'
+                [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false)) 'Explorer settled before taskbar suppression.'
             Assert (@(Get-PipeEvents $case 'takeover' | Where-Object takenOver).Count -ge 1) 'Takeover transition was not sent.'
 
             [IO.File]::WriteAllText((Join-Path $case 'pipe-pause'), 'pause')
-            Wait-Until { -not (Test-Path -LiteralPath (Join-Path $case 'pipe-pause')) } 'Child did not send pipe pause.'
-            Start-Sleep -Milliseconds 750
-            $before = Get-Content -LiteralPath (Join-Path $case 'pipe-pongs') -Raw
+            Wait-Until { Test-Path -LiteralPath (Join-Path $case "pause-seen-$owner") } 'Supervisor did not apply pipe pause.'
+            $sent = [IO.Directory]::GetFiles($case, 'pipe-ping-*').Length
             Start-Sleep -Milliseconds 1000
-            Assert ((Get-Content -LiteralPath (Join-Path $case 'pipe-pongs') -Raw) -eq $before) 'Probes continued while paused over the pipe.'
+            Assert ([IO.Directory]::GetFiles($case, 'pipe-ping-*').Length -eq $sent) 'Probes continued while paused over the pipe.'
+            $before = [IO.Directory]::GetFiles($case, 'pipe-pong-*').Length
             [IO.File]::WriteAllText((Join-Path $case 'pipe-resume'), 'active')
-            Wait-Until { (Get-Content -LiteralPath (Join-Path $case 'pipe-pongs') -Raw) -ne $before } 'Pipe active did not resume GUI probes.'
+            Wait-Until {
+                [IO.Directory]::GetFiles($case, 'pipe-ping-*').Length -gt $sent -and
+                [IO.Directory]::GetFiles($case, 'pipe-pong-*').Length -gt $before
+            } 'Pipe active did not resume GUI probes.'
             [IO.File]::WriteAllText((Join-Path $case 'stall'), 'stall')
+            Wait-Until { Test-Path -LiteralPath (Join-Path $case 'pipe-stall-seen') } 'Pipe fixture did not acknowledge the stall.'
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).livenessMisses -gt 0 } 'The unpumped fixture still answered pipe pings.'
+            $before = [IO.Directory]::GetFiles($case, 'pipe-pong-*').Length
             Remove-Item -LiteralPath (Join-Path $case 'stall')
-            Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).livenessMisses -eq 0 } 'A resumed GUI did not clear pipe misses.'
+            Wait-Until {
+                [IO.Directory]::GetFiles($case, 'pipe-pong-*').Length -gt $before -and
+                (Read-CaelestiaSupervisorStatus $statusPath).livenessMisses -eq 0
+            } 'A resumed GUI did not clear pipe misses.'
 
             [IO.File]::WriteAllText((Join-Path $case 'taskbars-stop'), 'stop')
             Assert ($taskbar.WaitForExit(2000)) 'Original pipe taskbar did not stop.'
@@ -563,7 +674,7 @@ function Invoke-PipeCase([string]$Mode) {
             Wait-Until { @(Get-PipeEvents $case 'explorer_settled').Count -ge 2 } 'Replacement Explorer never settled.'
             $replacement = @(Get-PipeEvents $case 'explorer_settled')[-1]
             Assert ($replacement.explorerEpoch -eq $settled.explorerEpoch + 1 -and $replacement.explorerPid -eq $taskbar.Id -and
-                $replacement.taskbarSuppressed -and -not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case)) 'Explorer restart did not reconcile once before settling.'
+                $replacement.taskbarSuppressed -and [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false)) 'Explorer restart did not reconcile once before settling.'
             Assert (-not (Test-Path -LiteralPath (Join-Path $prefix 'legacy-probes.txt'))) 'Authenticated liveness spawned a legacy probe.'
             Assert (-not (Test-Path -LiteralPath (Join-Path $case 'pipe-dead-appbars'))) 'The supervisor attempted cleanup while the pipe child was alive.'
 
@@ -574,15 +685,15 @@ function Invoke-PipeCase([string]$Mode) {
             $preference = Join-Path $case 'fixture-mm-taskbar'
             Assert ([IO.File]::ReadAllText($preference) -eq '0') 'Takeover did not suppress the secondary taskbar preference.'
             Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, 0x0011, $true)) 'Could not target the supervisor session-end window.'
-            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'WM_QUERYENDSESSION did not restore the taskbar immediately.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'WM_QUERYENDSESSION did not restore the taskbar immediately.'
             Assert ([IO.File]::ReadAllText($preference) -eq '1') 'WM_QUERYENDSESSION did not restore MMTaskbarEnabled.'
             Wait-Until { (Test-Path -LiteralPath (Join-Path $state 'takeover-actions.txt')) -and ((Get-Content -LiteralPath (Join-Path $state 'takeover-actions.txt') -Raw) -match 'session-end') } 'Session-end restore did not use the durable snapshot path.'
             Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, 0x0016, $false)) 'Could not target the supervisor session-cancel window.'
-            Wait-Until { -not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'A cancelled session did not re-suppress the taskbar.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false) } 'A cancelled session did not re-suppress the taskbar.'
             Assert ([IO.File]::ReadAllText($preference) -eq '0') 'A cancelled session did not re-suppress MMTaskbarEnabled.'
             Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, 0x0016, $true)) 'Could not target the supervisor for confirmed session end.'
             Assert ([IO.File]::ReadAllText($preference) -eq '1') 'WM_ENDSESSION did not restore MMTaskbarEnabled.'
-            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'WM_ENDSESSION did not leave the taskbar visible.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'WM_ENDSESSION did not leave the taskbar visible.'
             Write-Output 'PASS session end: query and confirmed end restore taskbars and MMTaskbarEnabled; cancellation re-suppresses both.'
         } else {
             Wait-Until { Test-Path -LiteralPath (Join-Path $case 'pipe-rejected') } 'Invalid pipe hello was not disconnected.'
@@ -621,7 +732,7 @@ function Invoke-ReadinessCase([string]$Mode) {
         $taskbar = Start-FixtureProcess $fake '--taskbar' $case (Join-Path $case 'taskbar')
         Wait-Until { Test-Path -LiteralPath (Join-Path $case 'taskbar-ready') } 'Readiness taskbar did not start.'
         [IO.File]::WriteAllText((Join-Path $case 'taskbar-show-0'), 'show')
-        Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Readiness taskbar did not show.'
+        Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Readiness taskbar did not show.'
         $spec = Join-Path $state 'launch.json'
         @{
             Executable = (Join-Path $prefix 'qs.exe'); Arguments = '--child'; WorkingDirectory = $case
@@ -647,22 +758,22 @@ function Invoke-ReadinessCase([string]$Mode) {
             $null = $owned.Handle
             $children.Add($owned)
             Assert (-not (Test-Path -LiteralPath $actions)) 'Takeover changed Explorer before readiness.'
-            Assert ([Caelestia.Takeover.TaskbarEventFixture]::Visible($case)) 'Taskbar hidden before readiness.'
-            Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case)) 'Invisible region applied before readiness.'
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true)) 'Taskbar hidden before readiness.'
+            Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Invisible region applied before readiness.'
             # A slow first frame is not a fixed startup sleep.
             Start-Sleep -Milliseconds 1200
             Assert ((Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'starting') 'Slow start reported running.'
             [IO.File]::WriteAllText((Join-Path $case 'ready-1'), 'draw')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running' } 'First frame did not publish running.'
-            Wait-Until { -not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Ready taskbar not hidden.'
-            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case) } 'Ready taskbar did not get its invisible region.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false) } 'Ready taskbar not hidden.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id) } 'Ready taskbar did not get its invisible region.'
             $s = Read-CaelestiaSupervisorStatus $statusPath
             Assert ($s.shellReady -and $s.taskbarTakenOver) 'Running status lacks readiness/takeover.'
             [IO.File]::WriteAllText((Join-Path $case 'reload-dip'), 'dip')
             Wait-Until { Test-Path -LiteralPath (Join-Path $case 'dip-seen') } 'Reload dip not emitted.'
             Start-Sleep -Milliseconds 2300
             Assert ((Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running') 'Reload dropped the process readiness latch.'
-            Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case)) 'Reload flashed the taskbar.'
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false)) 'Reload flashed the taskbar.'
             Assert ((Get-Content -LiteralPath $actions -Raw) -notmatch 'release') 'Reload released takeover.'
             $restartClock = [Diagnostics.Stopwatch]::StartNew()
             [IO.File]::WriteAllText((Join-Path $case 'exit-1'), 'crash')
@@ -670,23 +781,23 @@ function Invoke-ReadinessCase([string]$Mode) {
                 $s = Read-CaelestiaSupervisorStatus $statusPath
                 $s.phase -eq 'starting' -and $s.quickCrashes -eq 1 -and $s.shellPid -gt 0
             } 'Immediate restart did not wait for its own first frame.'
-            Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case)) 'Immediate restart flashed Explorer.'
-            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Slow restart did not return Explorer after grace.'
-            Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case)) 'Restart grace returned a taskbar with its invisible region still applied.'
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false)) 'Immediate restart flashed Explorer.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Slow restart did not return Explorer after grace.'
+            Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Restart grace returned a taskbar with its invisible region still applied.'
             Assert ($restartClock.ElapsedMilliseconds -ge 1200 -and $restartClock.ElapsedMilliseconds -lt 2700) 'Restart takeover grace was not the fixture grace plus a pump tick/cleanup allowance.'
             $s = Read-CaelestiaSupervisorStatus $statusPath
             Assert ($s.phase -eq 'starting' -and -not $s.taskbarTakenOver -and -not $s.shellReady) 'Slow restart status is not starting/visible.'
             [IO.File]::WriteAllText((Join-Path $case 'ready-2'), 'draw')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running' } 'Replacement did not become ready.'
-            Wait-Until { -not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Ready replacement did not retake Explorer.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false) } 'Ready replacement did not retake Explorer.'
             [IO.File]::WriteAllText((Join-Path $case 'exit-2'), 'crash')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'restart-backoff' } 'Second quick crash did not back off.'
-            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Backoff did not return Explorer.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Backoff did not return Explorer.'
             Wait-Until {
                 $s = Read-CaelestiaSupervisorStatus $statusPath
                 $s.phase -eq 'starting' -and $s.quickCrashes -eq 2
             } 'Backoff replacement did not publish starting.'
-            Assert ([Caelestia.Takeover.TaskbarEventFixture]::Visible($case)) 'Backoff replacement hid Explorer before ready.'
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true)) 'Backoff replacement hid Explorer before ready.'
             [IO.File]::WriteAllText((Join-Path $case 'ready-3'), 'draw')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running' } 'Backoff replacement did not report running.'
             $event = [Threading.EventWaitHandle]::OpenExisting($mutexName + '-Recovery')
@@ -716,13 +827,13 @@ function Invoke-ReadinessCase([string]$Mode) {
             $heartbeatAge = ([DateTime]::UtcNow - (ConvertTo-CaelestiaStatusUtc $s.utc).UtcDateTime).TotalSeconds
             Assert ($heartbeatAge -ge -2 -and $heartbeatAge -lt 3) "Waiting-ready heartbeat age out of range: $heartbeatAge"
             Assert (-not (Test-Path -LiteralPath $actions) -and
-                [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) -and
-                -not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case)) 'Waiting-ready touched Explorer.'
+                [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) -and
+                -not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Waiting-ready touched Explorer.'
             Assert (@(Get-Content -LiteralPath (Join-Path $prefix 'child-starts.txt')).Count -eq 1) 'Missing readiness restarted its live child.'
             [IO.File]::WriteAllText((Join-Path $case 'ready-1'), 'very late draw')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running' } 'Very late readiness was ignored.'
-            Wait-Until { -not [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Very late readiness did not take over.'
-            Assert ([Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case)) 'Very late readiness did not apply invisible suppression.'
+            Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false) } 'Very late readiness did not take over.'
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Very late readiness did not apply invisible suppression.'
             Assert ((Read-CaelestiaSupervisorStatus $statusPath).shellPid -eq $owned.Id) 'Very late readiness used a replacement child.'
             $event = [Threading.EventWaitHandle]::OpenExisting($mutexName + '-Recovery')
             try { $null = $event.Set() } finally { $event.Dispose() }
@@ -735,8 +846,8 @@ function Invoke-ReadinessCase([string]$Mode) {
             Assert (-not $s.shellReady -and -not $s.taskbarTakenOver) 'Failed start status claims readiness/takeover.'
             Assert (@(Get-Content -LiteralPath (Join-Path $prefix 'child-starts.txt')).Count -eq 3) 'Failed start did not use existing retry count.'
         }
-        Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::Visible($case) } 'Terminal stop failed to restore the original taskbar.'
-        Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case)) 'Terminal stop changed the original taskbar region.'
+        Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Terminal stop failed to restore the original taskbar.'
+        Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Terminal stop changed the original taskbar region.'
         [IO.File]::WriteAllText((Join-Path $case 'taskbars-stop'), 'stop')
         Assert ($taskbar.WaitForExit(2000)) 'Readiness taskbar did not stop.'
         Write-Output "PASS readiness $mode`: first-frame/status gate, taskbar visibility and bounded failure/recovery."
@@ -822,16 +933,30 @@ if (Test-Path -LiteralPath $order) {
             $owned = [Diagnostics.Process]::GetProcessById($status.shellPid)
             $null = $owned.Handle
             $children.Add($owned)
+            $pendingQuitProbe = $null
             if ($mode -like 'liveness-*') {
                 if ($mode -eq 'liveness-legacy') {
                     # Past the six-miss fixture detection window: a wrongful
                     # freeze judgment would already have restarted the child.
-                    Start-Sleep -Milliseconds 2500
+                    Start-Sleep -Milliseconds 3500
                     $s = Read-CaelestiaSupervisorStatus $statusPath
                     Assert (-not $s.livenessSupported -and -not $s.shellFrozen -and $s.shellPid -eq $owned.Id) 'Legacy shell was judged frozen.'
                 } else {
-                    Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).livenessSupported } 'GUI probe never armed.'
-                    [IO.File]::WriteAllText((Join-Path $case 'stall'), 'stall')
+                    Wait-Until {
+                        $s = Read-CaelestiaSupervisorStatus $statusPath
+                        $s.shellPid -eq $owned.Id -and $s.livenessSupported
+                    } "$mode`: GUI probe never armed for $($owned.Id)."
+                    if ($mode -eq 'liveness-suspend') {
+                        [IO.File]::WriteAllText((Join-Path $case 'simulate-suspend'), 'gap after first miss')
+                    }
+                    if ($mode -eq 'liveness-pause') {
+                        [IO.File]::WriteAllText((Join-Path $case 'pause-shell'), 'pause')
+                        Wait-Until { Test-Path -LiteralPath (Join-Path $case "pause-seen-$($owned.Id)") } 'Supervisor did not apply the GUI pause.'
+                    }
+                    if ($mode -eq 'liveness-quit') {
+                        [IO.File]::WriteAllText((Join-Path $case "observe-quit-probe-$($owned.Id)"), '')
+                    }
+                    if ($mode -ne 'liveness-update') { $stall = Request-FixtureStall $case $owned $mode }
                     $freezeClock = [Diagnostics.Stopwatch]::StartNew()
                     if ($mode -in @('liveness-frozen', 'liveness-disabled')) {
                         if ($mode -eq 'liveness-frozen') {
@@ -845,6 +970,10 @@ if (Test-Path -LiteralPath $order) {
                             $owned = [Diagnostics.Process]::GetProcessById($s.shellPid)
                             $null = $owned.Handle
                             $children.Add($owned)
+                            Wait-Until {
+                                $s = Read-CaelestiaSupervisorStatus $statusPath
+                                $s.shellPid -eq $owned.Id -and $s.livenessSupported -and $s.livenessMisses -eq 0
+                            } 'The replacement GUI did not respond to its own probe.'
                         } else {
                             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).shellFrozen } 'Disabled automatic restart disabled detection too.' 6500
                             $s = Read-CaelestiaSupervisorStatus $statusPath
@@ -855,32 +984,38 @@ if (Test-Path -LiteralPath $order) {
                         try {
                             if ($mode -eq 'liveness-update') {
                                 $updateLock = [Threading.Mutex]::new($true, ('Local\CaelestiaInstall-' + $token))
-                                Start-Sleep -Milliseconds 2500
+                                $stall = Request-FixtureStall $case $owned $mode
+                                Wait-Until { Test-Path -LiteralPath (Join-Path $case "update-veto-seen-$($owned.Id)") } 'The held install lock did not veto a freeze.'
                             } elseif ($mode -eq 'liveness-pause') {
-                                [IO.File]::WriteAllText((Join-Path $case 'pause-shell'), 'pause')
+                                # Observe the ineligible GUI for a complete freeze window.
                                 Start-Sleep -Milliseconds 2500
+                                $s = Read-CaelestiaSupervisorStatus $statusPath
+                                Assert ($s.livenessMisses -eq 0 -and -not $s.shellFrozen) 'The paused GUI accumulated misses.'
                             } elseif ($mode -eq 'liveness-suspend') {
-                                Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).livenessMisses -gt 0 } 'Suspend fixture had no pending misses.'
-                                [IO.File]::WriteAllText((Join-Path $case 'clock-gap'), 'gap')
-                                Wait-Until { Test-Path -LiteralPath (Join-Path $case 'gap-seen') } 'Suspend gap did not reset the policy.' 1000
-                                Start-Sleep -Milliseconds 500
-                            } else { Start-Sleep -Milliseconds 1000 }
+                                Wait-Until { Test-Path -LiteralPath (Join-Path $case "gap-seen-$($owned.Id)") } 'Suspend gap did not clear the stalled GUI miss and probe.'
+                            } else {
+                                Wait-Until {
+                                    (Read-CaelestiaSupervisorStatus $statusPath).livenessMisses -gt 0
+                                } 'The stalled GUI did not miss a probe.'
+                            }
                             Assert (-not $owned.HasExited -and (Read-CaelestiaSupervisorStatus $statusPath).shellPid -eq $owned.Id) 'Recoverable or excluded stall restarted the child.'
-                            Remove-Item -LiteralPath (Join-Path $case 'stall')
-                            [IO.File]::WriteAllText((Join-Path $case 'resume-shell'), 'resume')
+                            [IO.File]::WriteAllText((Join-Path $case "observe-resume-$($owned.Id)"), '')
+                            Remove-Item -LiteralPath $stall
+                            if ($mode -eq 'liveness-pause') { [IO.File]::WriteAllText((Join-Path $case 'resume-shell'), 'resume') }
                         } finally {
                             if ($updateLock) { $updateLock.ReleaseMutex(); $updateLock.Dispose() }
                         }
                         Wait-Until {
                             $s = Read-CaelestiaSupervisorStatus $statusPath
-                            $s.livenessMisses -eq 0 -and $s.phase -eq 'running'
+                            $s.livenessMisses -eq 0 -and $s.phase -eq 'running' -and $s.shellPid -eq $owned.Id -and
+                                (Test-Path -LiteralPath (Join-Path $case "resume-seen-$($owned.Id)"))
                         } 'Recovered GUI did not clear the miss window.'
                         # A wrongful restart needs six fresh misses; the wait
                         # covers that window with margin.
-                        Start-Sleep -Milliseconds 2200
+                        Start-Sleep -Milliseconds 3500
                         Assert (-not $owned.HasExited) 'Recovered GUI restarted after its reply.'
                     } else {
-                        Wait-Until { @(Get-ChildItem -LiteralPath $case -Filter 'probe-*').Count -gt 0 } 'Quit fixture had no pending GUI probe.'
+                        $pendingQuitProbe = Wait-FixtureProbe $case 'quit-probe' (Join-Path $prefix 'qs.exe')
                     }
                 }
                 Write-Output "PASS $mode`: GUI-thread probe, conservative recovery or exclusion."
@@ -941,27 +1076,8 @@ if (Test-Path -LiteralPath $order) {
                     # Retain an owned IPC client before freezing the owner.
                     # Closing the owner's probe job must reap it even though
                     # forced recovery cannot execute Supervisor.Dispose.
-                    $probeCapture = @{ Process = $null }
-                    Wait-Until {
-                        $candidate = @(Get-CimInstance Win32_Process -Filter ("ParentProcessId = " + $watchdog.Id) |
-                            Where-Object { $_.CommandLine -like '* call shell supervisorProbe *' })
-                        if ($candidate.Count) {
-                            try {
-                                $pending = [Diagnostics.Process]::GetProcessById($candidate[0].ProcessId)
-                                $null = $pending.Handle
-                                if (-not $pending.HasExited -and $pending.Path -eq (Join-Path $prefix 'qs.exe')) {
-                                    $probeCapture.Process = $pending
-                                    return $true
-                                }
-                                $pending.Dispose()
-                            } catch [ArgumentException] {}
-                        }
-                        return $false
-                    } 'Stuck supervisor fixture did not retain a pending probe.'
-                    $pendingProbe = $probeCapture.Process
-                    $children.Add($pendingProbe)
                     [IO.File]::WriteAllText((Join-Path $case 'block-supervisor'), 'block')
-                    Start-Sleep -Milliseconds 600
+                    $pendingProbe = Wait-FixtureProbe $case 'blocked-probe' (Join-Path $prefix 'qs.exe')
                     $supervisor = @(Get-CaelestiaSupervisors $profile)[0]
                     # Verify ownership rejection before exercising forced stop.
                     $wrong = [pscustomobject]@{ Process = $bystander; StatusPath = $statusPath }
@@ -1044,6 +1160,7 @@ if (Test-Path -LiteralPath $order) {
             Assert ($quit.ExitCode -eq 0) ("Quit failed: " + (Get-Content -LiteralPath (Join-Path $case 'quit.err') -Raw))
             Assert ($watchdog.WaitForExit(1000) -and $watchdog.ExitCode -eq 0) ("Supervisor did not exit successfully after Quit: " + $watchdog.ExitCode + ' ' + (Get-Content -LiteralPath (Join-Path $case 'watchdog.err') -Raw))
             Assert ($owned.HasExited) 'The owned child survived Quit.'
+            if ($pendingQuitProbe) { Assert ($pendingQuitProbe.WaitForExit(2000)) 'Quit orphaned its live IPC probe.' }
             Assert ($clock.ElapsedMilliseconds -lt $grace + 12000) 'Stop exceeded grace plus test startup/cleanup allowance.'
             $status = Read-CaelestiaSupervisorStatus $statusPath
             Assert ($status.phase -in @('recovered', 'clean-exit')) 'Quit skipped the normal restore/exit path.'
@@ -1141,7 +1258,7 @@ try {
     $ast = [Management.Automation.Language.Parser]::ParseInput(
         [IO.File]::ReadAllText($lane.TestFile), [ref]$tokensAst, [ref]$errorsAst)
     if ($errorsAst.Count) { throw 'Lane could not parse the fixture file.' }
-    $wanted = @('Replace-Exactly', 'Start-FixtureProcess', 'Wait-Until', 'Get-PipeEvents',
+    $wanted = @('Replace-Exactly', 'Start-FixtureProcess', 'Wait-Until', 'Request-FixtureStall', 'Wait-FixtureProbe', 'Get-PipeEvents',
         'Invoke-TaskbarsCase', 'Invoke-PipeCase', 'Invoke-ReadinessCase', 'Invoke-ModeCase')
     foreach ($fn in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
         if ($wanted -contains $fn.Name) { Invoke-Expression $fn.Extent.Text }
@@ -1158,9 +1275,18 @@ try {
     }
     $exitCode = 0
 } catch {
-    Write-Output ("FAIL supervisor fixture: " + $_.Exception.Message + " [line " + $_.InvocationInfo.ScriptLineNumber + ": " + $_.InvocationInfo.Line.Trim() + "]")
+    Write-Output ("FAIL supervisor fixture ($step): " + $_.Exception.Message + " [line " + $_.InvocationInfo.ScriptLineNumber + ": " + $_.InvocationInfo.Line.Trim() + "]")
     if ($statusPath -and (Test-Path -LiteralPath $statusPath)) { Get-Content -LiteralPath $statusPath }
+    if ($statusPath) {
+        $shellError = Join-Path (Split-Path -Parent $statusPath) 'shell.err'
+        if (Test-Path -LiteralPath $shellError) { Get-Content -LiteralPath $shellError }
+    }
     if ($case) {
+        Get-ChildItem -LiteralPath $case -File |
+            Where-Object Name -Match '^(stall-|gui-pump-|observe-|probe-|reply-)' |
+            Sort-Object LastWriteTimeUtc |
+            Select-Object -Last 16 Name, LastWriteTimeUtc |
+            Format-Table -AutoSize | Out-String | Write-Output
         foreach ($log in @('watchdog.out', 'watchdog.err', 'quit.err')) {
             $path = Join-Path $case $log
             if (Test-Path -LiteralPath $path) { Get-Content -LiteralPath $path }
@@ -1231,10 +1357,25 @@ function Invoke-ManagedSupervisorChecks {
     $actionJson = [Caelestia.Takeover.Native]::SerializeTaskbarAction($action)
     Assert ($actionJson -match '"Operation":"hide"' -and $actionJson -match '"ShowToHideMilliseconds":5\.5' -and
         $actionJson -notmatch ' ') 'Taskbar action JSON is not compact or changed its keys.'
-    $status = [Caelestia.Takeover.TakeoverJson]::DeserializeObject(
-        '{"phase":"running","shellPid":1,"watchdogPid":2,"heartbeat":true,"utc":"2026-01-01T00:00:00.0000000Z","quickCrashes":0,"forcedChildTermination":false,"shellReady":true,"taskbarTakenOver":true,"livenessSupported":true,"shellFrozen":false,"livenessMisses":0,"restartFrozenShell":true,"lastUnhealthyReason":null,"hideTaskbar":true,"restartOnCrash":true,"exitCode":0}')
+    $statusJson = '{"phase":"running","shellPid":1,"watchdogPid":2,"heartbeat":true,"utc":"2026-01-01T00:00:00.0000000Z","quickCrashes":0,"forcedChildTermination":false,"shellReady":true,"taskbarTakenOver":true,"livenessSupported":true,"shellFrozen":false,"livenessMisses":0,"restartFrozenShell":true,"lastUnhealthyReason":null,"hideTaskbar":true,"restartOnCrash":true,"exitCode":0}'
+    $status = [Caelestia.Takeover.TakeoverJson]::DeserializeObject($statusJson)
     Assert ($status['phase'] -eq 'running' -and $status['shellPid'] -eq 1 -and $status['heartbeat'] -eq $true -and
         $status['watchdogPid'] -eq 2) 'watchdog.json status keys changed.'
+    $statusDir = New-TestTempDirectory 'caelestia-watchdog-status-'
+    $statusFile = Join-Path $statusDir 'watchdog.json'
+    try {
+        [IO.File]::WriteAllText($statusFile, $statusJson)
+        # Simulate the replacement file's still-open write handle after
+        # publication. It allows readers and never changes the published bytes.
+        $share = [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete
+        $publisher = [IO.File]::Open($statusFile, [IO.FileMode]::Open, [IO.FileAccess]::Write, $share)
+        try {
+            Assert ((Read-CaelestiaSupervisorStatus $statusFile).phase -eq 'running') 'Could not read the published status during replacement.'
+        } finally { $publisher.Dispose() }
+    } finally {
+        [IO.File]::Delete($statusFile)
+        [IO.Directory]::Delete($statusDir)
+    }
     # Non-object JSON must fail loudly instead of producing a default Snapshot
     # that falsely claims TaskbarFlagsSaved. Deep nesting and oversized input
     # hit the JavaScriptSerializer-compatible depth/byte limits.
@@ -1339,28 +1480,10 @@ function Invoke-ManagedSupervisorChecks {
     # against it, not the shortened fixture constant.
     Assert (5000 + 45000 + 2000 + 1000 -lt [Caelestia.Takeover.Supervisor]::RecoveryBoundMs) 'Child grace consumes the restore budget.'
 }
-if ($HeadlessOnly) {
-    # Compile the same fixture without starting a supervisor or fake windows.
-    Add-Type -TypeDefinition (New-PatchedSupervisorSource $token $PSScriptRoot) `
-        -ReferencedAssemblies (Get-CaelestiaDesktopTakeoverReferences) -ErrorAction Stop
-    Invoke-ManagedSupervisorChecks
-    return
-}
-
-$powershell = Get-CaelestiaPowerShellPath
-$root = New-TestTempDirectory 'caelestia-supervisor-stop-'
-try {
-    $scripts = Join-Path $root 'scripts'
-    Write-FixtureScripts $scripts $token $root
-    Import-CaelestiaDesktopTakeover -ScriptRoot $scripts -SourceOnly
-    Invoke-ManagedSupervisorChecks
-    $grace = [Caelestia.Takeover.Supervisor]::ChildExitGraceMs
-    # A console fake stands in for qs. The witness owns a hidden, offscreen
-    # window only, never a visible window, AppBar, shortcut or taskbar change.
-    $fake = Join-Path $root 'qs.exe'
+function New-SupervisorStopFixtureExecutable([string]$Path) {
     # PowerShell 7 Add-Type cannot emit a console executable, so the fixture
     # uses the shared inbox csc.exe wrapper to produce a runnable fake.
-    New-CaelestiaTestExecutable -OutputPath $fake -ReferencedAssemblies @('System.Windows.Forms.dll') -Source @'
+    New-CaelestiaTestExecutable -OutputPath $Path -ReferencedAssemblies @('System.Windows.Forms.dll') -Source @'
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -1454,12 +1577,88 @@ public sealed class FakeTaskbarWindow : IDisposable {
         window = CreateWindowEx(0x08000080, "Shell_TrayWnd", ready, 0x80000000,
             -30000, -30000, 100, 20, IntPtr.Zero, IntPtr.Zero, wc.Instance, IntPtr.Zero);
         if (window == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
-        File.WriteAllText(ready, window.ToInt64().ToString());
+        SupervisorStopFixture.PublishFile(ready, window.ToInt64().ToString());
     }
     public void Show() { ShowWindowAsync(window, 8); }
     public void Dispose() { DestroyWindow(window); GC.KeepAlive(proc); }
 }
 public static class SupervisorStopFixture {
+    [StructLayout(LayoutKind.Sequential)]
+    struct NativeMessage {
+        public IntPtr Window;
+        public uint Message;
+        public UIntPtr WParam;
+        public IntPtr LParam;
+        public uint Time;
+        public int X, Y;
+        public uint Private;
+    }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool PeekMessage(out NativeMessage message, IntPtr window, uint first, uint last, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern IntPtr DispatchMessage(ref NativeMessage message);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool PostThreadMessage(uint threadId, uint message, UIntPtr wParam, IntPtr lParam);
+    [DllImport("user32.dll", SetLastError = true)]
+    static extern UIntPtr SetTimer(IntPtr window, UIntPtr id, uint interval, IntPtr callback);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    const uint RemoveMessage = 1;
+    const uint TimerMessage = 0x0113;
+
+    static bool PumpOneMessage(UIntPtr probeTimer) {
+        NativeMessage message;
+        if (!PeekMessage(out message, IntPtr.Zero, 0, 0, RemoveMessage)) return false;
+        // The windowless timer delivers WM_TIMER on this STA queue. Run the
+        // handler here so WinForms cannot open a modal ThreadException dialog
+        // and reenter the GUI pump while the fixture is trying to stall it.
+        if (probeTimer != UIntPtr.Zero && message.Window == IntPtr.Zero &&
+            message.Message == TimerMessage && message.WParam == probeTimer)
+            EchoProbes();
+        else DispatchMessage(ref message);
+        return true;
+    }
+    static bool PumpUnlessStalled(string stall, string acknowledgement, UIntPtr probeTimer) {
+        // DoEvents drains the queue, so a busy timer can keep it from returning
+        // to the control loop. Recheck the stall before each message instead.
+        if (!File.Exists(stall)) return PumpOneMessage(probeTimer);
+        if (!File.Exists(acknowledgement)) File.WriteAllText(acknowledgement, "stalled");
+        return false;
+    }
+    static void VerifyPumpControl() {
+        const uint testMessage = 0x8000;
+        NativeMessage message;
+        PeekMessage(out message, IntPtr.Zero, testMessage, testMessage, 0); // Create a thread queue, no window.
+        for (int i = 0; i < 2; i++)
+            if (!PostThreadMessage(GetCurrentThreadId(), testMessage, UIntPtr.Zero, IntPtr.Zero))
+                throw new Exception("Could not enqueue the fixture pump check.");
+        if (!PumpUnlessStalled("pump-check-stall", "pump-check-seen", UIntPtr.Zero))
+            throw new Exception("The fixture did not pump the first message.");
+        File.WriteAllText("pump-check-stall", "stall");
+        if (PumpUnlessStalled("pump-check-stall", "pump-check-seen", UIntPtr.Zero) || !File.Exists("pump-check-seen")
+            || !PeekMessage(out message, IntPtr.Zero, testMessage, testMessage, 0))
+            throw new Exception("The fixture drained a busy queue or pumped while stalled.");
+        File.Delete("pump-check-stall");
+        if (!PumpUnlessStalled("pump-check-stall", "pump-check-seen", UIntPtr.Zero) ||
+            PeekMessage(out message, IntPtr.Zero, testMessage, testMessage, 0))
+            throw new Exception("The fixture did not resume pumping.");
+    }
+    internal static void PublishFile(string path, string text) {
+        // Readers poll by name. Publish only after closing the writer, so
+        // they never see an empty or write-locked request/reply/ready file.
+        string staged = "." + path + ".tmp";
+        File.WriteAllText(staged, text);
+        File.Move(staged, path);
+    }
+    static void EchoProbes() {
+        foreach (string request in Directory.GetFiles(".", "probe-*")) {
+            // The nonce is in the filename, not the contents. Neither side
+            // opens the other's marker or races a rename or delete handle.
+            string nonce = Path.GetFileName(request).Substring("probe-".Length);
+            if (!Regex.IsMatch(nonce, "^[0-9a-f]{32}$")) continue;
+            string reply = "reply-" + nonce;
+            if (!File.Exists(reply)) File.WriteAllText(reply, "");
+        }
+    }
     sealed class LeaseWindow : NativeWindow, IDisposable {
         public LeaseWindow() {
             CreateHandle(new CreateParams { Caption = "hidden lease fixture", Style = unchecked((int)0x80000000), ExStyle = 0x08000080 });
@@ -1496,12 +1695,7 @@ public static class SupervisorStopFixture {
                 Console.Out.Flush();
                 while (!File.Exists("pipe-exit")) {
                     Application.DoEvents();
-                    foreach (string request in Directory.GetFiles(".", "probe-*")) {
-                        string nonce = File.ReadAllText(request);
-                        if (nonce.Length == 0) continue;
-                        File.WriteAllText("reply-" + nonce, nonce);
-                        File.Delete(request);
-                    }
+                    EchoProbes();
                     Thread.Sleep(10);
                 }
                 return 0;
@@ -1520,13 +1714,12 @@ public static class SupervisorStopFixture {
             using (var journalOnly = new LeaseWindow())
             using (var journalAndPipe = new LeaseWindow()) {
                 var seenWelcome = false;
-                int pongs = 0;
                 while (!File.Exists("pipe-exit")) {
                     Application.DoEvents();
                     string frame = null;
                     if (!File.Exists("stall")) {
                         lock (queue) { if (queue.Count != 0) frame = queue.Dequeue(); }
-                    }
+                    } else if (!File.Exists("pipe-stall-seen")) File.WriteAllText("pipe-stall-seen", "");
                     if (frame != null) {
                         var kind = Regex.Match(frame, "\"type\":\"([a-z_]+)\"").Groups[1].Value;
                         if (!seenWelcome && kind != "welcome") return 83;
@@ -1535,7 +1728,7 @@ public static class SupervisorStopFixture {
                             string nonce = Regex.Match(frame, "\"nonce\":\"([0-9a-f]+)\"").Groups[1].Value;
                             if (nonce.Length == 0) return 84;
                             output.WriteLine("{\"v\":1,\"type\":\"pong\",\"nonce\":\"" + nonce + "\"}");
-                            File.WriteAllText("pipe-pongs", (++pongs).ToString());
+                            File.WriteAllText("pipe-pong-" + nonce, "");
                         } else File.AppendAllText("pipe-events.jsonl", frame + "\n");
                     }
                     if (seenWelcome && File.Exists("pipe-ready")) {
@@ -1565,6 +1758,11 @@ public static class SupervisorStopFixture {
         return 0;
     }
     [STAThread] public static int Main(string[] args) {
+        try { return Run(args); }
+        catch (Exception error) { Console.Error.WriteLine(error); return 98; }
+    }
+    static int Run(string[] args) {
+        if (args[0] == "--check-pump") { VerifyPumpControl(); return 0; }
         if (args[0] == "--slow") {
             using (var window = new SlowSettingsWindow(args[1])) {
                 while (!File.Exists("slow-stop")) { Application.DoEvents(); Thread.Sleep(5); }
@@ -1613,19 +1811,20 @@ public static class SupervisorStopFixture {
             }
             if (mode == "crash") return 7;
             if (mode == "clean" || mode == "early-clean") return 0;
-            // Only this STA message-pump timer may echo a probe. The process
-            // stays alive while "stall" prevents pumping, just like a frozen GUI.
-            var guiProbe = new System.Windows.Forms.Timer { Interval = 10 };
-            guiProbe.Tick += delegate {
-                foreach (string request in Directory.GetFiles(".", "probe-*")) {
-                    string nonce = File.ReadAllText(request);
-                    File.WriteAllText("reply-" + nonce, nonce);
-                    File.Delete(request);
-                }
-            };
-            if (mode.StartsWith("liveness-") && mode != "liveness-legacy") guiProbe.Start();
+            // Only this STA message-pump timer may echo a probe. SetTimer
+            // targets the thread queue, so the liveness fake has no windows.
+            bool liveness = mode.StartsWith("liveness-");
+            int pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+            string stall = "stall-" + pid, stallSeen = "stall-seen-" + pid;
+            UIntPtr probeTimer = UIntPtr.Zero;
+            if (liveness && mode != "liveness-legacy") {
+                probeTimer = SetTimer(IntPtr.Zero, UIntPtr.Zero, 10, IntPtr.Zero);
+                if (probeTimer == UIntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
+                File.WriteAllText("gui-pump-ready-" + pid, Environment.CurrentDirectory);
+            }
             while (true) {
-                if (!File.Exists("stall")) Application.DoEvents();
+                bool dispatched = liveness && PumpUnlessStalled(stall, stallSeen, probeTimer);
+                if (!liveness) Application.DoEvents();
                 if (File.Exists("pause-shell")) {
                     Console.WriteLine("  INFO qml: CAELESTIA_SHELL_PAUSED");
                     Console.Out.Flush();
@@ -1653,15 +1852,16 @@ public static class SupervisorStopFixture {
                     File.WriteAllText(Path.Combine(prefix, "normal-exit.txt"), "clean");
                     return 0;
                 }
-                Thread.Sleep(25);
+                if (!dispatched) Thread.Sleep(liveness ? 5 : 25);
             }
         }
         if (args.Length >= 2 && args[args.Length - 2] == "supervisorProbe") {
             if (mode.StartsWith("pipe-")) File.AppendAllText(Path.Combine(prefix, "legacy-probes.txt"), "probe\n");
             string nonce = args[args.Length - 1];
-            File.WriteAllText("probe-" + nonce, nonce);
+            if (!Regex.IsMatch(nonce, "^[0-9a-f]{32}$")) return 97;
+            File.WriteAllText("probe-" + nonce, "");
             while (!File.Exists("reply-" + nonce)) Thread.Sleep(10);
-            Console.WriteLine(File.ReadAllText("reply-" + nonce));
+            Console.WriteLine(nonce);
             return 0;
         }
         if (args[args.Length - 1] != "quit") return 9;
@@ -1670,6 +1870,56 @@ public static class SupervisorStopFixture {
     }
 }
 '@
+}
+if ($HeadlessOnly) {
+    # Compile and check the fixture without starting a supervisor or fake windows.
+    Add-Type -TypeDefinition (New-PatchedSupervisorSource $token $PSScriptRoot) `
+        -ReferencedAssemblies (Get-CaelestiaDesktopTakeoverReferences) -ErrorAction Stop
+    Invoke-ManagedSupervisorChecks
+    $pumpRoot = New-TestTempDirectory 'caelestia-supervisor-pump-'
+    try {
+        $fake = Join-Path $pumpRoot 'qs.exe'
+        New-SupervisorStopFixtureExecutable $fake
+        $pumpCheck = Start-FixtureProcess $fake '--check-pump' $pumpRoot (Join-Path $pumpRoot 'pump')
+        Assert ($pumpCheck.WaitForExit(5000) -and $pumpCheck.ExitCode -eq 0) `
+            ("Fixture pump check failed: " + (Get-Content -LiteralPath (Join-Path $pumpRoot 'pump.err') -Raw))
+        Write-Output 'PASS fixture pump control: a pending message remains queued until the stall is released.'
+        [IO.File]::WriteAllText((Join-Path $pumpRoot 'mode.txt'), 'liveness-quit')
+        $gui = Start-FixtureProcess $fake '--child' $pumpRoot (Join-Path $pumpRoot 'child')
+        Wait-Until { Test-Path -LiteralPath (Join-Path $pumpRoot "gui-pump-ready-$($gui.Id)") } 'Windowless timer did not start.' 5000
+        $stall = Request-FixtureStall $pumpRoot $gui 'headless pump check'
+        $nonce = [guid]::NewGuid().ToString('N')
+        $reply = Join-Path $pumpRoot "reply-$nonce"
+        # The old reader tried to open and delete requests during the tick.
+        # Hold the producer's file open to verify that only its name matters.
+        $request = [IO.File]::Open((Join-Path $pumpRoot "probe-$nonce"), 'CreateNew', 'Write', 'None')
+        try {
+            Assert (-not (Test-Path -LiteralPath $reply)) 'The windowless timer answered while stalled.'
+            Remove-Item -LiteralPath $stall
+            Wait-Until { Test-Path -LiteralPath $reply } 'The resumed timer did not reply to a locked request.' 5000
+        } finally { $request.Dispose() }
+        Write-Output 'PASS windowless liveness: the real fake stalled, then answered a probe without opening its locked marker.'
+    } finally {
+        foreach ($process in $children) {
+            if (-not $process.HasExited) { $process.Kill(); $null = $process.WaitForExit(5000) }
+            $process.Dispose()
+        }
+        foreach ($path in [IO.Directory]::GetFiles($pumpRoot)) { [IO.File]::Delete($path) }
+        [IO.Directory]::Delete($pumpRoot)
+    }
+    return
+}
+
+$powershell = Get-CaelestiaPowerShellPath
+$root = New-TestTempDirectory 'caelestia-supervisor-stop-'
+try {
+    $scripts = Join-Path $root 'scripts'
+    Write-FixtureScripts $scripts $token $root
+    Import-CaelestiaDesktopTakeover -ScriptRoot $scripts -SourceOnly
+    Invoke-ManagedSupervisorChecks
+    $grace = [Caelestia.Takeover.Supervisor]::ChildExitGraceMs
+    $fake = Join-Path $root 'qs.exe'
+    New-SupervisorStopFixtureExecutable $fake
     if ($LaneCount -lt 2) {
         # One process, one token: the original fully sequential coverage.
         Invoke-TaskbarsCase
