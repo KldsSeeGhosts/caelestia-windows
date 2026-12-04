@@ -212,8 +212,10 @@ def verify_current_advisory(github, shell, work, *, now=None):
     cargo_lock_sha = deps.lock_digest(shell / "windows/capture/Cargo.lock")
     expected_inventory_sha = deps.inventory_digest(inventory)
     expected_exceptions_sha = deps.sha(json.dumps(exceptions, sort_keys=True).encode("utf-8"))
+    # GitHub's status filter can omit a newly completed run. Check the
+    # returned run's status and conclusion instead of relying on that index.
     runs = github.pages(
-        f"repos/{REPO}/actions/workflows/dependency-advisories.yml/runs?branch=main&status=completed&per_page=30",
+        f"repos/{REPO}/actions/workflows/dependency-advisories.yml/runs?branch=main",
         "workflow_runs",
     )
     stale_or_mismatch = False
@@ -221,6 +223,7 @@ def verify_current_advisory(github, shell, work, *, now=None):
         if (run.get("path") != ".github/workflows/dependency-advisories.yml"
                 or run.get("head_branch") != "main"
                 or run.get("event") not in ("push", "schedule", "workflow_dispatch")
+                or run.get("status") != "completed"
                 or run.get("conclusion") != "success"):
             continue
         artifacts = github.pages(f"repos/{REPO}/actions/runs/{run['id']}/artifacts", "artifacts")

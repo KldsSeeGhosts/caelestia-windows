@@ -1301,13 +1301,19 @@ class Pipeline(unittest.TestCase):
             with self.subTest(updated=updated), self.assertRaisesRegex(ValueError, "stale or future-dated"):
                 deps.advisory_receipt(bad_report, exceptions, inventory, cargo_lock_sha, checked_at=now)
         class AdvisoryGitHub:
-            def __init__(self, runs, artifacts, blobs):
+            def __init__(self, runs, artifacts, blobs, unindexed_run=None):
                 self.runs, self.artifacts, self.blobs = runs, artifacts, blobs
+                self.unindexed_run = unindexed_run
+                self.artifact_lookups = []
             def pages(self, path, field):
                 if field == "workflow_runs":
+                    if "status=" in path:
+                        return [run for run in self.runs
+                                if run["status"] == "completed" and run["id"] != self.unindexed_run]
                     return self.runs
                 if field == "artifacts":
                     run_id = int(path.split("/actions/runs/")[1].split("/")[0])
+                    self.artifact_lookups.append(run_id)
                     return self.artifacts.get(run_id, [])
                 raise AssertionError(path)
             def download_artifact(self, artifact_id, destination):
@@ -1319,12 +1325,19 @@ class Pipeline(unittest.TestCase):
                 zf.writestr("cargo-audit.json", json.dumps(rep))
             return buf.getvalue()
         run = {"id": 501, "path": ".github/workflows/dependency-advisories.yml",
-               "head_branch": "main", "event": "push", "conclusion": "success"}
+               "head_branch": "main", "event": "push", "status": "completed", "conclusion": "success"}
         artifact = {"id": 901, "name": "dependency-advisories-501", "expired": False}
-        # Fresh matching result passes.
-        gh = AdvisoryGitHub([run], {501: [artifact]}, {901: make_zip(receipt, report)})
+        mismatched = dict(receipt, inventorySha256="0" * 64)
+        # The status-filtered view can omit the new success and expose only an older mismatch.
+        runs = [dict(run, id=503, status="in_progress", conclusion=None),
+                dict(run, id=502, conclusion="failure"), run, dict(run, id=500)]
+        older = {"id": 900, "name": "dependency-advisories-500", "expired": False}
+        gh = AdvisoryGitHub(runs, {501: [artifact], 500: [older]},
+                            {901: make_zip(receipt, report), 900: make_zip(mismatched, report)},
+                            unindexed_run=501)
         verified = n.verify_current_advisory(gh, ROOT, self.work, now=now + dt.timedelta(days=2))
         self.assertEqual(receipt["inventorySha256"], verified["inventorySha256"])
+        self.assertEqual([501], gh.artifact_lookups)
         # Missing result (no runs) fails.
         with self.assertRaisesRegex(ValueError, "advisory-result-missing"):
             n.verify_current_advisory(AdvisoryGitHub([], {}, {}), ROOT, self.work, now=now)
@@ -1332,7 +1345,6 @@ class Pipeline(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "advisory-result-stale"):
             n.verify_current_advisory(gh, ROOT, self.work, now=now + dt.timedelta(days=8))
         # Mismatched inventory hash fails.
-        mismatched = dict(receipt, inventorySha256="0" * 64)
         gh_mismatch = AdvisoryGitHub([run], {501: [artifact]}, {901: make_zip(mismatched, report)})
         with self.assertRaisesRegex(ValueError, "advisory-result-stale"):
             n.verify_current_advisory(gh_mismatch, ROOT, self.work, now=now)
