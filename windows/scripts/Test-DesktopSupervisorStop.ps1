@@ -357,13 +357,19 @@ namespace Caelestia.Takeover {
             return SendMessageTimeout(found, 0x8204, active ? new IntPtr(1) : IntPtr.Zero,
                 new IntPtr(message), 2, 3000, out result) != IntPtr.Zero;
         }
+        static IntPtr ReadHandle(string directory, string marker) {
+            string path = Path.Combine(directory, marker);
+            if (!File.Exists(path)) return IntPtr.Zero;
+            // The ready name may already be visible while File.Move still
+            // holds its delete handle.
+            using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+            using (var reader = new StreamReader(file))
+                return new IntPtr(Int64.Parse(reader.ReadToEnd()));
+        }
         static Bar Observe(string directory, uint owner) {
-            string path = Path.Combine(directory, "taskbar-ready");
-            if (!File.Exists(path)) return null;
-            var window = new IntPtr(Int64.Parse(File.ReadAllText(path)));
             // Use the PID retained by the test instead of a second desktop-wide
             // search while the watchdog is changing window visibility and order.
-            return Native.EventTaskbar(window, owner);
+            return Native.EventTaskbar(ReadHandle(directory, "taskbar-ready"), owner);
         }
         public static bool VisibilityIs(string directory, uint owner, bool visible) {
             var bar = Observe(directory, owner);
@@ -377,9 +383,8 @@ namespace Caelestia.Takeover {
             return region.RegionData != null;
         }
         static Bar Read(string directory) {
-            string path = Path.Combine(directory, "taskbar-ready");
-            if (!File.Exists(path)) return null;
-            var window = new IntPtr(Int64.Parse(File.ReadAllText(path)));
+            var window = ReadHandle(directory, "taskbar-ready");
+            if (window == IntPtr.Zero) return null;
             uint owner; GetWindowThreadProcessId(window, out owner);
             // Native.ExplorerTaskbarOwner uses the disposable-path identity
             // check injected above. Refuse any HWND outside this fixture.
@@ -399,8 +404,8 @@ namespace Caelestia.Takeover {
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
         public static void Verify(string directory, uint owner, uint decoyOwner) {
-            var fake = new IntPtr(Int64.Parse(File.ReadAllText(Path.Combine(directory, "taskbar-ready"))));
-            var decoy = new IntPtr(Int64.Parse(File.ReadAllText(Path.Combine(directory, "decoy-ready"))));
+            var fake = ReadHandle(directory, "taskbar-ready");
+            var decoy = ReadHandle(directory, "decoy-ready");
             uint fakePid, decoyPid;
             GetWindowThreadProcessId(fake, out fakePid);
             GetWindowThreadProcessId(decoy, out decoyPid);
@@ -1488,9 +1493,24 @@ public static class SupervisorStopFixture {
         File.WriteAllText(staged, text);
         File.Move(staged, path);
     }
+    static string ReadProbeFile(string path) {
+        for (int remaining = 5; ; remaining--) {
+            try {
+                // File.Move can make the new name visible before closing its
+                // delete handle. Allow that handle, but never share writes.
+                using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
+                using (var reader = new StreamReader(file))
+                    return reader.ReadToEnd();
+            } catch (IOException error) {
+                const int sharingViolation = 32;
+                if (remaining == 0 || (error.HResult & 0xffff) != sharingViolation) throw;
+                Thread.Sleep(10);
+            }
+        }
+    }
     static void EchoProbes() {
         foreach (string request in Directory.GetFiles(".", "probe-*")) {
-            string nonce = File.ReadAllText(request);
+            string nonce = ReadProbeFile(request);
             PublishFile("reply-" + nonce, nonce);
             File.Delete(request);
         }
@@ -1686,7 +1706,7 @@ public static class SupervisorStopFixture {
             string nonce = args[args.Length - 1];
             PublishFile("probe-" + nonce, nonce);
             while (!File.Exists("reply-" + nonce)) Thread.Sleep(10);
-            Console.WriteLine(File.ReadAllText("reply-" + nonce));
+            Console.WriteLine(ReadProbeFile("reply-" + nonce));
             return 0;
         }
         if (args[args.Length - 1] != "quit") return 9;
