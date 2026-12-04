@@ -514,6 +514,7 @@ ShellRoot {
         check(window.WlrLayershell.layer === WlrLayer.Overlay, "an overlay panel");
         check(window.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None, "that takes no keyboard focus");
         check(window.excludeFromCapture === true, "excluded from capture");
+        check(window.nativeInputMask === false, "the default tracker does not clip thumbnail shadows");
         const card = cardFor(entry);
         check(card && window.width === card.width + 32 && window.height === card.height + 32,
             "a single card never puts a native window over the rest of the work area: " + window.width + "x" + window.height);

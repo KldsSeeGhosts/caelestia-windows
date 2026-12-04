@@ -5,7 +5,7 @@
     "windows/capture/Cargo.lock": "bfaec55217a0bd82b5842d5243362da5cf4c4ea70b81a659161b93cf9cc5ea49",
     "windows/capture/Cargo.toml": "bf530f11a081880ab01f5939545a3305b80b3262fb8600b0735e6f53dc1c06a1",
     "windows/toolchain.json": "067021ebcf2b911c60704a6abcbf605b4deff87b0f8042b33556f5c4a442a7a7",
-    "windows/sources.lock.json": "878d0b1a1857c2d40cec5b1548b44d042a681e80edb69e9e46e82ecb74efd14a",
+    "windows/sources.lock.json": "f3d9dc23ff550fffb70385b8e27d8950cd6cf46bb4a6e59980fa23e4a940d5a7",
     "windows/release/source-assets.json": "129e337eef3891e82ecfc6e4d5438a1d7d0f2899925aeca815381e1d1f3c82a5",
     "windows/release/qt-source-notices.json": "d8984d3933f119c601c94abf2c07c6322fe44df857e1777e00b0df5020300dd3",
     "windows/release/vendor-privacy-review.json": "ef19c7759bb6a22816cdca88108e9af41ce5b31619a992061593e67f09036170",
@@ -73,7 +73,7 @@
     },
     {
       "id": "backend",
-      "version": "c4e09c03ee22b57186c0285f355b9ee366d5f2b5",
+      "version": "e5a06094d1e2bcc5b2b032785899799507594e0d",
       "source": "https://github.com/KldsSeeGhosts/caelestia-quickshell-windows.git",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload"

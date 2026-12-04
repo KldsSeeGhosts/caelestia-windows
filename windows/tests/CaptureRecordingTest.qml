@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import Quickshell
 import Caelestia
 import Caelestia.Config
@@ -62,18 +63,45 @@ ShellRoot {
             try {
                 check(ready, "overlay restores from helper status");
                 const display = overlay.displays[0];
-                check(display.borderWindow.excludeFromCapture && display.controlsWindow.excludeFromCapture, "both windows excluded");
-                check(display.borderWindow.mask !== null && display.controlsWindow.mask !== null, "desktop input masks");
-                recorder.state = "idle";
-                check(!overlay.active, "stopped recording removes overlays");
-                CaptureUi.picker = null;
-                CaptureUi.glazierProvider = Glazier;
-                console.log("CAELESTIA_CAPTURE_RECORDING_PASS " + assertions);
-                Qt.quit();
+                const controls = display.controlsWindow;
+                const mask = controls.mask;
+                check(display.borderWindow.excludeFromCapture && controls.excludeFromCapture, "both windows excluded");
+                check(display.borderWindow.mask !== null && mask !== null, "desktop input masks");
+                check(display.borderWindow.nativeInputMask === false, "the border keeps the default tracker");
+                check(controls.nativeInputMask === true, "recording controls use the native input region");
+                const recordingBar = controls.contentItem.children.find(item => item.recorder === root.recorder);
+                check(recordingBar && mask.x === Math.floor(recordingBar.x) && mask.y === Math.floor(recordingBar.y)
+                    && mask.x + mask.width === Math.ceil(recordingBar.x + recordingBar.width)
+                    && mask.y + mask.height === Math.ceil(recordingBar.y + recordingBar.height),
+                    "the region rounds outward around the drawn bar");
+
+                // Open the same attached tooltip as a hover, without injecting input.
+                const button = recordingBar.children[0].children.find(item => item.icon && item.text);
+                button.ToolTip.delay = 0;
+                button.ToolTip.show(button.text);
+                const tip = button.ToolTip.toolTip;
+                check(tip.visible && tip.contentItem.mapToItem(recordingBar, 0, 0).y < 0, "the tooltip extends above the bar");
+                check(controls.nativeInputMask === false && controls.mask === mask, "the tooltip does not clip or expand the input mask");
+                tip.closed.connect(() => Qt.callLater(() => root.finishOverlay(controls)));
+                button.ToolTip.hide();
             } catch (e) {
                 console.error("CAELESTIA_CAPTURE_RECORDING_FAIL " + e);
                 Qt.exit(1);
             }
+        }
+    }
+    function finishOverlay(controls): void {
+        try {
+            check(controls.nativeInputMask === true, "the native region returns once the tooltip closes");
+            recorder.state = "idle";
+            check(!overlay.active, "stopped recording removes overlays");
+            CaptureUi.picker = null;
+            CaptureUi.glazierProvider = Glazier;
+            console.log("CAELESTIA_CAPTURE_RECORDING_PASS " + assertions);
+            Qt.quit();
+        } catch (e) {
+            console.error("CAELESTIA_CAPTURE_RECORDING_FAIL " + e);
+            Qt.exit(1);
         }
     }
     function check(value, message) {
