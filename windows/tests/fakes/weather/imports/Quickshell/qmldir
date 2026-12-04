@@ -1,0 +1,3 @@
+module Quickshell
+Singleton 1.0 Singleton.qml
+ElapsedTimer 1.0 ElapsedTimer.qml

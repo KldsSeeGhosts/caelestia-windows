@@ -17,11 +17,16 @@ Singleton {
     property list<var> forecast
     property list<var> hourlyForecast
 
-    property bool ipApiRequestPending: false
-    property double ipApiBlockedUntil: 0
+    property bool ipLocationPending: false
     property bool citiesLoaded: false
     property string pendingCoords
     property string failedLocation
+
+    readonly property list<string> ipLocationProviders: [
+        "https://ipapi.co/json/",
+        "https://ipwho.is/?fields=success,message,latitude,longitude,city"
+    ]
+    readonly property var ipLocationBlockedUntil: new Map()
 
     readonly property string icon: cc ? Icons.getWeatherIcon(cc.weatherCode) : "cloud_alert"
     readonly property string description: cc ? getWeatherCondition(cc.weatherCode) : Tr.tr("No weather")
@@ -44,6 +49,7 @@ Singleton {
         const configLocation = GlobalConfig.services.weatherLocation;
 
         if (configLocation) {
+            ipLocationRetryTimer.stop();
             if (configLocation.indexOf(",") !== -1 && !isNaN(parseFloat(configLocation.split(",")[0]))) {
                 failedLocation = "";
                 loc = configLocation;
@@ -51,71 +57,81 @@ Singleton {
             } else if (configLocation !== failedLocation) {
                 fetchCoordsFromCity(configLocation);
             }
-        } else if ((!loc || timer.elapsed() > 900) && !ipApiRequestPending && Date.now() >= ipApiBlockedUntil) {
-            ipApiRequestPending = true;
-
-            Requests.get("https://ipapi.co/json/", (text, metadata) => {
-                ipApiRequestPending = false;
-                recordIpApiRateLimit(metadata);
-
-                // Protect against stale responses overwriting the manually-set location,
-                // in case the config was updated while this request was in-flight.
-                if (GlobalConfig.services.weatherLocation)
-                    return;
-
-                let response;
-                try {
-                    response = JSON.parse(text);
-                } catch (error) {
-                    console.warn(lc, `Unable to parse response from ipapi.co: ${error}`);
-                    return;
-                }
-
-                if (response?.error) {
-                    if (String(response.reason ?? "").toLowerCase().indexOf("rate") !== -1)
-                        recordIpApiRateLimit({ statusCode: 429, headers: metadata?.headers });
-                    console.warn(lc, `ipapi.co lookup failed: ${response.reason ?? response.message ?? "error response"}`);
-                    return;
-                }
-
-                const lat = Number(response?.latitude);
-                const lon = Number(response?.longitude);
-
-                if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
-                    console.warn(lc, `ipapi.co lookup failed: ${response?.reason ?? response?.message ?? "invalid coordinates"}`);
-                    return;
-                }
-
-                city = fixCityName(response.city ?? "");
-                timer.restart();
-                loc = `${lat},${lon}`;
-            }, (error, metadata) => {
-                ipApiRequestPending = false;
-
-                if (!recordIpApiRateLimit(metadata))
-                    console.warn(lc, `ipapi.co request failed: ${error}`);
-            });
+        } else if ((!loc || timer.elapsed() > 900) && !ipLocationPending) {
+            fetchIpLocation();
         }
     }
 
-    function recordIpApiRateLimit(metadata: var): bool {
-        const remainingHeader = metadata?.headers?.["x-rl"];
-        const exhausted = remainingHeader !== undefined && Number(remainingHeader) === 0;
+    function fetchIpLocation(): void {
+        const now = Date.now();
+        let nextRetry = Infinity;
+        for (const url of ipLocationProviders) {
+            const blockedUntil = ipLocationBlockedUntil.get(url) ?? 0;
+            if (blockedUntil > now) {
+                nextRetry = Math.min(nextRetry, blockedUntil);
+                continue;
+            }
 
-        if (metadata?.statusCode !== 429 && !exhausted)
-            return false;
+            ipLocationRetryTimer.stop();
+            ipLocationPending = true;
+            Requests.get(url, (text, metadata) => finishIpLocation(url, text, metadata, false),
+                (error, metadata) => finishIpLocation(url, error, metadata, true));
+            return;
+        }
 
-        const retryAfterHeader = metadata?.headers?.["retry-after"] ?? metadata?.headers?.["x-ttl"];
-        const ttl = Number(retryAfterHeader);
+        if (!ipLocationRetryTimer.running) {
+            ipLocationRetryTimer.interval = nextRetry - now;
+            ipLocationRetryTimer.start();
+        }
+    }
 
-        const delaySeconds = Number.isFinite(ttl) && ttl > 0 ? Math.max(1, Math.ceil(ttl) + 1) : 3600;
+    function ipCoordinate(value: var, limit: real): real {
+        if (typeof value !== "number" && (typeof value !== "string" || !value.trim()))
+            return NaN;
+        const number = Number(value);
+        return Number.isFinite(number) && Math.abs(number) <= limit ? number : NaN;
+    }
 
-        const delayMs = delaySeconds * 1000;
-        ipApiBlockedUntil = Date.now() + delayMs;
-        ipApiRetryTimer.interval = delayMs;
-        ipApiRetryTimer.restart();
+    function finishIpLocation(url: string, text: string, metadata: var, requestFailed: bool): void {
+        ipLocationPending = false;
+        let response;
+        try {
+            response = JSON.parse(text);
+        } catch (error) {
+            // On HTTP errors Requests supplies an error string and status, not the body.
+        }
 
-        return true;
+        const headers = metadata?.headers;
+        const remaining = headers?.["x-rl"];
+        const exhausted = remaining !== undefined && Number(remaining) === 0;
+        const rateLimited = metadata?.statusCode === 403 || metadata?.statusCode === 429 || response?.error === true
+            || /rate[\s_-]*limit/i.test(`${response?.reason ?? ""} ${response?.message ?? ""}`);
+        const lat = ipCoordinate(response?.latitude, 90);
+        const lon = ipCoordinate(response?.longitude, 180);
+        const valid = !requestFailed && !rateLimited && response?.success !== false
+            && Number.isFinite(lat) && Number.isFinite(lon);
+
+        if (rateLimited || exhausted) {
+            const ttl = Number(headers?.["retry-after"] ?? headers?.["x-ttl"]);
+            const seconds = Number.isFinite(ttl) && ttl > 0 ? Math.ceil(ttl) + 1 : 3600;
+            ipLocationBlockedUntil.set(url, Date.now() + Math.min(seconds * 1000, 2147483647));
+        } else if (!valid) {
+            ipLocationBlockedUntil.set(url, Date.now() + 60000);
+            console.warn(lc, `IP location lookup failed: ${url}`);
+        }
+
+        // An automatic response must not overwrite a location set during the request.
+        if (GlobalConfig.services.weatherLocation)
+            return;
+
+        if (!valid) {
+            fetchIpLocation();
+            return;
+        }
+
+        city = fixCityName(typeof response.city === "string" ? response.city.trim() : "");
+        timer.restart();
+        loc = `${lat},${lon}`;
     }
 
     function fixCityName(cityName: string): string {
@@ -399,20 +415,11 @@ Singleton {
     }
 
     Timer {
-        id: ipApiRetryTimer
+        id: ipLocationRetryTimer
 
         repeat: false
 
-        onTriggered: {
-            const remaining = root.ipApiBlockedUntil - Date.now();
-
-            if (remaining > 0) {
-                interval = Math.ceil(remaining);
-                restart();
-            } else {
-                root.reload();
-            }
-        }
+        onTriggered: root.reload()
     }
 
     Timer {
