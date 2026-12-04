@@ -101,6 +101,34 @@ function Wait-Until([scriptblock]$Condition, [string]$Message, [int]$Millisecond
         Start-Sleep -Milliseconds 25
     }
 }
+function Request-FixtureStall([string]$Case, [Diagnostics.Process]$Owned, [string]$Mode) {
+    $stall = Join-Path $Case "stall-$($Owned.Id)"
+    $seen = Join-Path $Case "stall-seen-$($Owned.Id)"
+    [IO.File]::WriteAllText($stall, '')
+    Wait-Until {
+        if ($Owned.HasExited) { throw "$Mode`: fake GUI $($Owned.Id) exited before acknowledging the stall." }
+        Test-Path -LiteralPath $seen
+    } "$Mode`: fake GUI $($Owned.Id) did not acknowledge the stall."
+    return $stall
+}
+function Wait-FixtureProbe([string]$Case, [string]$Marker, [string]$Executable) {
+    $notice = @{ Path = $null }
+    Wait-Until {
+        $notice.Path = [IO.Directory]::GetFiles($Case, "$Marker-*") | Select-Object -First 1
+        $null -ne $notice.Path
+    } "Supervisor did not retain a live probe for $Marker."
+    $probeId = [int]([IO.Path]::GetFileName($notice.Path).Substring($Marker.Length + 1))
+    $pending = [Diagnostics.Process]::GetProcessById($probeId)
+    try {
+        $null = $pending.Handle
+        Assert (-not $pending.HasExited -and $pending.Path -eq $Executable) "Supervisor reported the wrong probe for $Marker."
+    } catch {
+        $pending.Dispose()
+        throw
+    }
+    $children.Add($pending)
+    return $pending
+}
 $lanes = @()
 $case = $null
 $statusPath = $null
@@ -137,20 +165,61 @@ function New-PatchedSupervisorSource([string]$Token, [string]$CaseRoot) {
     }
     Assert ($source.Contains('RequiredMisses = 6') -and $source.Contains('MaxTickGapMs = 5000')) 'Production freeze safeguards changed.'
     $source = Replace-Exactly $source 'void MaintainLiveness() {' @'
-long fixtureLivenessOffset;
+        long fixtureLivenessOffset;
+        string FixtureLivenessPath(string marker) {
+            return Path.Combine(launch.WorkingDirectory, marker + "-" + child.Id);
+        }
+        void MarkFixtureLiveness(string marker) {
+            string path = FixtureLivenessPath(marker);
+            if (!File.Exists(path)) File.WriteAllText(path, "");
+        }
         void MaintainLiveness() {
 '@
-    $source = Replace-Exactly $source 'if (!liveness.Advance(now, eligible)) {' @'
+    $source = Replace-Exactly $source @'
+            if (!liveness.Advance(now, eligible)) {
+                CancelProbe();
+'@ @'
 // Inject the gap on the tick after a real miss, without waiting for
             // the next status heartbeat or racing the remaining miss window.
             bool simulateSuspend = eligible && fixtureLivenessOffset == 0 && liveness.Misses > 0
                 && File.Exists(Path.Combine(launch.WorkingDirectory, "simulate-suspend"))
-                && File.Exists(Path.Combine(launch.WorkingDirectory, "stall-seen-" + child.Id));
+                && File.Exists(FixtureLivenessPath("stall-seen"));
             if (simulateSuspend) fixtureLivenessOffset = ShellLiveness.MaxTickGapMs + 1;
             now += fixtureLivenessOffset;
             if (!liveness.Advance(now, eligible)) {
+                CancelProbe();
+                if (readiness.Paused) MarkFixtureLiveness("pause-seen");
                 if (simulateSuspend && liveness.Misses == 0 && liveness.Nonce == null && !liveness.Frozen)
-                    File.WriteAllText(Path.Combine(launch.WorkingDirectory, "gap-seen"), "reset");
+                    MarkFixtureLiveness("gap-seen");
+'@
+    $source = Replace-Exactly $source 'liveness.Accept(probeOutput.Result.Trim());' @'
+                    if (liveness.Accept(probeOutput.Result.Trim()) && File.Exists(FixtureLivenessPath("observe-resume")))
+                        MarkFixtureLiveness("resume-seen");
+'@
+    $source = Replace-Exactly $source 'liveness.Expire(now);' @'
+            // Keep a real job-owned probe pending until the Quit test drives
+            // recovery. Tick still handles the recovery event and cancellation.
+            if (probe != null && !probeExpired && !probe.HasExited && liveness.Nonce != null
+                && File.Exists(FixtureLivenessPath("observe-quit-probe")) && File.Exists(FixtureLivenessPath("stall-seen"))) {
+                string path = Path.Combine(launch.WorkingDirectory, "quit-probe-" + probe.Id);
+                if (!File.Exists(path)) File.WriteAllText(path, "");
+                return;
+            }
+            liveness.Expire(now);
+'@
+    $source = Replace-Exactly $source @'
+            if (liveness.Frozen && SupervisorSession.Updating(launch.InstallLockKey)) {
+                liveness.Reset(now);
+                CancelProbe();
+'@ @'
+            if (liveness.Frozen && SupervisorSession.Updating(launch.InstallLockKey)) {
+                liveness.Reset(now);
+                CancelProbe();
+                MarkFixtureLiveness("update-veto-seen");
+'@
+    $source = Replace-Exactly $source 'if (!control.Send(new { v = 1, type = "ping", nonce })) liveness.Reset(now);' @'
+                if (!control.Send(new { v = 1, type = "ping", nonce })) liveness.Reset(now);
+                else File.WriteAllText(Path.Combine(launch.WorkingDirectory, "pipe-ping-" + nonce), "");
 '@
     # Never broadcast to the desktop, even on the worker. Send to exactly the
     # three hidden fixture recipients instead, preserving serial timeout cost.
@@ -260,12 +329,20 @@ public static class HungExplorerFixture {
         IntPtr result;
         if (call.Try(delegate { return SendMessage(window, 0x8001, IntPtr.Zero, IntPtr.Zero); }, out result)
             && result.ToInt64() == 42) File.WriteAllText(Path.Combine(directory, "fake-retried"), "ok");
-        // Simulate an unforeseen synchronous call outside the new guard too.
-        if (File.Exists(Path.Combine(directory, "block-supervisor")))
-            SendMessage(window, 0x8001, IntPtr.Zero, IntPtr.Zero);
+    }
+    public static void BlockWithProbe(string directory, int probePid) {
+        if (!File.Exists(Path.Combine(directory, "block-supervisor"))) return;
+        var window = new IntPtr(Int64.Parse(File.ReadAllText(Path.Combine(directory, "fake-window.txt"))));
+        // Enter the synchronous call only after the watchdog owns a probe.
+        File.WriteAllText(Path.Combine(directory, "blocked-probe-" + probePid), "");
+        SendMessage(window, 0x8001, IntPtr.Zero, IntPtr.Zero);
     }
 }
 public sealed class Supervisor : NativeWindow, IDisposable {
+'@
+    $source = Replace-Exactly $source 'probeOutput = candidate.StandardOutput.ReadToEndAsync();' @'
+                probeOutput = candidate.StandardOutput.ReadToEndAsync();
+                HungExplorerFixture.BlockWithProbe(launch.WorkingDirectory, candidate.Id);
 '@
     # Exercise the real dead-HWND selection, but intercept the native remove.
     # This test never queries the real AppBar journal or sends ABM_REMOVE.
@@ -548,7 +625,8 @@ function Invoke-PipeCase([string]$Mode) {
             Assert ($welcome.v -eq 1 -and $welcome.hideTaskbar -and -not $welcome.taskbarTakenOver -and
                 $welcome.explorerPid -eq $taskbar.Id -and $welcome.explorerEpoch -gt 0 -and
                 $welcome.explorerHwnd -eq [long](Get-Content -LiteralPath (Join-Path $case 'taskbar-ready') -Raw)) 'Welcome had incorrect takeover or Explorer identity.'
-            Assert ((Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'starting') 'The handshake alone made the child ready.'
+            $s = Read-CaelestiaSupervisorStatus $statusPath
+            Assert ($s.phase -in @('starting', 'waiting-ready') -and -not $s.shellReady) 'The handshake alone made the child ready.'
             [IO.File]::WriteAllText((Join-Path $case 'pipe-ready'), 'ready')
             Wait-Until {
                 $s = Read-CaelestiaSupervisorStatus $statusPath
@@ -569,17 +647,25 @@ function Invoke-PipeCase([string]$Mode) {
             Assert (@(Get-PipeEvents $case 'takeover' | Where-Object takenOver).Count -ge 1) 'Takeover transition was not sent.'
 
             [IO.File]::WriteAllText((Join-Path $case 'pipe-pause'), 'pause')
-            Wait-Until { -not (Test-Path -LiteralPath (Join-Path $case 'pipe-pause')) } 'Child did not send pipe pause.'
-            Start-Sleep -Milliseconds 750
-            $before = Get-Content -LiteralPath (Join-Path $case 'pipe-pongs') -Raw
+            Wait-Until { Test-Path -LiteralPath (Join-Path $case "pause-seen-$owner") } 'Supervisor did not apply pipe pause.'
+            $sent = [IO.Directory]::GetFiles($case, 'pipe-ping-*').Length
             Start-Sleep -Milliseconds 1000
-            Assert ((Get-Content -LiteralPath (Join-Path $case 'pipe-pongs') -Raw) -eq $before) 'Probes continued while paused over the pipe.'
+            Assert ([IO.Directory]::GetFiles($case, 'pipe-ping-*').Length -eq $sent) 'Probes continued while paused over the pipe.'
+            $before = [IO.Directory]::GetFiles($case, 'pipe-pong-*').Length
             [IO.File]::WriteAllText((Join-Path $case 'pipe-resume'), 'active')
-            Wait-Until { (Get-Content -LiteralPath (Join-Path $case 'pipe-pongs') -Raw) -ne $before } 'Pipe active did not resume GUI probes.'
+            Wait-Until {
+                [IO.Directory]::GetFiles($case, 'pipe-ping-*').Length -gt $sent -and
+                [IO.Directory]::GetFiles($case, 'pipe-pong-*').Length -gt $before
+            } 'Pipe active did not resume GUI probes.'
             [IO.File]::WriteAllText((Join-Path $case 'stall'), 'stall')
+            Wait-Until { Test-Path -LiteralPath (Join-Path $case 'pipe-stall-seen') } 'Pipe fixture did not acknowledge the stall.'
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).livenessMisses -gt 0 } 'The unpumped fixture still answered pipe pings.'
+            $before = [IO.Directory]::GetFiles($case, 'pipe-pong-*').Length
             Remove-Item -LiteralPath (Join-Path $case 'stall')
-            Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).livenessMisses -eq 0 } 'A resumed GUI did not clear pipe misses.'
+            Wait-Until {
+                [IO.Directory]::GetFiles($case, 'pipe-pong-*').Length -gt $before -and
+                (Read-CaelestiaSupervisorStatus $statusPath).livenessMisses -eq 0
+            } 'A resumed GUI did not clear pipe misses.'
 
             [IO.File]::WriteAllText((Join-Path $case 'taskbars-stop'), 'stop')
             Assert ($taskbar.WaitForExit(2000)) 'Original pipe taskbar did not stop.'
@@ -847,25 +933,30 @@ if (Test-Path -LiteralPath $order) {
             $owned = [Diagnostics.Process]::GetProcessById($status.shellPid)
             $null = $owned.Handle
             $children.Add($owned)
+            $pendingQuitProbe = $null
             if ($mode -like 'liveness-*') {
                 if ($mode -eq 'liveness-legacy') {
                     # Past the six-miss fixture detection window: a wrongful
                     # freeze judgment would already have restarted the child.
-                    Start-Sleep -Milliseconds 2500
+                    Start-Sleep -Milliseconds 3500
                     $s = Read-CaelestiaSupervisorStatus $statusPath
                     Assert (-not $s.livenessSupported -and -not $s.shellFrozen -and $s.shellPid -eq $owned.Id) 'Legacy shell was judged frozen.'
                 } else {
-                    Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).livenessSupported } 'GUI probe never armed.'
+                    Wait-Until {
+                        $s = Read-CaelestiaSupervisorStatus $statusPath
+                        $s.shellPid -eq $owned.Id -and $s.livenessSupported
+                    } "$mode`: GUI probe never armed for $($owned.Id)."
                     if ($mode -eq 'liveness-suspend') {
                         [IO.File]::WriteAllText((Join-Path $case 'simulate-suspend'), 'gap after first miss')
                     }
-                    $stall = Join-Path $case "stall-$($owned.Id)"
-                    $stallSeen = Join-Path $case "stall-seen-$($owned.Id)"
-                    [IO.File]::WriteAllText($stall, 'stall')
-                    Wait-Until {
-                        if ($owned.HasExited) { throw "$mode`: fake GUI $($owned.Id) exited before acknowledging the stall." }
-                        Test-Path -LiteralPath $stallSeen
-                    } "$mode`: fake GUI $($owned.Id) did not acknowledge the stall."
+                    if ($mode -eq 'liveness-pause') {
+                        [IO.File]::WriteAllText((Join-Path $case 'pause-shell'), 'pause')
+                        Wait-Until { Test-Path -LiteralPath (Join-Path $case "pause-seen-$($owned.Id)") } 'Supervisor did not apply the GUI pause.'
+                    }
+                    if ($mode -eq 'liveness-quit') {
+                        [IO.File]::WriteAllText((Join-Path $case "observe-quit-probe-$($owned.Id)"), '')
+                    }
+                    if ($mode -ne 'liveness-update') { $stall = Request-FixtureStall $case $owned $mode }
                     $freezeClock = [Diagnostics.Stopwatch]::StartNew()
                     if ($mode -in @('liveness-frozen', 'liveness-disabled')) {
                         if ($mode -eq 'liveness-frozen') {
@@ -879,6 +970,10 @@ if (Test-Path -LiteralPath $order) {
                             $owned = [Diagnostics.Process]::GetProcessById($s.shellPid)
                             $null = $owned.Handle
                             $children.Add($owned)
+                            Wait-Until {
+                                $s = Read-CaelestiaSupervisorStatus $statusPath
+                                $s.shellPid -eq $owned.Id -and $s.livenessSupported -and $s.livenessMisses -eq 0
+                            } 'The replacement GUI did not respond to its own probe.'
                         } else {
                             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).shellFrozen } 'Disabled automatic restart disabled detection too.' 6500
                             $s = Read-CaelestiaSupervisorStatus $statusPath
@@ -889,29 +984,38 @@ if (Test-Path -LiteralPath $order) {
                         try {
                             if ($mode -eq 'liveness-update') {
                                 $updateLock = [Threading.Mutex]::new($true, ('Local\CaelestiaInstall-' + $token))
-                                Start-Sleep -Milliseconds 2500
+                                $stall = Request-FixtureStall $case $owned $mode
+                                Wait-Until { Test-Path -LiteralPath (Join-Path $case "update-veto-seen-$($owned.Id)") } 'The held install lock did not veto a freeze.'
                             } elseif ($mode -eq 'liveness-pause') {
-                                [IO.File]::WriteAllText((Join-Path $case 'pause-shell'), 'pause')
+                                # Observe the ineligible GUI for a complete freeze window.
                                 Start-Sleep -Milliseconds 2500
+                                $s = Read-CaelestiaSupervisorStatus $statusPath
+                                Assert ($s.livenessMisses -eq 0 -and -not $s.shellFrozen) 'The paused GUI accumulated misses.'
                             } elseif ($mode -eq 'liveness-suspend') {
-                                Wait-Until { Test-Path -LiteralPath (Join-Path $case 'gap-seen') } 'Suspend gap did not clear the stalled GUI miss and probe.'
-                            } else { Start-Sleep -Milliseconds 1000 }
+                                Wait-Until { Test-Path -LiteralPath (Join-Path $case "gap-seen-$($owned.Id)") } 'Suspend gap did not clear the stalled GUI miss and probe.'
+                            } else {
+                                Wait-Until {
+                                    (Read-CaelestiaSupervisorStatus $statusPath).livenessMisses -gt 0
+                                } 'The stalled GUI did not miss a probe.'
+                            }
                             Assert (-not $owned.HasExited -and (Read-CaelestiaSupervisorStatus $statusPath).shellPid -eq $owned.Id) 'Recoverable or excluded stall restarted the child.'
+                            [IO.File]::WriteAllText((Join-Path $case "observe-resume-$($owned.Id)"), '')
                             Remove-Item -LiteralPath $stall
-                            [IO.File]::WriteAllText((Join-Path $case 'resume-shell'), 'resume')
+                            if ($mode -eq 'liveness-pause') { [IO.File]::WriteAllText((Join-Path $case 'resume-shell'), 'resume') }
                         } finally {
                             if ($updateLock) { $updateLock.ReleaseMutex(); $updateLock.Dispose() }
                         }
                         Wait-Until {
                             $s = Read-CaelestiaSupervisorStatus $statusPath
-                            $s.livenessMisses -eq 0 -and $s.phase -eq 'running'
+                            $s.livenessMisses -eq 0 -and $s.phase -eq 'running' -and $s.shellPid -eq $owned.Id -and
+                                (Test-Path -LiteralPath (Join-Path $case "resume-seen-$($owned.Id)"))
                         } 'Recovered GUI did not clear the miss window.'
                         # A wrongful restart needs six fresh misses; the wait
                         # covers that window with margin.
-                        Start-Sleep -Milliseconds 2200
+                        Start-Sleep -Milliseconds 3500
                         Assert (-not $owned.HasExited) 'Recovered GUI restarted after its reply.'
                     } else {
-                        Wait-Until { @(Get-ChildItem -LiteralPath $case -Filter 'probe-*').Count -gt 0 } 'Quit fixture had no pending GUI probe.'
+                        $pendingQuitProbe = Wait-FixtureProbe $case 'quit-probe' (Join-Path $prefix 'qs.exe')
                     }
                 }
                 Write-Output "PASS $mode`: GUI-thread probe, conservative recovery or exclusion."
@@ -972,27 +1076,8 @@ if (Test-Path -LiteralPath $order) {
                     # Retain an owned IPC client before freezing the owner.
                     # Closing the owner's probe job must reap it even though
                     # forced recovery cannot execute Supervisor.Dispose.
-                    $probeCapture = @{ Process = $null }
-                    Wait-Until {
-                        $candidate = @(Get-CimInstance Win32_Process -Filter ("ParentProcessId = " + $watchdog.Id) |
-                            Where-Object { $_.CommandLine -like '* call shell supervisorProbe *' })
-                        if ($candidate.Count) {
-                            try {
-                                $pending = [Diagnostics.Process]::GetProcessById($candidate[0].ProcessId)
-                                $null = $pending.Handle
-                                if (-not $pending.HasExited -and $pending.Path -eq (Join-Path $prefix 'qs.exe')) {
-                                    $probeCapture.Process = $pending
-                                    return $true
-                                }
-                                $pending.Dispose()
-                            } catch [ArgumentException] {}
-                        }
-                        return $false
-                    } 'Stuck supervisor fixture did not retain a pending probe.'
-                    $pendingProbe = $probeCapture.Process
-                    $children.Add($pendingProbe)
                     [IO.File]::WriteAllText((Join-Path $case 'block-supervisor'), 'block')
-                    Start-Sleep -Milliseconds 600
+                    $pendingProbe = Wait-FixtureProbe $case 'blocked-probe' (Join-Path $prefix 'qs.exe')
                     $supervisor = @(Get-CaelestiaSupervisors $profile)[0]
                     # Verify ownership rejection before exercising forced stop.
                     $wrong = [pscustomobject]@{ Process = $bystander; StatusPath = $statusPath }
@@ -1075,6 +1160,7 @@ if (Test-Path -LiteralPath $order) {
             Assert ($quit.ExitCode -eq 0) ("Quit failed: " + (Get-Content -LiteralPath (Join-Path $case 'quit.err') -Raw))
             Assert ($watchdog.WaitForExit(1000) -and $watchdog.ExitCode -eq 0) ("Supervisor did not exit successfully after Quit: " + $watchdog.ExitCode + ' ' + (Get-Content -LiteralPath (Join-Path $case 'watchdog.err') -Raw))
             Assert ($owned.HasExited) 'The owned child survived Quit.'
+            if ($pendingQuitProbe) { Assert ($pendingQuitProbe.WaitForExit(2000)) 'Quit orphaned its live IPC probe.' }
             Assert ($clock.ElapsedMilliseconds -lt $grace + 12000) 'Stop exceeded grace plus test startup/cleanup allowance.'
             $status = Read-CaelestiaSupervisorStatus $statusPath
             Assert ($status.phase -in @('recovered', 'clean-exit')) 'Quit skipped the normal restore/exit path.'
@@ -1172,7 +1258,7 @@ try {
     $ast = [Management.Automation.Language.Parser]::ParseInput(
         [IO.File]::ReadAllText($lane.TestFile), [ref]$tokensAst, [ref]$errorsAst)
     if ($errorsAst.Count) { throw 'Lane could not parse the fixture file.' }
-    $wanted = @('Replace-Exactly', 'Start-FixtureProcess', 'Wait-Until', 'Get-PipeEvents',
+    $wanted = @('Replace-Exactly', 'Start-FixtureProcess', 'Wait-Until', 'Request-FixtureStall', 'Wait-FixtureProbe', 'Get-PipeEvents',
         'Invoke-TaskbarsCase', 'Invoke-PipeCase', 'Invoke-ReadinessCase', 'Invoke-ModeCase')
     foreach ($fn in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
         if ($wanted -contains $fn.Name) { Invoke-Expression $fn.Extent.Text }
@@ -1189,8 +1275,12 @@ try {
     }
     $exitCode = 0
 } catch {
-    Write-Output ("FAIL supervisor fixture: " + $_.Exception.Message + " [line " + $_.InvocationInfo.ScriptLineNumber + ": " + $_.InvocationInfo.Line.Trim() + "]")
+    Write-Output ("FAIL supervisor fixture ($step): " + $_.Exception.Message + " [line " + $_.InvocationInfo.ScriptLineNumber + ": " + $_.InvocationInfo.Line.Trim() + "]")
     if ($statusPath -and (Test-Path -LiteralPath $statusPath)) { Get-Content -LiteralPath $statusPath }
+    if ($statusPath) {
+        $shellError = Join-Path (Split-Path -Parent $statusPath) 'shell.err'
+        if (Test-Path -LiteralPath $shellError) { Get-Content -LiteralPath $shellError }
+    }
     if ($case) {
         foreach ($log in @('watchdog.out', 'watchdog.err', 'quit.err')) {
             $path = Join-Path $case $log
@@ -1622,13 +1712,12 @@ public static class SupervisorStopFixture {
             using (var journalOnly = new LeaseWindow())
             using (var journalAndPipe = new LeaseWindow()) {
                 var seenWelcome = false;
-                int pongs = 0;
                 while (!File.Exists("pipe-exit")) {
                     Application.DoEvents();
                     string frame = null;
                     if (!File.Exists("stall")) {
                         lock (queue) { if (queue.Count != 0) frame = queue.Dequeue(); }
-                    }
+                    } else if (!File.Exists("pipe-stall-seen")) File.WriteAllText("pipe-stall-seen", "");
                     if (frame != null) {
                         var kind = Regex.Match(frame, "\"type\":\"([a-z_]+)\"").Groups[1].Value;
                         if (!seenWelcome && kind != "welcome") return 83;
@@ -1637,7 +1726,7 @@ public static class SupervisorStopFixture {
                             string nonce = Regex.Match(frame, "\"nonce\":\"([0-9a-f]+)\"").Groups[1].Value;
                             if (nonce.Length == 0) return 84;
                             output.WriteLine("{\"v\":1,\"type\":\"pong\",\"nonce\":\"" + nonce + "\"}");
-                            File.WriteAllText("pipe-pongs", (++pongs).ToString());
+                            File.WriteAllText("pipe-pong-" + nonce, "");
                         } else File.AppendAllText("pipe-events.jsonl", frame + "\n");
                     }
                     if (seenWelcome && File.Exists("pipe-ready")) {
