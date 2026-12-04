@@ -1,0 +1,2 @@
+module qs
+singleton Weather 1.0 Weather.qml
