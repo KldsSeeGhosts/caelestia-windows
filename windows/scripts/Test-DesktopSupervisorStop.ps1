@@ -134,12 +134,20 @@ function New-PatchedSupervisorSource([string]$Token, [string]$CaseRoot) {
         $source = Replace-Exactly $source $pair[0] $pair[1]
     }
     Assert ($source.Contains('RequiredMisses = 6') -and $source.Contains('MaxTickGapMs = 5000')) 'Production freeze safeguards changed.'
-    $source = Replace-Exactly $source `
-        'return (long)(Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency);' `
-        'return (long)(Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency) + (File.Exists("clock-gap") ? 6000 : 0);'
+    $source = Replace-Exactly $source 'void MaintainLiveness() {' @'
+long fixtureLivenessOffset;
+        void MaintainLiveness() {
+'@
     $source = Replace-Exactly $source 'if (!liveness.Advance(now, eligible)) {' @'
-if (!liveness.Advance(now, eligible)) {
-                if (File.Exists(Path.Combine(launch.WorkingDirectory, "clock-gap")))
+// Inject the gap on the tick after a real miss, without waiting for
+            // the next status heartbeat or racing the remaining miss window.
+            bool simulateSuspend = eligible && fixtureLivenessOffset == 0 && liveness.Misses > 0
+                && File.Exists(Path.Combine(launch.WorkingDirectory, "simulate-suspend"))
+                && File.Exists(Path.Combine(launch.WorkingDirectory, "stall-seen"));
+            if (simulateSuspend) fixtureLivenessOffset = ShellLiveness.MaxTickGapMs + 1;
+            now += fixtureLivenessOffset;
+            if (!liveness.Advance(now, eligible)) {
+                if (simulateSuspend && liveness.Misses == 0 && liveness.Nonce == null && !liveness.Frozen)
                     File.WriteAllText(Path.Combine(launch.WorkingDirectory, "gap-seen"), "reset");
 '@
     # Never broadcast to the desktop, even on the worker. Send to exactly the
@@ -831,7 +839,11 @@ if (Test-Path -LiteralPath $order) {
                     Assert (-not $s.livenessSupported -and -not $s.shellFrozen -and $s.shellPid -eq $owned.Id) 'Legacy shell was judged frozen.'
                 } else {
                     Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).livenessSupported } 'GUI probe never armed.'
+                    if ($mode -eq 'liveness-suspend') {
+                        [IO.File]::WriteAllText((Join-Path $case 'simulate-suspend'), 'gap after first miss')
+                    }
                     [IO.File]::WriteAllText((Join-Path $case 'stall'), 'stall')
+                    Wait-Until { Test-Path -LiteralPath (Join-Path $case 'stall-seen') } 'Fake GUI did not stop pumping.'
                     $freezeClock = [Diagnostics.Stopwatch]::StartNew()
                     if ($mode -in @('liveness-frozen', 'liveness-disabled')) {
                         if ($mode -eq 'liveness-frozen') {
@@ -860,10 +872,7 @@ if (Test-Path -LiteralPath $order) {
                                 [IO.File]::WriteAllText((Join-Path $case 'pause-shell'), 'pause')
                                 Start-Sleep -Milliseconds 2500
                             } elseif ($mode -eq 'liveness-suspend') {
-                                Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).livenessMisses -gt 0 } 'Suspend fixture had no pending misses.'
-                                [IO.File]::WriteAllText((Join-Path $case 'clock-gap'), 'gap')
-                                Wait-Until { Test-Path -LiteralPath (Join-Path $case 'gap-seen') } 'Suspend gap did not reset the policy.' 1000
-                                Start-Sleep -Milliseconds 500
+                                Wait-Until { Test-Path -LiteralPath (Join-Path $case 'gap-seen') } 'Suspend gap did not clear the stalled GUI miss and probe.'
                             } else { Start-Sleep -Milliseconds 1000 }
                             Assert (-not $owned.HasExited -and (Read-CaelestiaSupervisorStatus $statusPath).shellPid -eq $owned.Id) 'Recoverable or excluded stall restarted the child.'
                             Remove-Item -LiteralPath (Join-Path $case 'stall')
@@ -1460,6 +1469,20 @@ public sealed class FakeTaskbarWindow : IDisposable {
     public void Dispose() { DestroyWindow(window); GC.KeepAlive(proc); }
 }
 public static class SupervisorStopFixture {
+    internal static void PublishFile(string path, string text) {
+        // Readers poll by name. Publish only after closing the writer, so
+        // they never see an empty or write-locked request/reply/ready file.
+        string staged = "." + path + ".tmp";
+        File.WriteAllText(staged, text);
+        File.Move(staged, path);
+    }
+    static void EchoProbes() {
+        foreach (string request in Directory.GetFiles(".", "probe-*")) {
+            string nonce = File.ReadAllText(request);
+            PublishFile("reply-" + nonce, nonce);
+            File.Delete(request);
+        }
+    }
     sealed class LeaseWindow : NativeWindow, IDisposable {
         public LeaseWindow() {
             CreateHandle(new CreateParams { Caption = "hidden lease fixture", Style = unchecked((int)0x80000000), ExStyle = 0x08000080 });
@@ -1496,12 +1519,7 @@ public static class SupervisorStopFixture {
                 Console.Out.Flush();
                 while (!File.Exists("pipe-exit")) {
                     Application.DoEvents();
-                    foreach (string request in Directory.GetFiles(".", "probe-*")) {
-                        string nonce = File.ReadAllText(request);
-                        if (nonce.Length == 0) continue;
-                        File.WriteAllText("reply-" + nonce, nonce);
-                        File.Delete(request);
-                    }
+                    EchoProbes();
                     Thread.Sleep(10);
                 }
                 return 0;
@@ -1616,16 +1634,11 @@ public static class SupervisorStopFixture {
             // Only this STA message-pump timer may echo a probe. The process
             // stays alive while "stall" prevents pumping, just like a frozen GUI.
             var guiProbe = new System.Windows.Forms.Timer { Interval = 10 };
-            guiProbe.Tick += delegate {
-                foreach (string request in Directory.GetFiles(".", "probe-*")) {
-                    string nonce = File.ReadAllText(request);
-                    File.WriteAllText("reply-" + nonce, nonce);
-                    File.Delete(request);
-                }
-            };
+            guiProbe.Tick += delegate { EchoProbes(); };
             if (mode.StartsWith("liveness-") && mode != "liveness-legacy") guiProbe.Start();
             while (true) {
                 if (!File.Exists("stall")) Application.DoEvents();
+                else if (!File.Exists("stall-seen")) File.WriteAllText("stall-seen", "stalled");
                 if (File.Exists("pause-shell")) {
                     Console.WriteLine("  INFO qml: CAELESTIA_SHELL_PAUSED");
                     Console.Out.Flush();
@@ -1659,7 +1672,7 @@ public static class SupervisorStopFixture {
         if (args.Length >= 2 && args[args.Length - 2] == "supervisorProbe") {
             if (mode.StartsWith("pipe-")) File.AppendAllText(Path.Combine(prefix, "legacy-probes.txt"), "probe\n");
             string nonce = args[args.Length - 1];
-            File.WriteAllText("probe-" + nonce, nonce);
+            PublishFile("probe-" + nonce, nonce);
             while (!File.Exists("reply-" + nonce)) Thread.Sleep(10);
             Console.WriteLine(File.ReadAllText("reply-" + nonce));
             return 0;
