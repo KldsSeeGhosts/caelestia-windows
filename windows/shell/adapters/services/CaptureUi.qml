@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Caelestia
+import Caelestia.Windows
 import qs.services
 import "../modules/areapicker/CaptureLogic.js" as Logic
 
@@ -24,8 +25,51 @@ Singleton {
     property var thumbnails: null
     property var pending: null
     property double pendingSince
+    property var retiredPreviewFiles: []
 
     readonly property bool shellAvailable: picker !== null
+
+    // The old engine stops its timers during a soft reload. Pass only the
+    // exact paths it owns, so the new engine can retry after its images close.
+    PersistentProperties {
+        reloadableId: "capture-preview-cleanup"
+        property string previewPaths: root.previewPathsForReload()
+
+        onReloaded: {
+            root.retirePreviewFiles(JSON.parse(previewPaths));
+            previewPaths = Qt.binding(() => root.previewPathsForReload());
+        }
+    }
+
+    function previewPathsForReload(): string {
+        const owned = thumbnails?.ownedPreviewFiles ?? [];
+        return JSON.stringify(owned.concat(retiredPreviewFiles.map(file => file.path)));
+    }
+
+    // Qt may still be decoding a PNG on a worker when its card is destroyed.
+    function retirePreviewFiles(paths: var): void {
+        if (!paths.length)
+            return;
+        const next = retiredPreviewFiles.slice();
+        const known = new Set(next.map(file => file.path));
+        const deadline = Date.now() + 5000;
+        for (const path of new Set(paths)) {
+            if (!known.has(path))
+                next.push({path, deadline});
+        }
+        retiredPreviewFiles = next.slice(-30);
+    }
+
+    Timer {
+        interval: 100
+        repeat: true
+        running: root.retiredPreviewFiles.length > 0
+        onTriggered: {
+            const now = Date.now();
+            root.retiredPreviewFiles = root.retiredPreviewFiles.filter(file =>
+                WindowsFiles.isFile(file.path) && !CUtils.removeCaptureTemp(file.path) && now < file.deadline);
+        }
+    }
 
     // `name` is the upstream picker function: open, openFreeze, openClip or
     // openFreezeClip. All four honor Quick Capture settings.
