@@ -33,9 +33,8 @@ import "../../utils/FileUrls.js" as FileUrls
 // has the same exact-path scheme as the hand-over files (CUtils.newCaptureTempPath),
 // belongs to the preview alone and is deleted when the preview goes away. If a
 // viewer holds it open, its path goes on a retry list owned by this scope and
-// is tried again on a timer and at the next capture. A shell reload drops that
-// list, and a crash can leave one caelestia-clipboard-*.png behind, as it can
-// for the picker.
+// is tried again on a timer and at the next capture. CaptureUi retries the
+// exact paths that may still be locked when this scope goes away.
 //
 // Drag files. A saved capture is dragged from its saved file. A copy-only capture
 // is dragged from a file of its own, made on its first drag in a directory of its
@@ -90,7 +89,6 @@ Scope {
     property int lastId
     property int detachedCopy
     // Preview files that could not be deleted yet (a viewer holds them open).
-    // Not saved anywhere: a shell reload forgets them.
     property var pendingTemps: []
     property int pendingLimit: 20
     // How many paths were dropped from a full list.
@@ -120,6 +118,10 @@ Scope {
     // The panel windows, one per screen that has previews.
     readonly property var windows: panels.instances
     readonly property var activeScreens: Array.from(screenList).filter(screen => entries.some(entry => entry.screen === screen.name))
+    // Native capture owns unfinished PNGs, including across a reload.
+    readonly property var ownedPreviewFiles: pendingTemps.concat(
+        entries.filter(entry => entry.temp && !entry.outputPending).map(entry => entry.temp),
+        pins.map(pin => pin.path))
 
     // `info` is { screen, width, height, dpr }: the screen name, the saved image
     // size in physical pixels and the screen's device pixel ratio.
@@ -647,8 +649,7 @@ Scope {
     }
 
     // Tries every file on the retry list again. It runs on a timer while the list
-    // is not empty and whenever a new capture arrives. A shell reload drops the
-    // list, so a file still locked at that moment stays in the temp directory.
+    // is not empty and whenever a new capture arrives.
     function retryTemps(): void {
         if (pendingTemps.length === 0)
             return;
@@ -944,6 +945,7 @@ Scope {
         for (const pin of pins)
             deleteTemp(pin.path);
         retryTemps();
+        CaptureUi.retirePreviewFiles(pendingTemps);
         // Nothing is dragged any more, so no drag file has to wait.
         removeAllDragFiles();
     }

@@ -1447,10 +1447,13 @@ ShellRoot {
         check(WindowsFiles.isFile(temp), "with a preview file");
         extra.destroy();
         waitFor(() => CaptureUi.thumbnails === null, () => {
-            check(!WindowsFiles.isFile(temp), "destroying the instance deletes the preview file");
-            check(CaptureUi.thumbnails === null, "and unregisters it");
-            CaptureUi.thumbnails = thumbs;
-            lockStep();
+            check(CaptureUi.thumbnails === null, "destroying the instance unregisters it");
+            // The async image loader can still be closing its file handle.
+            waitFor(() => !WindowsFiles.isFile(temp), () => {
+                check(!WindowsFiles.isFile(temp), "destroying the instance deletes the preview file");
+                CaptureUi.thumbnails = thumbs;
+                lockStep();
+            }, "destroyed thumbnails instance to release its preview file");
         }, "destroyed thumbnails instance to unregister");
     }
 
@@ -1602,7 +1605,8 @@ ShellRoot {
         }));
     }
 
-    // A reload forgets the list, but still makes one last attempt.
+    // Hold the preview without delete sharing through teardown so the
+    // retired file must be retried after the thumbnail scope goes away.
     function reloadWithLock(): void {
         const extra = extraThumbnails.createObject(root);
         check(extra.addCopy(info(), savedPath), "a new instance holds a copy-only thumbnail");
@@ -1612,12 +1616,12 @@ ShellRoot {
             waitFor(() => CaptureUi.thumbnails === null, () => {
                 check(WindowsFiles.isFile(temp), "a file that is still locked when the shell reloads stays");
                 letGo(() => step(() => {
-                    // The file belongs to the temp scheme, so a later cleanup
-                    // (here the fixture's) can remove it.
-                    check(CUtils.removeCaptureTemp(temp) === true && !WindowsFiles.isFile(temp), "and can be removed once released");
-                    CaptureUi.thumbnails = thumbs;
-                    thumbs.retryInterval = 30000;
-                    finalStep();
+                    waitFor(() => !WindowsFiles.isFile(temp), () => {
+                        check(!WindowsFiles.isFile(temp), "teardown cleanup deletes the preview after the handle closes");
+                        CaptureUi.thumbnails = thumbs;
+                        thumbs.retryInterval = 30000;
+                        finalStep();
+                    }, "teardown cleanup to delete the released preview file");
                 }));
             }, "destroyed thumbnails instance to unregister");
         }));
