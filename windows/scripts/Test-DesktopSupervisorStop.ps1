@@ -275,10 +275,29 @@ foreach (var path in Directory.GetFiles(Environment.CurrentDirectory, "slow-read
             }
 '@ @'
             PersistMissingTaskbarFlags();
-            if (saved.TaskbarFlagsSaved) Native.EnableTaskbarAutoHide();
+            if (saved.TaskbarFlagsSaved) {
+                var durable = Native.LoadSnapshot(Path.Combine(launch.StateDirectory, "desktop-before.json"));
+                if (!durable.TaskbarFlagsSaved || durable.TaskbarFlags != saved.TaskbarFlags)
+                    throw new Exception("Auto-hide enabled before the original flags were saved.");
+                Native.EnableTaskbarAutoHide();
+            }
+'@
+    $source = Replace-Exactly $source '                process.Start();' @'
+                string flags = Path.Combine(launch.WorkingDirectory, "fixture-taskbar-flags");
+                File.AppendAllText(Path.Combine(launch.StateDirectory, "flags-at-launch.txt"),
+                    (File.Exists(flags) ? File.ReadAllText(flags) : "1") + "\n");
+                process.Start();
 '@
     $source = Replace-Exactly $source 'RestoreDesktop(saved, owner, true, true);' `
         'ExplorerWorkDeferred = false; RestoreTaskbarAutoHide(saved);'
+    $source = Replace-Exactly $source 'RestoreDesktop(saved, owner, workAreas, taskbars, autoHideIfOwned);' @'
+            ExplorerWorkDeferred = false;
+            if (taskbars || (autoHideIfOwned && OwnsTaskbarAutoHide())) RestoreTaskbarAutoHide(saved);
+            if (taskbars) {
+                RestoreSecondaryTaskbars(saved);
+                TaskbarEventFixture.Restore(Environment.CurrentDirectory, saved);
+            }
+'@
     $source = Replace-Exactly $source @'
             using (var key = Registry.CurrentUser.OpenSubKey(ExplorerAdvanced)) {
                 var value = key == null ? null : key.GetValue("MMTaskbarEnabled");
@@ -307,16 +326,19 @@ foreach (var path in Directory.GetFiles(Environment.CurrentDirectory, "slow-read
         'Native.SuppressSecondaryTaskbars(saved, SaveSnapshot); File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "secondary\n");'
     $source = Replace-Exactly $source 'Native.Hide(recordUnchanged);' `
         'File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "hide\n"); Native.Hide(recordUnchanged);'
-    $source = Replace-Exactly $source 'if (!isolatedTest) Native.RestoreOwned(saved, -1, false, true);' `
-        'Native.RestoreSecondaryTaskbars(saved); Native.RestoreTaskbarAutoHide(saved); TaskbarEventFixture.Restore(launch.WorkingDirectory, saved); File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "release\n");'
+    $source = Replace-Exactly $source 'if (!isolatedTest) Native.RestoreOwned(saved, -1, false, taskbarsChanged, preparingTaskbar);' `
+        'Native.RestoreOwned(saved, -1, false, taskbarsChanged, preparingTaskbar);'
     $source = Replace-Exactly $source @'
-                if (!isolatedTest)
-                    Native.RestoreOwned(saved, -1, false, true);
+            RestoreTaskbarState();
+            if (!taskbarRestorePending) taskbarsChanged = preparingTaskbar = false;
 '@ @'
-                Native.RestoreSecondaryTaskbars(saved);
-                Native.RestoreTaskbarAutoHide(saved);
-                TaskbarEventFixture.Restore(launch.WorkingDirectory, saved);
-                File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "session-end\n");
+            RestoreTaskbarState();
+            if (taskbarsChanged) File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "release\n");
+            if (!taskbarRestorePending) taskbarsChanged = preparingTaskbar = false;
+'@
+    $source = Replace-Exactly $source '                RestoreTaskbarState();' @'
+                RestoreTaskbarState();
+                if (taskbarsChanged) File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "session-end\n");
 '@
     # Deliver the test through the message pump without depending on Windows
     # allowing one application to send another app's system session messages.
@@ -337,9 +359,13 @@ foreach (var path in Directory.GetFiles(Environment.CurrentDirectory, "slow-read
         'Explorer(owner);'
     # Keep the production cleanup order, replacing only the desktop mutation.
     # The real owner-filtered parked-window rescue still follows this marker.
-    $source = Replace-Exactly $source `
-        'if (!isolatedTest) Native.RestoreOwned(saved, ownedPid, launch.RestoreWorkAreas, tookOver || adoptedUncleanBaseline);' `
-        'if (tookOver || adoptedUncleanBaseline) { Native.RestoreTaskbarAutoHide(saved); TaskbarEventFixture.Restore(launch.WorkingDirectory, saved); } File.AppendAllText(Path.Combine(launch.StateDirectory, "restore-order.txt"), "desktop\n");'
+    $source = Replace-Exactly $source @'
+                if (!isolatedTest)
+                    Native.RestoreOwned(saved, ownedPid, launch.RestoreWorkAreas, tookOver || adoptedUncleanBaseline, preparingTaskbar);
+'@ @'
+                Native.RestoreOwned(saved, ownedPid, launch.RestoreWorkAreas, tookOver || adoptedUncleanBaseline, preparingTaskbar);
+                File.AppendAllText(Path.Combine(launch.StateDirectory, "restore-order.txt"), "desktop\n");
+'@
     # A crash that restarts releases only the dead shell's AppBars: no full
     # desktop restore and no parked-window rescue before the new shell.
     $source = Replace-Exactly $source `
@@ -820,6 +846,10 @@ function Invoke-PipeCase([string]$Mode) {
             finally { $journal.Dispose() }
             [IO.File]::WriteAllText((Join-Path $case 'taskbars-stop'), 'stop')
             Assert ($taskbar.WaitForExit(2000)) 'Replacement pipe taskbar did not stop.'
+        } else {
+            Assert (-not (Test-Path -LiteralPath (Join-Path $case 'fixture-taskbar-writes')) -and
+                -not (Test-Path -LiteralPath (Join-Path $case 'fixture-auto-hide-owned'))) `
+                'Startup or takeover wrote to an already-enabled user setting.'
         }
         Write-Output "PASS $mode`: v1 pipe lifecycle, liveness and cleanup or clean legacy fallback."
 }
@@ -833,14 +863,19 @@ function Invoke-ReadinessCase([string]$Mode) {
         [IO.Directory]::CreateDirectory($state) | Out-Null
         $flags = Join-Path $case 'fixture-taskbar-flags'
         $marker = Join-Path $case 'fixture-auto-hide-owned'
+        $writes = Join-Path $case 'fixture-taskbar-writes'
+        $flagsAtLaunch = Join-Path $state 'flags-at-launch.txt'
+        [IO.File]::WriteAllText($flags, '4')
         if ($mode -eq 'controlled') {
             $prior = Join-Path $profile 'runtime\supervisor-prior'
             [IO.Directory]::CreateDirectory($prior) | Out-Null
             [IO.File]::WriteAllText((Join-Path $prior 'desktop-before.json'), '{"TaskbarFlags":2,"TaskbarFlagsSaved":true}')
-            [IO.File]::WriteAllText($flags, '4')
         }
-        Copy-Item -LiteralPath $fake -Destination (Join-Path $prefix 'qs.exe')
-        [IO.File]::WriteAllText((Join-Path $prefix 'mode.txt'), $mode)
+        if ($mode -ne 'launch-error') {
+            Copy-Item -LiteralPath $fake -Destination (Join-Path $prefix 'qs.exe')
+        }
+        $childMode = if ($mode -eq 'stop-before-ready') { 'never-ready' } else { $mode }
+        [IO.File]::WriteAllText((Join-Path $prefix 'mode.txt'), $childMode)
         $taskbar = Start-FixtureProcess $fake '--taskbar' $case (Join-Path $case 'taskbar')
         Wait-Until { Test-Path -LiteralPath (Join-Path $case 'taskbar-ready') } 'Readiness taskbar did not start.'
         [IO.File]::WriteAllText((Join-Path $case 'taskbar-show-0'), 'show')
@@ -869,7 +904,9 @@ function Invoke-ReadinessCase([string]$Mode) {
             $owned = [Diagnostics.Process]::GetProcessById((Read-CaelestiaSupervisorStatus $statusPath).shellPid)
             $null = $owned.Handle
             $children.Add($owned)
-            Assert (-not (Test-Path -LiteralPath $actions)) 'Takeover changed Explorer before readiness.'
+            Assert ((Get-Content -LiteralPath $flagsAtLaunch) -eq '5' -and (Test-Path -LiteralPath $marker)) `
+                'Auto-hide was not enabled before Process.Start.'
+            Assert (-not (Test-Path -LiteralPath $actions)) 'Taskbar suppression ran before readiness.'
             Assert ([Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true)) 'Taskbar hidden before readiness.'
             Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Invisible region applied before readiness.'
             # A slow first frame is not a fixed startup sleep.
@@ -914,6 +951,8 @@ function Invoke-ReadinessCase([string]$Mode) {
                 $s = Read-CaelestiaSupervisorStatus $statusPath
                 $s.phase -eq 'starting' -and $s.quickCrashes -eq 2
             } 'Backoff replacement did not publish starting.'
+            Assert (((Get-Content -LiteralPath $flagsAtLaunch) -join ',') -eq '5,5,3') `
+                'A restart did not enable auto-hide before Process.Start.'
             Assert ([Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true)) 'Backoff replacement hid Explorer before ready.'
             [IO.File]::WriteAllText((Join-Path $case 'ready-3'), 'draw')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running' } 'Backoff replacement did not report running.'
@@ -929,6 +968,9 @@ function Invoke-ReadinessCase([string]$Mode) {
             $owned = [Diagnostics.Process]::GetProcessById($s.shellPid)
             $null = $owned.Handle
             $children.Add($owned)
+            Assert ((Get-Content -LiteralPath $flagsAtLaunch) -eq '5' -and
+                ((Get-Content -LiteralPath $writes) -join ',') -eq '5,4' -and
+                -not (Test-Path -LiteralPath $marker)) 'Readiness timeout did not restore the flags without taking over.'
             Assert (@(Get-CaelestiaSupervisors $profile).Count -eq 1) 'Discovery lost a waiting-ready owner.'
             $heartbeat = $s.utc
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).utc -ne $heartbeat } 'Waiting-ready stopped heartbeating.'
@@ -956,8 +998,38 @@ function Invoke-ReadinessCase([string]$Mode) {
             $event = [Threading.EventWaitHandle]::OpenExisting($mutexName + '-Recovery')
             try { $null = $event.Set() } finally { $event.Dispose() }
             Assert ($watchdog.WaitForExit(12000)) 'Explicit stop of a late-ready child did not finish.'
-            Assert (-not (Test-Path -LiteralPath (Join-Path $case 'fixture-taskbar-writes')) -and
-                -not (Test-Path -LiteralPath $marker)) 'Takeover wrote to an already-enabled user setting.'
+            Assert (((Get-Content -LiteralPath $writes) -join ',') -eq '5,4,5,4' -and
+                -not (Test-Path -LiteralPath $marker)) 'Late readiness or clean stop did not reconcile auto-hide.'
+        } elseif ($mode -eq 'stop-before-ready') {
+            Wait-Until {
+                try { (Read-CaelestiaSupervisorStatus $statusPath).shellPid -gt 0 } catch { $false }
+            } 'Cold child did not start for pre-readiness session test.'
+            $owned = [Diagnostics.Process]::GetProcessById((Read-CaelestiaSupervisorStatus $statusPath).shellPid)
+            $null = $owned.Handle
+            $children.Add($owned)
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, 0x0011, $true)) `
+                'Could not send pre-readiness session query.'
+            Wait-Until { ([IO.File]::ReadAllText($flags) -eq '4') -and -not (Test-Path -LiteralPath $marker) } `
+                'Session query did not restore flags before readiness.'
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, 0x0016, $false)) `
+                'Could not cancel pre-readiness session end.'
+            Wait-Until { ([IO.File]::ReadAllText($flags) -eq '5') -and (Test-Path -LiteralPath $marker) } `
+                'Cancelled session end did not re-enable auto-hide for the starting child.'
+            $event = [Threading.EventWaitHandle]::OpenExisting($mutexName + '-Recovery')
+            try { $null = $event.Set() } finally { $event.Dispose() }
+            Assert ($watchdog.WaitForExit(12000) -and (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'recovered') `
+                'Explicit stop before readiness did not finish.'
+            Assert (((Get-Content -LiteralPath $writes) -join ',') -eq '5,4,5,4' -and
+                -not (Test-Path -LiteralPath $marker) -and -not (Test-Path -LiteralPath $actions)) `
+                'Stop before readiness did not restore only the owned preference.'
+        } elseif ($mode -eq 'launch-error') {
+            Assert ($watchdog.WaitForExit(25000)) 'Process.Start exception did not stop the supervisor.'
+            $s = Read-CaelestiaSupervisorStatus $statusPath
+            Assert ($s.phase -eq 'watchdog-error' -and -not $s.shellReady -and -not $s.taskbarTakenOver -and $watchdog.ExitCode -ne 0) `
+                'Process.Start exception did not report failed startup.'
+            Assert ((Get-Content -LiteralPath $flagsAtLaunch) -eq '5' -and ((Get-Content -LiteralPath $writes) -join ',') -eq '5,4' -and
+                -not (Test-Path -LiteralPath $marker) -and -not (Test-Path -LiteralPath $actions)) `
+                'Process.Start exception did not restore only the owned preference.'
         } else {
             Assert ($watchdog.WaitForExit(25000)) 'Exited unready child did not exhaust the failed-start policy.'
             $s = Read-CaelestiaSupervisorStatus $statusPath
@@ -965,6 +1037,9 @@ function Invoke-ReadinessCase([string]$Mode) {
             Assert (-not (Test-Path -LiteralPath $actions)) 'Never-ready child changed taskbars.'
             Assert (-not $s.shellReady -and -not $s.taskbarTakenOver) 'Failed start status claims readiness/takeover.'
             Assert (@(Get-Content -LiteralPath (Join-Path $prefix 'child-starts.txt')).Count -eq 3) 'Failed start did not use existing retry count.'
+            Assert (((Get-Content -LiteralPath $flagsAtLaunch) -join ',') -eq '5,5,5' -and
+                ((Get-Content -LiteralPath $writes) -join ',') -eq '5,4,5,4,5,4' -and
+                -not (Test-Path -LiteralPath $marker)) 'Early crashes did not restore the flags on retry and give-up.'
         }
         Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Terminal stop failed to restore the original taskbar.'
         Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Terminal stop changed the original taskbar region.'
@@ -2046,7 +2121,7 @@ try {
         Invoke-TaskbarsCase
         Invoke-AutoHideRecoveryCase
         foreach ($mode in @('pipe-valid', 'pipe-bad-token', 'pipe-wrong-pid')) { Invoke-PipeCase $mode }
-        foreach ($mode in @('controlled', 'never-ready', 'early-clean')) { Invoke-ReadinessCase $mode }
+        foreach ($mode in @('controlled', 'never-ready', 'early-clean', 'stop-before-ready', 'launch-error')) { Invoke-ReadinessCase $mode }
         foreach ($mode in @('hung', 'normal', 'ipc-failure', 'clean', 'crash', 'explorer-hung', 'explorer-retry',
             'notification-quit', 'notification-recovery', 'liveness-frozen', 'liveness-stall', 'liveness-legacy',
             'liveness-suspend', 'liveness-quit', 'liveness-disabled', 'liveness-pause', 'liveness-update',
@@ -2058,7 +2133,8 @@ try {
         [IO.File]::WriteAllText($runnerPath, $laneRunnerSource)
         $laneCases = [ordered]@{
             'fixture'   = @('taskbars', 'auto-hide', 'pipe:pipe-valid', 'pipe:pipe-bad-token', 'pipe:pipe-wrong-pid')
-            'readiness' = @('readiness:controlled', 'readiness:never-ready', 'readiness:early-clean')
+            'readiness' = @('readiness:controlled', 'readiness:never-ready', 'readiness:early-clean',
+                'readiness:stop-before-ready', 'readiness:launch-error')
             'modes-1'   = @('mode:hung', 'mode:normal', 'mode:ipc-failure', 'mode:clean', 'mode:crash')
             'modes-2'   = @('mode:explorer-hung', 'mode:explorer-retry', 'mode:notification-quit', 'mode:notification-recovery')
             'modes-3'   = @('mode:liveness-legacy', 'mode:liveness-frozen', 'mode:liveness-stall', 'mode:liveness-suspend')

@@ -1544,16 +1544,19 @@ namespace Caelestia.Takeover {
             RestoreDesktop(saved, owner, true, true);
         }
         public static void RestoreOwned(Snapshot saved, int owner, bool workAreas, bool taskbars) {
-            RestoreDesktop(saved, owner, workAreas, taskbars);
+            RestoreOwned(saved, owner, workAreas, taskbars, false);
         }
-        static void RestoreDesktop(Snapshot saved, int owner, bool workAreas, bool taskbars) {
+        internal static void RestoreOwned(Snapshot saved, int owner, bool workAreas, bool taskbars, bool autoHideIfOwned) {
+            RestoreDesktop(saved, owner, workAreas, taskbars, autoHideIfOwned);
+        }
+        static void RestoreDesktop(Snapshot saved, int owner, bool workAreas, bool taskbars, bool autoHideIfOwned = false) {
             ExplorerWorkDeferred = false;
             var previous = SetThreadDpiAwarenessContext(new IntPtr(-4));
             try {
                 var regionErrors = new List<string>();
                 int removed = owner >= 0 ? RemoveStaleAppBars(owner) : 0;
+                if (taskbars || (autoHideIfOwned && OwnsTaskbarAutoHide())) RestoreTaskbarAutoHide(saved);
                 if (taskbars) {
-                    RestoreTaskbarAutoHide(saved);
                     RestoreSecondaryTaskbars(saved);
                     if (saved != null && saved.Regions != null)
                         foreach (var region in saved.Regions) {
@@ -2225,7 +2228,8 @@ namespace Caelestia.Takeover {
         bool probeExpired, frozenTermination, sessionPaused, powerPaused, endingSession;
         int lastPauseGeneration;
         string lastUnhealthyReason;
-        bool childBecameReady, waitingReady, takeover, tookOver, taskbarRestorePending;
+        bool childBecameReady, waitingReady, takeover, tookOver;
+        bool preparingTaskbar, taskbarsChanged, taskbarRestorePending;
         long readyDeadline, takeoverGraceDeadline;
         LogDrain childDrain;
         long drainDeadline;
@@ -2616,13 +2620,10 @@ namespace Caelestia.Takeover {
             controlAuthenticated = controlLiveness = controlLifecycle = controlExplorer = controlAppBars = false;
         }
         void RestoreTaskbarsForSessionEnd() {
-            // Do not change Explorer from a supervisor that has not taken
-            // ownership. The saved preference is written before suppression.
-            if (!takeover && !taskbarRestorePending) return;
+            if (!taskbarsChanged && !preparingTaskbar) return;
             try {
-                if (!isolatedTest)
-                    Native.RestoreOwned(saved, -1, false, true);
-                taskbarRestorePending = false;
+                // Retain the startup/takeover phase in case Windows cancels logoff.
+                RestoreTaskbarState();
             } catch (Exception error) {
                 SupervisorSafety.Log(delegate {
                     File.AppendAllText(Path.Combine(launch.StateDirectory, "watchdog-error.log"),
@@ -2633,10 +2634,13 @@ namespace Caelestia.Takeover {
         void ResuppressTaskbarsAfterCancelledSessionEnd() {
             // WM_ENDSESSION with wParam false means another client vetoed the
             // logoff after WM_QUERYENDSESSION. Re-apply suppression only when
-            // this same supervised shell is still active; never retake a
-            // desktop already released for stop or replacement.
-            if (!hide || child == null || child.HasExited || !childBecameReady || recovering) return;
+            // this same supervised shell is still active.
+            if (!hide || child == null || child.HasExited || recovering) return;
             try {
+                if (!childBecameReady) {
+                    if (preparingTaskbar && !waitingReady) EnableTaskbarAutoHide();
+                    return;
+                }
                 if (takeover) {
                     EnableTaskbarAutoHide();
                     SuppressSecondaryTaskbars();
@@ -2802,8 +2806,6 @@ namespace Caelestia.Takeover {
                     if (e.Data == null) drain.EndStream();
                     else { if (testLogDelayMs > 0) Thread.Sleep(testLogDelayMs); Append(launch.StderrPath, e.Data, drain); }
                 };
-            // Snapshot is durable before the child can register AppBars, but
-            // Explorer remains untouched until every monitor has drawn.
             using (var current = Process.GetCurrentProcess()) {
                 // Public IPC state exposes this non-secret owner id. Installers
                 // can then distinguish this supervisor's replacement shell from
@@ -2811,7 +2813,15 @@ namespace Caelestia.Takeover {
                 info.EnvironmentVariables["CAELESTIA_SUPERVISOR_PID"] = current.Id.ToString(CultureInfo.InvariantCulture);
                 control = SupervisorControl.Create(current.Id, info.EnvironmentVariables);
             }
-            try { process.Start(); }
+            try {
+                // Release Explorer's reserved band before the child sizes its AppBars.
+                // The snapshot is durable; taskbar visibility still waits for readiness.
+                if (hide && !endingSession) {
+                    if (!takeover) preparingTaskbar = true;
+                    EnableTaskbarAutoHide();
+                }
+                process.Start();
+            }
             finally { SupervisorControl.RemoveInherited(info.EnvironmentVariables); }
             if (launch.TriggerElevatedHelper && !isolatedTest) TriggerElevatedHelper(launch.Executable);
             child = process;
@@ -2867,7 +2877,8 @@ namespace Caelestia.Takeover {
             ObserveExplorer();
             // Includes secondary suppression, regions, show hook and audit.
             if (hide && !takeover) {
-                tookOver = takeover = true;
+                preparingTaskbar = false;
+                taskbarsChanged = tookOver = takeover = true;
                 EnableTaskbarAutoHide();
                 SuppressSecondaryTaskbars();
             }
@@ -2876,14 +2887,19 @@ namespace Caelestia.Takeover {
             SettleExplorer(true);
         }
         void ReleaseTakeover() {
-            if (!takeover && !taskbarRestorePending) return;
+            if (!taskbarsChanged && !preparingTaskbar) return;
             takeover = false;
             SendTakeover();
             showHook.Dispose();
             showPolicy.Reset();
             // The replacement may already have live AppBars. Never remove
             // those, restore its work areas or rescue its parked windows here.
-            if (!isolatedTest) Native.RestoreOwned(saved, -1, false, true);
+            RestoreTaskbarState();
+            if (!taskbarRestorePending) taskbarsChanged = preparingTaskbar = false;
+        }
+        void RestoreTaskbarState() {
+            // Before readiness, restore only the preference we own, not taskbar windows.
+            if (!isolatedTest) Native.RestoreOwned(saved, -1, false, taskbarsChanged, preparingTaskbar);
             taskbarRestorePending = Native.ExplorerWorkDeferred;
         }
         static readonly object logLock = new object();
@@ -3006,7 +3022,7 @@ namespace Caelestia.Takeover {
                 }
                 if (child == null) {
                     if (recovering) { Finish("recovered", 0); return; }
-                    if (DateTime.UtcNow < nextStart) return;
+                    if (endingSession || DateTime.UtcNow < nextStart) return;
                     if (startup.Ready()) Start();
                     else nextStart = DateTime.UtcNow.AddSeconds(1); // locked snapshot: retry, no takeover
                     return;
@@ -3033,7 +3049,7 @@ namespace Caelestia.Takeover {
                         nextExplorerRetry = DateTime.UtcNow.AddSeconds(1);
                         PersistMissingTaskbarFlags();
                         Native.RetryStaleAppBars();
-                        if (taskbarRestorePending) ReleaseTakeover();
+                        if (taskbarRestorePending && !endingSession) ReleaseTakeover();
                     }
                     if (DateTime.UtcNow >= nextExplorerObservation) ObserveExplorer();
                     SettleExplorer();
@@ -3114,7 +3130,7 @@ namespace Caelestia.Takeover {
                     // restart keeps it hidden and leaves parked windows to the
                     // new shell, so one crash does not flash the taskbar.
                     else if (!isolatedTest) Native.RestoreOwned(saved, ownedPid, launch.RestoreWorkAreas, false);
-                    if (!terminal && delay != 0) ReleaseTakeover();
+                    if (!terminal && (failedStart || delay != 0)) ReleaseTakeover();
                     // Banner replay can block for 45 s. Such a restart cannot
                     // be immediate, so return Explorer before entering it.
                     string bannerState;
@@ -3130,7 +3146,7 @@ namespace Caelestia.Takeover {
                 Status("restart-backoff", 0);
                 // Start in this tick rather than spending another 250 ms with
                 // no shell. The supervisor keeps ownership during this retry.
-                if (delay == 0) Start();
+                if (delay == 0 && !endingSession) Start();
             } catch (Exception error) {
                 Fail(error, "");
             }
@@ -3160,7 +3176,10 @@ namespace Caelestia.Takeover {
         void RestoreDesktop() {
             takeover = false;
             childBecameReady = false;
-            try { if (!isolatedTest) Native.RestoreOwned(saved, ownedPid, launch.RestoreWorkAreas, tookOver || adoptedUncleanBaseline); }
+            try {
+                if (!isolatedTest)
+                    Native.RestoreOwned(saved, ownedPid, launch.RestoreWorkAreas, tookOver || adoptedUncleanBaseline, preparingTaskbar);
+            }
             // No shell is left to run TilingManager::rescueParked, so the
             // windows it parked must come back before banner recovery.
             finally { Native.RescueParkedWindows(tilerMutex, rescueFilter); }
