@@ -7,8 +7,8 @@ import qs.services
 import qs.modules.quota as QuotaPanel
 
 // Drive the entire real quota Content, not a cropped delegate: the Priority |
-// All Usage segments, the scrolling body and the footer's "..." menu, by
-// keyboard and by pointer.
+// All usage tabs, the scrolling body and the footer's Refresh and "More" menu,
+// by keyboard and by pointer.
 ShellRoot {
     id: root
     property int assertions: 0
@@ -43,70 +43,69 @@ ShellRoot {
     function near(a, b): bool {
         return Math.abs(a - b) < 0.5;
     }
-    // The OpenUsage metrics that matter most (DashboardGrid.swift,
-    // CapsuleSegments.swift, PopoverFooter.swift), measured on the real Content.
+    // The layout that matters most, measured on the real Content: the tab bar,
+    // a card per provider with ring gauges, the accounts' meters and the footer.
     function checkMetrics(): void {
         const segments = item("quotaSegments");
-        check(segments.height === 28, "segmented control is 28 dp: " + segments.height);
-        check(item("quotaSegmentPill").height === 24, "the thumb sits 2 dp inside the track");
-        // All Usage: one card with a compact row per account, collapsed at first.
+        check(segments.height === 48, "the tab bar is 48 dp: " + segments.height);
+        check(item("quotaTabIndicator").height === 3, "the tab indicator is 3 dp");
+        // All usage: a card per provider, closed at first.
+        const sections = () => CUtils.findChildren(content, "quotaSection");
         const providerRows = CUtils.findChildren(content, "quotaProviderRow");
-        check(providerRows.length === 5 && providerRows.every(r => r.height === 64), "one 64 dp row per account: " + providerRows.length);
-        check(CUtils.findChildren(content, "quotaProviderGauge").every(g => g.width === 48 && g.height === 48), "the ring is 48 dp");
-        check(CUtils.findChildren(content, "quotaDetail").every(d => !d.visible), "rows start collapsed");
-        // Codex account "one" has used 40% and 20%: the row reads what is left.
-        const figures = CUtils.findChildren(providerRows[0], "quotaProviderLeft").map(f => f.text);
-        check(figures.join("|") === "60%|80%", "an account's own figures: " + figures.join("|"));
-        check(CUtils.findChildren(providerRows[0], "quotaProviderWindow").map(w => w.text).join("|") === "5-hour|Weekly", "each figure names its window");
-        check(Math.round(providerRows[0].summary.ring * 100) === 60, "the ring shows the tighter window");
-        check(CUtils.findChildren(providerRows[0], "quotaProviderName")[0].text === "Codex", "the row names the provider");
-        check(CUtils.findChildren(providerRows[0], "quotaProviderPlan")[0].text === "Pro · one", "a provider with several accounts names each");
-        check(CUtils.findChildren(providerRows[4], "quotaProviderPlan")[0].text === "GLM", "a single account shows its plan");
-        check(CUtils.findChildren(providerRows[1], "quotaProviderLeft").map(f => f.text).join("|") === "30%|50%", "the second Codex account has its own row");
-        check(Qt.colorEqual(CUtils.findChildren(providerRows[1], "quotaProviderLeft")[0].color, providerRows[1].amber), "30% left turns amber");
-        check(Qt.colorEqual(providerRows[0].accent, "#7b93ff") && Qt.colorEqual(providerRows[2].accent, "#d97757"), "rings take the provider's accent");
-        // Space opens a row and closes it again; the pointer does the same.
-        const accounts = () => CUtils.findChildren(content, "quotaAccount");
+        check(providerRows.length === 3 && providerRows.every(r => r.height >= 76), "one header of at least 76 dp per provider: " + providerRows.length);
+        check(CUtils.findChildren(content, "quotaProviderGauge").every(g => g.width === 44 && g.height === 44), "the gauges are 44 dp");
+        check(CUtils.findChildren(content, "quotaDetail").length === 0, "providers start closed");
+        check(sections().every(s => near(s.radius, Tokens.rounding.extraLarge)), "cards take the extra-large rounding");
+        // Codex: "one" has 60% and 80% left, "two" 30% and 50%; CPA can route
+        // to either, so the header gauges the most any account has left.
+        const gauges = row => CUtils.findChildren(row, "quotaProviderGauge");
+        check(gauges(providerRows[0]).map(g => Math.round(g.remaining * 100)).join("|") === "60|80", "the most any account has left: "
+              + gauges(providerRows[0]).map(g => Math.round(g.remaining * 100)).join("|"));
+        check(CUtils.findChildren(providerRows[0], "quotaGaugeText").map(t => t.text).join("|") === "60%|80%", "each gauge shows its figure");
+        check(CUtils.findChildren(providerRows[0], "quotaProviderWindow").map(w => w.text).join("|") === "5h|Week", "each gauge names its window");
+        check(CUtils.findChildren(providerRows[0], "quotaProviderName")[0].text === "Codex", "the header names the provider");
+        check(CUtils.findChildren(providerRows[0], "quotaProviderPlan")[0].text === "2 accounts · Pro, Plus", "several accounts: the count and plans");
+        check(CUtils.findChildren(providerRows[2], "quotaProviderPlan")[0].text === "GLM", "a single account shows its plan");
+        check(Qt.colorEqual(gauges(providerRows[0])[0].colour, Colours.palette.m3primary), "a healthy gauge is primary");
+        // Space opens a provider and closes it again; the pointer does the same.
         providerRows[0].forceActiveFocus(Qt.TabFocusReason);
         input.keyClick(Qt.Key_Space);
-        check(accounts()[0].expanded && !accounts()[1].expanded, "Space opens that account only");
+        check(sections()[0].expanded && !sections()[1].expanded, "Space opens that provider only");
         input.keyClick(Qt.Key_Return);
-        check(!accounts()[0].expanded, "Return closes it");
+        check(!sections()[0].expanded, "Return closes it");
         input.mouseClick(providerRows[0], 20, 30);
-        check(accounts()[0].expanded, "a click opens it");
-        check(accountsRequests === 0, "Return on a row does not open Accounts");
+        check(sections()[0].expanded, "a click opens it");
+        check(accountsRequests === 0, "Return on a header does not open Accounts");
         input.wait(50);
 
-        const meters = CUtils.findChildren(content, "quotaMeter").filter(m => m.visible);
-        check(meters.length === 2 && meters.every(m => m.height === 22), "the open account shows its meters, 22 dp each");
+        const accounts = CUtils.findChildren(sections()[0], "quotaAccount");
+        check(accounts.length === 2, "an open provider shows each account");
+        check(near(accounts[0].topLeftRadius, 20) && near(accounts[0].bottomLeftRadius, 6) && near(accounts[1].bottomLeftRadius, 20),
+              "the accounts join into one list");
+        check(CUtils.findChildren(accounts[0], "quotaAccountPlan")[0].visible, "the account's plan shows as a chip");
+        const meters = CUtils.findChildren(accounts[0], "quotaMeter");
+        check(meters.length === 2, "the account shows a meter per window");
         const bar = CUtils.findChildren(meters[0], "quotaBar")[0];
-        check(bar.height === 9, "the bar slot is 9 dp: " + bar.height);
-        check(CUtils.findChildren(bar, "quotaBarFill")[0].height === 8, "the bar is 8 dp");
-        const grid = content.grid;
-        check(grid.label === 90 && grid.value === 52 && grid.reset === 48 && grid.gap === 8, "OpenUsage's column grid");
-        check(near(bar.width, grid.bar), "the bar takes the rest of the row: " + bar.width + " vs " + grid.bar);
-        check(CUtils.findChildren(meters[0], "quotaMeterLeft")[0].text === "60%", "All Usage shows the % left");
+        check(bar.height === 6, "the bar is 6 dp: " + bar.height);
+        check(near(bar.width, meters[0].width), "the bar spans the meter");
+        check(CUtils.findChildren(meters[0], "quotaMeterLeft")[0].text === "60% left", "the meter reads what is left");
         check(Math.abs(CUtils.findChildren(bar, "quotaBarFill")[0].width - Math.round(bar.width * 0.6)) <= 1, "the bar fills with the share left");
-        const card = item("quotaCard");
-        const open = accounts()[0];
-        const detail = CUtils.findChildren(open, "quotaDetail")[0];
-        check(near(meters[0].mapToItem(card, 0, 0).x, 12), "the details sit 12 dp in from the card");
-        check(near(detail.mapToItem(open, 0, 0).y, 64), "the details open under the row");
-        check(near(accounts()[1].mapToItem(card, 0, 0).y - (open.mapToItem(card, 0, 0).y + open.height), 2), "rows are 2 dp apart");
-        check(near(card.radius, Tokens.rounding.large), "the card takes the large rounding");
+        const low = CUtils.findChildren(accounts[1], "quotaMeterLeft")[0];
+        check(low.text === "30% left" && Qt.colorEqual(low.color, Colours.palette.m3tertiary), "30% left turns tertiary");
         const more = item("quotaMore");
-        check(more.width === 26 && more.height === 26, "the footer button is 26 dp");
-        check(item("quotaFooter").height === 34, "footer: divider, 7 dp, 26 dp controls (the margin is the drawer's)");
+        check(more.width === 40 && more.height === 40, "the footer buttons are 40 dp");
+        check(item("quotaRefresh").width === 40, "Refresh sits beside More");
+        check(item("quotaFooter").height === 56, "the footer is 56 dp");
     }
     Component.onCompleted: Qt.callLater(run)
     function run(): void {
         try {
             input = inputComponent.createObject(win.contentItem);
             const segments = CUtils.findChildren(content, "quotaSegment");
-            check(segments.length === 2, "real content exposes two segments");
+            check(segments.length === 2, "real content exposes two tabs");
             check(CUtils.findChildren(content, "quotaProviderTab").length === 0, "the provider strip is gone");
             check(Quota.usageView === "all", "All Usage is the default");
-            check(CUtils.findChildren(content, "quotaSection").length === 3, "All Usage groups the accounts by provider");
+            check(CUtils.findChildren(content, "quotaSection").length === 3, "All usage has a card per provider");
             checkMetrics();
 
             // Segments: Tab reaches them, focus alone does not switch, each key does.
@@ -130,15 +129,21 @@ ShellRoot {
             Quota.usageView = "all";
             input.mouseClick(segments[0], segments[0].width / 2, segments[0].height / 2);
             check(Quota.usageView === "priority", "pointer switches to Priority");
-            check(CUtils.findChildren(content, "quotaSection").length === 0, "Priority hides the provider sections");
-            // OpenUsage's rule: every window at 30% left or less, least left first.
+            check(CUtils.findChildren(content, "quotaSection").length === 0, "Priority hides the provider cards");
+            // OpenUsage's rule: every window at 30% left or less, least left
+            // first. The lowest leads as the hero; the rest are Running out.
+            const hero = item("quotaPriorityHero");
+            check(hero.visible && item("quotaHeroLeft").text === "10%", "the hero shows the lowest window: " + item("quotaHeroLeft").text);
+            check(item("quotaHeroTitle").text === "Opus · Weekly" && item("quotaHeroAccount").text === "Claude · three · Max", "the hero names the window and account");
+            check(!item("quotaAllClear").visible, "All clear hides while something runs out");
             const rows = CUtils.findChildren(content, "quotaPriorityRow");
-            check(rows.length === 3, "Priority lists the three windows at 30% left or less: " + rows.length);
-            check(rows.map(r => Math.round(r.remaining * 100)).join(",") === "10,30,30", "least left first");
-            check(rows[1].accountLabel === "two" && rows[2].accountLabel === "three", "ties keep the drawer order");
-            check(rows.every(r => r.height === 46), "Priority rows are 46 dp");
-            check(CUtils.findChildren(rows[0], "quotaMeterLeft")[0].text === "10% left", "Priority reads OpenUsage's remaining mode: 10% left");
-            check(CUtils.findChildren(content, "quotaGauge").every(g => g.width === 32 && g.height === 32), "the gauge ring is 32 dp");
+            check(rows.length === 2, "Running out lists the other windows at 30% left or less: " + rows.length);
+            check(rows.map(r => Math.round(r.remaining * 100)).join(",") === "30,30", "least left first");
+            check(rows[0].accountLabel === "two" && rows[1].accountLabel === "three", "ties keep the drawer order");
+            check(rows.every(r => r.height === 64), "Priority rows are 64 dp");
+            check(near(rows[0].topLeftRadius, 24) && near(rows[0].bottomLeftRadius, 6) && near(rows[1].bottomLeftRadius, 24), "the rows join into one list");
+            check(CUtils.findChildren(rows[0], "quotaMeterLeft")[0].text === "30% left", "Priority reads what is left: 30% left");
+            check(rows.every(r => CUtils.findChildren(r, "quotaGauge").every(g => g.width === 44 && g.height === 44)), "the row gauge is 44 dp");
             Quota.usageView = "all";
 
             // Tab order: segments, then the scrolling content, then the more button.
@@ -150,16 +155,24 @@ ShellRoot {
             const providerRows = CUtils.findChildren(content, "quotaProviderRow");
             for (const row of providerRows) {
                 input.keyClick(Qt.Key_Tab);
-                check(row.activeFocus, "Tab steps through the provider rows");
+                check(row.activeFocus, "Tab steps through the provider headers");
             }
+            const refresh = item("quotaRefresh");
+            input.keyClick(Qt.Key_Tab);
+            check(refresh.activeFocus, "Tab reaches the refresh button");
             input.keyClick(Qt.Key_Tab);
             check(more.activeFocus, "Tab reaches the more button");
             input.keyClick(Qt.Key_Tab, Qt.ShiftModifier);
-            check(providerRows[providerRows.length - 1].activeFocus, "Shift+Tab returns to the last row");
+            input.keyClick(Qt.Key_Tab, Qt.ShiftModifier);
+            check(providerRows[providerRows.length - 1].activeFocus, "Shift+Tab returns to the last header");
+            Quota.refreshes = 0;
+            refresh.forceActiveFocus(Qt.TabFocusReason);
+            input.keyClick(Qt.Key_Return);
+            check(Quota.refreshes === 1, "Return on the refresh button refreshes once");
             // Every provider open, so the fixture drawer scrolls.
-            for (const a of CUtils.findChildren(content, "quotaAccount"))
-                if (!a.expanded)
-                    content.toggleAccount(a.modelData.id);
+            for (const s of CUtils.findChildren(content, "quotaSection"))
+                if (!s.expanded)
+                    content.toggleProvider(s.modelData.provider);
             body.forceActiveFocus(Qt.TabFocusReason);
             input.wait(50);
             check(body.contentHeight > body.height, "the fixture drawer scrolls");
@@ -234,7 +247,8 @@ ShellRoot {
             const labels = CUtils.findChildren(content, "quotaMenuItem").map(i => i.modelData.label);
             check(labels.join("|") === "Refresh now|Keepalive|Accounts|Settings", "menu items: " + labels.join("|"));
             check(CUtils.findChildren(content, "quotaMenuSeparator").length === 1, "one separator");
-            check(CUtils.findChildren(content, "quotaMenuItem").every(i => i.height === 24), "menu items are 24 dp");
+            check(CUtils.findChildren(content, "quotaMenuItem").every(i => i.height === 44), "menu items are 44 dp");
+            check(CUtils.findChildren(content, "quotaMenuIcon").filter(i => i.visible).length === 4, "every entry has its icon");
             const hints = CUtils.findChildren(content, "quotaMenuShortcut").map(s => s.text).filter(s => s !== "");
             check(hints.join("|") === "Ctrl+R|Ctrl+,", "shortcut hints: " + hints.join("|"));
             check(menuItem("accounts") && CUtils.findChildren(menuItem("accounts"), "quotaMenuShortcutIcon")[0].text === "keyboard_return", "Accounts shows the Return key");

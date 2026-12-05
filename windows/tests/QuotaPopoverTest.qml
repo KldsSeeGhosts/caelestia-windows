@@ -7,8 +7,8 @@ import qs.components
 import qs.services
 import qs.modules.quota as QuotaPanel
 
-// The real quota Content with synthetic spend and reset credits: OpenUsage's
-// hover details on a spend row and on "Limit Resets", and the "…" menu.
+// The real quota Content with synthetic spend and reset credits: the hover
+// details on a spend tile and on "Limit resets", and the "More" menu.
 // Checks the hover timing, the arrow, what each detail shows and that "Use"
 // does nothing yet, and saves fixture screenshots to the profile's state
 // folder for the PR. No reset endpoint exists here, and none is called.
@@ -52,11 +52,11 @@ ShellRoot {
         const detail = item("quotaPopover").detailItem;
         return detail ? CUtils.findChildren(detail, name)[0] : null;
     }
-    function rowNamed(label): var {
-        return CUtils.findChildren(content, "quotaValueRow").find(r => r.visible && r.label === label);
+    function section(provider): var {
+        return CUtils.findChildren(content, "quotaSection").find(s => s.modelData.provider === provider);
     }
     function centreX(target): real {
-        return target.mapToItem(content, target.width - target.contentWidth / 2, 0).x;
+        return target.mapToItem(content, target.width / 2, 0).x;
     }
     // Saves the window into the fixture's disposable profile (the runner sets
     // CAELESTIA_STATE_DIR there; never the real Quickshell state folder), then
@@ -103,20 +103,21 @@ ShellRoot {
         Qt.callLater(() => step(run));
     }
 
-    // All Usage opens on the compact provider rows; the details sit behind them.
+    // All usage opens on the provider cards; the details sit behind them.
     function run(): void {
         input = inputComponent.createObject(win.contentItem);
-        const sections = CUtils.findChildren(content, "quotaAccount");
-        check(sections.length > 0 && sections.every(s => !s.expanded), "accounts start collapsed");
-        check(CUtils.findChildren(content, "quotaDetail").length === 0, "collapsed accounts do not create details");
+        const sections = CUtils.findChildren(content, "quotaSection");
+        check(sections.length > 0 && sections.every(s => !s.expanded), "providers start closed");
+        check(CUtils.findChildren(content, "quotaDetail").length === 0, "closed providers do not create details");
         input.wait(50);
         capture("overview", () => step(details));
     }
 
     function details(): void {
-        for (const a of CUtils.findChildren(content, "quotaAccount"))
-            content.toggleAccount(a.modelData.id);
-        check(CUtils.findChildren(content, "quotaDetail").every(d => d.visible), "a row opens its details");
+        for (const s of CUtils.findChildren(content, "quotaSection"))
+            content.toggleProvider(s.modelData.provider);
+        check(CUtils.findChildren(content, "quotaDetail").length === 3
+              && CUtils.findChildren(content, "quotaDetail").every(d => d.visible), "a header opens its provider's details");
         const popover = item("quotaPopover");
         check(!!popover && !popover.open, "the popover starts closed");
         // The footer band is the same translucent surface as the drawer, so with
@@ -125,10 +126,11 @@ ShellRoot {
         check(!!footerBacking && Qt.colorEqual(footerBacking.color, Colours.tPalette.m3surface),
               "the footer backing keeps the drawer's transparency");
 
-        // (a) A spend row: hover reveals the breakdown after OpenUsage's 400 ms.
-        // Spend repeats under each account; Claude's first account is third.
-        const yesterday = CUtils.findChildren(content, "quotaValueRow").filter(r => r.label === "Yesterday")[2];
-        check(!!yesterday && yesterday.hasDetail, "Claude's Yesterday row has a detail");
+        // (a) A spend tile: hover reveals the breakdown after OpenUsage's 400 ms.
+        // Spend shows once per provider, for all of its accounts.
+        check(CUtils.findChildren(section("codex"), "quotaSpendTitle")[0].text === "Spend · all accounts", "several accounts share one spend block");
+        const yesterday = CUtils.findChildren(section("claude"), "quotaSpendTile").find(t => t.label === "Yesterday");
+        check(!!yesterday && yesterday.hasDetail && yesterday.value === "$6.20", "Claude's Yesterday tile has its cost and a detail");
         const body = item("quotaBody");
         body.contentY = Math.max(0, yesterday.mapToItem(body.contentItem, 0, 0).y - body.height + 160);
         yesterday.detailHover(yesterday.figure, true);
@@ -136,7 +138,7 @@ ShellRoot {
         check(!popover.open, "not before the reveal delay");
         input.wait(300);
         check(popover.open && popover.anchorItem === yesterday.figure, "hover opens the breakdown");
-        check(yesterday.lit, "the figure keeps its hover chip while its detail is open");
+        check(yesterday.lit, "the tile stays lit while its detail is open");
         const breakdown = popover.detailItem;
         check(breakdown.width === 288, "the breakdown is 288 dp");
         check(inDetail("quotaBreakdownTitle").text === "Yesterday", "caption names the range");
@@ -213,7 +215,7 @@ ShellRoot {
         check(item("quotaMenu").visible, "the menu opens");
         // The highlight is painted at once; its label must not fade into it.
         const label = CUtils.findChildren(item("quotaMenu"), "quotaMenuLabel")[0];
-        check(!!label && Qt.colorEqual(label.color, Colours.palette.m3onPrimary),
+        check(!!label && Qt.colorEqual(label.color, Colours.palette.m3onSecondaryContainer),
               "the selected label takes the highlight colour in the same frame");
         input.wait(50);
         capture("menu", () => step(() => {
@@ -221,11 +223,11 @@ ShellRoot {
             const row = CUtils.findChildren(content, "quotaLimitResets").find(r => r.visible);
             row.detailClicked(row.figure);
             check(item("quotaPopover").open, "the account's popover is open");
-            const account = CUtils.findChildren(content, "quotaAccount").find(a => a.modelData.resetCredits);
-            content.toggleAccount(account.modelData.id);
+            const claude = section("claude");
+            content.toggleProvider("claude");
             input.wait(0); // Loader deletes its old item on the event loop.
-            check(CUtils.findChildren(account, "quotaDetail").length === 0, "collapsing an account unloads the detail");
-            check(!item("quotaPopover").open && !item("quotaPopover").explicit, "collapsing the account clears its popover");
+            check(CUtils.findChildren(claude, "quotaDetail").length === 0, "closing a provider unloads the detail");
+            check(!item("quotaPopover").open && !item("quotaPopover").explicit, "closing the provider clears its popover");
             checkDrawer();
             console.log("CAELESTIA_QUOTA_POPOVER_PASS " + assertions);
             Qt.quit();

@@ -82,21 +82,8 @@ function iconName(provider) {
     return aliases[id] || id;
 }
 
-// A provider's accent for its All Usage ring, near its own brand colour so a
-// row is recognisable at a glance; "" for providers without one (the row then
-// uses the scheme's primary).
-var ACCENTS = {
-    claude: "#d97757", codex: "#7b93ff", cursor: "#d6d0c4", antigravity: "#ef7fb1",
-    gemini: "#5b8def", vertex: "#5b8def", grok: "#b39dff", zai: "#6f8cff",
-    kimi: "#8a8fff", opencode: "#a7adb5"
-};
-
-function accent(provider) {
-    return ACCENTS[iconName(provider)] || "";
-}
-
-// A provider's summary row in All Usage: its first two main windows (shortest
-// first) as figures. CPA routes a provider's requests to any of its accounts,
+// A provider's header in All Usage: its first two main windows (shortest
+// first) as gauges. CPA routes a provider's requests to any of its accounts,
 // so each figure is the most any account has left in that window, with that
 // account's reset. The ring shows the lower of the figures, the provider's
 // tighter limit. `ring` is null when no window reports a figure.
@@ -168,15 +155,34 @@ function priorityBoard(accounts, noticeOf) {
     };
 }
 
-// OpenUsage's row grid (Views/DashboardGrid.swift): label 90, value 52, reset
-// 48, gaps 8, the bar takes the rest. OpenUsage is always 340 wide; this drawer
-// can be narrower, so below that the label gives way to keep a 48 dp bar.
-var GRID = {label: 90, value: 52, reset: 48, gap: 8, minBar: 48};
+// A window's short name for a gauge caption: "5h", "Day", "Week", "Month",
+// or the title itself when it has no length in it.
+function shortTitle(limit) {
+    const label = title(limit);
+    const hours = windowHours(label);
+    if (hours && hours < 24)
+        return hours + "h";
+    if (hours === 24)
+        return "Day";
+    if (/week/i.test(label))
+        return "Week";
+    if (/month/i.test(label))
+        return "Month";
+    return label;
+}
 
-function grid(inner) {
-    const fixed = GRID.value + GRID.reset + GRID.gap * 3;
-    const label = Math.max(0, Math.min(GRID.label, inner - fixed - GRID.minBar));
-    return {label: label, value: GRID.value, reset: GRID.reset, gap: GRID.gap, bar: Math.max(0, inner - fixed - label)};
+// The window with the least left across every account, for Priority's All
+// Clear line; null when no window reports a figure.
+function tightest(accounts) {
+    let best = null;
+    for (const account of accounts || []) {
+        for (const limit of accountWindows(account)) {
+            const left = remaining(limit);
+            if (left !== null && (best === null || left < best.remaining))
+                best = {account: account, limit: limit, remaining: left};
+        }
+    }
+    return best;
 }
 
 // Dollars as an OpenUsage row: "$4", "$4.82", "$1.2K" (Support/MetricFormatter.swift).

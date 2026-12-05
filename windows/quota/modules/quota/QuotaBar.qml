@@ -3,33 +3,53 @@ import Caelestia.Config
 import qs.components
 import qs.services
 
-// OpenUsage's level bar (Views/LevelIndicator.swift): a 9 dp slot holding an
-// 8 dp capsule, its track the meter-track tint and its fill the severity
-// colour, never shorter than 4 dp once anything is used.
+// A window's share left as the shell's linear progress: a 6 dp rounded fill
+// in the severity colour, a gap, the secondary-container track for what is
+// used, and the M3 stop dot at the end of the track.
 Item {
     id: root
 
     // 0..1 to draw, or null when CPA reported nothing.
     property var fraction: null
     property string severity: "normal"
+    readonly property int gap: 4
+    readonly property real filled: fraction === null || fraction <= 0 ? 0
+        : Math.max(height, Math.round(width * Math.min(1, fraction)))
+    readonly property color colour: severity === "critical" ? Colours.palette.m3error
+        : severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary
 
-    implicitHeight: 9
+    implicitHeight: 6
 
     Rectangle {
-        id: track
-        anchors.verticalCenter: parent.verticalCenter
-        width: parent.width
-        height: 8
+        objectName: "quotaBarFill"
+        width: root.filled
+        height: root.height
         radius: height / 2
-        color: Qt.alpha(Colours.palette.m3onSurface, Colours.light ? 0.09 : 0.12)
+        color: root.colour
+        Behavior on width {
+            Anim {}
+        }
+    }
+    Rectangle {
+        objectName: "quotaBarTrack"
+        readonly property real start: root.filled > 0 ? root.filled + root.gap : 0
+        x: start
+        width: Math.max(0, root.width - start)
+        visible: width >= root.height
+        height: root.height
+        radius: height / 2
+        color: Colours.palette.m3secondaryContainer
 
+        // The stop indicator: a dot in the fill colour where the track ends.
         Rectangle {
-            objectName: "quotaBarFill"
-            width: root.fraction === null || root.fraction <= 0 ? 0 : Math.max(4, Math.round(track.width * Math.min(1, root.fraction)))
-            height: parent.height
-            radius: parent.radius
-            color: root.severity === "critical" ? Colours.palette.m3error
-                : root.severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary
+            objectName: "quotaBarStop"
+            anchors.right: parent.right
+            anchors.rightMargin: (parent.height - height) / 2
+            anchors.verticalCenter: parent.verticalCenter
+            width: 4
+            height: 4
+            radius: 2
+            color: root.fraction === null ? Colours.palette.m3onSurfaceVariant : root.colour
         }
     }
 }

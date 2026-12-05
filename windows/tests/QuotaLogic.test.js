@@ -1,5 +1,5 @@
 // The drawer's pure logic, QuotaLogic.js, run as shipped in a vm: the Priority
-// board, severity, the row grid, money, reset countdowns and per-provider spend.
+// board, severity, gauge captions, money, reset countdowns and per-provider spend.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -69,13 +69,24 @@ test("severity: warning at 30% left or less, critical at 10% or less", () => {
     assert.equal(call("severity", null), "normal");
 });
 
-test("the row grid is OpenUsage's 90 / bar / 52 / 48 with 8 gaps, and keeps a 48 dp bar when narrow", () => {
-    // OpenUsage's 340 pt panel: 340 - 12 * 2 margin - 12 * 2 card padding.
-    assert.deepEqual(call("grid", 292), { label: 90, value: 52, reset: 48, gap: 8, bar: 78 });
-    assert.deepEqual(call("grid", 336), { label: 90, value: 52, reset: 48, gap: 8, bar: 122 });
-    const narrow = call("grid", 232);
-    assert.equal(narrow.bar, 48);
-    assert.equal(narrow.label + narrow.bar + narrow.value + narrow.reset + narrow.gap * 3, 232);
+test("a gauge's caption shortens the window's name", () => {
+    assert.equal(call("shortTitle", limit("5-hour", 0.2)), "5h");
+    assert.equal(call("shortTitle", limit("Daily", 0.2)), "Day");
+    assert.equal(call("shortTitle", limit("Weekly", 0.2)), "Week");
+    assert.equal(call("shortTitle", limit("Monthly", 0.2)), "Month");
+    assert.equal(call("shortTitle", limit("Opus · Weekly", 0.2)), "Week");
+    assert.equal(call("shortTitle", limit("API", 0.2)), "API");
+});
+
+test("the tightest window is the least left across every account", () => {
+    const t = call("tightest", [
+        account("claude", "a", [limit("5-hour", 0.2), limit("Weekly", 0.5)]),
+        account("codex", "b", [limit("Weekly", 0.6), limit("5-hour", null)]),
+    ]);
+    assert.equal(t.account.accountLabel, "b");
+    assert.equal(t.limit.title, "Weekly");
+    assert.equal(Math.round(t.remaining * 100), 40);
+    assert.equal(call("tightest", [account("x", "d", [])]), null);
 });
 
 test("dollars read like an OpenUsage row", () => {

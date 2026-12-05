@@ -3,17 +3,16 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls
-import QtQuick.Shapes
 import Caelestia.Config
 import qs.components
 import qs.services
 import "QuotaLogic.js" as Logic
 
-// One account in All Usage, as a compact summary row: a ring gauge in the
-// provider's accent round its mark, the provider over the plan, and up to two
-// large figures (% left) with their window under each. Activating the row
-// opens the account's meters and its provider's spend below it (Content owns
-// that part).
+// A provider's header in All Usage: its mark (or initials) on a tonal disc,
+// the provider over its accounts and plans, up to two ring gauges (the most
+// any account has left in each window) captioned with the window, and a
+// chevron. Activating it opens the provider's accounts and spend below it
+// (Content owns that part).
 AbstractButton {
     id: root
     objectName: "quotaProviderRow"
@@ -33,23 +32,15 @@ AbstractButton {
     property Item boundsItem: root
 
     readonly property color muted: Colours.palette.m3onSurfaceVariant
-    readonly property int figureWidth: 62
-    readonly property color accent: Logic.accent(provider) || Colours.palette.m3primary
-    // A figure running low turns amber, as usage widgets commonly show it.
-    readonly property color amber: Colours.light ? "#a35f00" : "#f2a93b"
 
-    function levelColour(level: string, normal: color): color {
-        return level === "critical" ? Colours.palette.m3error
-            : level === "warning" ? root.amber : normal;
-    }
-
-    implicitHeight: 64
-    height: 64
+    implicitHeight: Math.max(76, implicitContentHeight + topPadding + bottomPadding)
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
     padding: 0
-    leftPadding: 8
-    rightPadding: 8
+    topPadding: 8
+    bottomPadding: 8
+    leftPadding: 16
+    rightPadding: 12
     Accessible.role: Accessible.Button
     Accessible.name: [label, subtitle].concat(summary.columns.map(c => c.remaining === null
             ? qsTr("%1 not reported").arg(c.title)
@@ -60,7 +51,10 @@ AbstractButton {
     Keys.onEnterPressed: root.click()
 
     background: Rectangle {
-        radius: Tokens.rounding.small
+        topLeftRadius: Tokens.rounding.extraLarge
+        topRightRadius: Tokens.rounding.extraLarge
+        bottomLeftRadius: root.expanded ? Tokens.rounding.small : Tokens.rounding.extraLarge
+        bottomRightRadius: root.expanded ? Tokens.rounding.small : Tokens.rounding.extraLarge
         color: Qt.alpha(Colours.palette.m3onSurface, root.down ? 0.1 : root.hovered ? 0.06 : 0)
         border.width: root.visualFocus ? 2 : 0
         border.color: Colours.palette.m3primary
@@ -72,69 +66,30 @@ AbstractButton {
     contentItem: RowLayout {
         spacing: 12
 
-        // The ring: a track all round, the fill from 12 o'clock with round caps
-        // showing the tighter of the two figures, the provider mark inside.
-        Item {
-            objectName: "quotaProviderGauge"
-            Layout.preferredWidth: 48
-            Layout.preferredHeight: 48
+        Rectangle {
+            objectName: "quotaProviderMark"
+            Layout.preferredWidth: 44
+            Layout.preferredHeight: 44
+            radius: 22
+            color: Colours.palette.m3secondaryContainer
             Accessible.ignored: true
-
-            Shape {
-                anchors.fill: parent
-                preferredRendererType: Shape.CurveRenderer
-                ShapePath {
-                    fillColor: "transparent"
-                    strokeColor: Qt.alpha(Colours.palette.m3onSurface, Colours.light ? 0.09 : 0.12)
-                    strokeWidth: 4
-                    PathAngleArc {
-                        centerX: 24
-                        centerY: 24
-                        radiusX: 22
-                        radiusY: 22
-                        startAngle: 0
-                        sweepAngle: 360
-                    }
-                }
-                ShapePath {
-                    fillColor: "transparent"
-                    strokeColor: root.accent
-                    strokeWidth: root.summary.ring > 0 ? 4 : 0
-                    capStyle: ShapePath.RoundCap
-                    PathAngleArc {
-                        centerX: 24
-                        centerY: 24
-                        radiusX: 22
-                        radiusY: 22
-                        startAngle: -90
-                        sweepAngle: 360 * Math.max(0, Math.min(1, root.summary.ring ?? 0))
-                    }
-                }
-            }
-            // The mark sits on a disc of the accent, like an app icon.
-            Rectangle {
-                anchors.centerIn: parent
-                width: 34
-                height: 34
-                radius: 17
-                color: Qt.alpha(root.accent, Colours.light ? 0.16 : 0.2)
-            }
             QuotaLogo {
                 objectName: "quotaProviderLogo"
                 anchors.centerIn: parent
-                implicitWidth: 20
-                implicitHeight: 20
+                implicitWidth: 22
+                implicitHeight: 22
                 tinted: false
                 source: root.logo
                 altSource: root.logoAlt
                 fallback: root.label
+                textColour: Colours.palette.m3onSecondaryContainer
             }
         }
 
         ColumnLayout {
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            spacing: 1
+            spacing: 2
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 4
@@ -147,7 +102,7 @@ AbstractButton {
                     color: Colours.palette.m3onSurface
                     font.family: root.family
                     font.pixelSize: 16
-                    font.weight: Font.DemiBold
+                    font.weight: Font.Medium
                 }
                 MaterialIcon {
                     id: noticeGlyph
@@ -155,8 +110,8 @@ AbstractButton {
                     visible: root.notice !== ""
                     text: root.noticeOld ? "schedule" : "warning"
                     fill: root.noticeOld ? 0 : 1
-                    color: root.noticeOld ? Qt.alpha(root.muted, 0.6) : Colours.palette.m3tertiary
-                    fontStyle: Tokens.font.icon.builders.small.scale(0.6).build()
+                    color: root.noticeOld ? root.muted : Colours.palette.m3tertiary
+                    fontStyle: Tokens.font.icon.builders.small.scale(0.75).build()
                     Accessible.ignored: true
                     HoverHandler { id: noticeHover }
                     QuotaToolTip { visible: noticeHover.hovered; text: root.notice; boundsItem: root.boundsItem; family: root.family }
@@ -171,49 +126,39 @@ AbstractButton {
                 elide: Text.ElideRight
                 color: root.muted
                 font.family: root.family
-                font.pixelSize: 13
+                font.pixelSize: 12
             }
         }
 
-        // One slot is kept empty on the left when a provider reports a single
-        // window, so its figure lines up with the other rows' second column.
-        Item {
-            visible: root.summary.columns.length === 1
-            Layout.preferredWidth: root.figureWidth
-        }
         Repeater {
             model: root.summary.columns
-            delegate: ColumnLayout {
+            delegate: Column {
                 id: figure
                 required property var modelData
                 readonly property string reset: Logic.resetShort(modelData.resetsAt, root.nowMs)
                 objectName: "quotaProviderFigure"
-                Layout.preferredWidth: root.figureWidth
-                spacing: 0
-                StyledText {
-                    objectName: "quotaProviderLeft"
-                    Layout.alignment: Qt.AlignRight
-                    text: figure.modelData.remaining === null ? "—" : Math.round(figure.modelData.remaining * 100) + "%"
-                    color: root.levelColour(figure.modelData.severity, Colours.palette.m3onSurface)
-                    font.family: root.family
-                    font.pixelSize: 20
-                    font.weight: Font.DemiBold
-                    font.features: ({"tnum": 1})
+                spacing: 2
+                QuotaGauge {
+                    objectName: "quotaProviderGauge"
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    remaining: figure.modelData.remaining
+                    family: root.family
                 }
                 StyledText {
                     objectName: "quotaProviderWindow"
-                    Layout.alignment: Qt.AlignRight
-                    Layout.maximumWidth: root.figureWidth
-                    text: figure.modelData.title
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: Math.min(implicitWidth, 52)
+                    horizontalAlignment: Text.AlignHCenter
+                    text: Logic.shortTitle(figure.modelData)
                     elide: Text.ElideRight
                     color: root.muted
                     font.family: root.family
-                    font.pixelSize: 12
+                    font.pixelSize: 11
                 }
                 HoverHandler { id: figureHover }
                 QuotaToolTip {
                     visible: figureHover.hovered && figure.modelData.remaining !== null
-                    text: qsTr("%1% used").arg(100 - Math.round(figure.modelData.remaining * 100))
+                    text: qsTr("%1: %2% used").arg(figure.modelData.title).arg(100 - Math.round(figure.modelData.remaining * 100))
                         + (figure.reset ? " · " + (figure.reset === "soon" ? qsTr("resets soon") : qsTr("resets in %1").arg(figure.reset)) : "")
                     boundsItem: root.boundsItem
                     family: root.family
@@ -222,18 +167,15 @@ AbstractButton {
         }
         MaterialIcon {
             objectName: "quotaProviderChevron"
-            Layout.preferredWidth: 16
             text: "expand_more"
             rotation: root.expanded ? 180 : 0
-            opacity: root.expanded || root.hovered || root.visualFocus ? 1 : 0
             color: root.muted
-            fontStyle: Tokens.font.icon.builders.small.scale(0.8).build()
+            fontStyle: Tokens.font.icon.builders.small.build()
             Accessible.ignored: true
             Behavior on rotation {
-                Anim {}
-            }
-            Behavior on opacity {
-                Anim {}
+                Anim {
+                    type: Anim.DefaultSpatial
+                }
             }
         }
     }
