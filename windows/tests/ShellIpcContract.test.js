@@ -94,10 +94,17 @@ test("focus guard dismissal closes the drawer through its screen state", () => {
 });
 
 test("drawer toggles return nothing and media playback and capabilities are public", () => {
-    const state = {quota: false};
+    const state = {
+        quota: false,
+        quotaOpens: 0,
+        openQuotaInteractively() {
+            this.quota = true;
+            this.quotaOpens++;
+        }
+    };
     const root = {
         ipcDrawerState: () => state,
-        ipcSetDrawer: (name, open) => state[name] = open,
+        ipcDrawerNames: () => ["quota"],
         ipcActivePlayer: () => ({
             canSeek: true, shuffle: false, loopState: 2, shuffleSupported: true, loopSupported: true,
             canControl: true, canTogglePlaying: true, trackArtists: "Fixture artist",
@@ -105,9 +112,17 @@ test("drawer toggles return nothing and media playback and capabilities are publ
         })
     };
     const context = vm.createContext({root, Players: {canStop: () => false}});
-    vm.runInContext(body(targetBlock("drawers"), "toggle") + "\n" + body(targetBlock("mpris"), "getActive"), context);
+    vm.runInContext([body(shell, "ipcSetDrawer"), body(targetBlock("drawers"), "toggle"),
+        body(targetBlock("mpris"), "getActive")].join("\n"), context);
+    context.ipcDrawerNames = root.ipcDrawerNames;
+    context.ipcDrawerState = root.ipcDrawerState;
+    root.ipcSetDrawer = context.ipcSetDrawer;
     assert.equal(context.toggle("quota"), undefined);
     assert.equal(state.quota, true);
+    assert.equal(state.quotaOpens, 1, "an IPC open requests interactive quota");
+    assert.equal(context.toggle("quota"), undefined);
+    assert.equal(state.quota, false);
+    assert.equal(state.quotaOpens, 1, "an IPC close does not request focus");
     assert.equal(context.getActive("canSeek"), "true");
     assert.equal(context.getActive("shuffle"), "false");
     assert.equal(context.getActive("loopState"), "2");
