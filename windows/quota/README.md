@@ -185,7 +185,7 @@ endorsed by OpenUsage.
 The Windows drawer draws in Caelestia's own Material 3 language, the same as
 the dashboard and launcher: colour comes from the wallpaper scheme in dark and
 light, type is the shell's font, and gauges and bars are the shell's
-`CircularProgress` (the dashboard's 270° arc) and gapped linear bars. Its
+`CircularProgress` (the dashboard's 270° arc) and gapped progress bars. Its
 Priority rules, countdown and number formats follow the menu bar panel of
 [OpenUsage](https://github.com/robinebers/openusage) (MIT, Copyright (c) 2026
 Robin Ebers); no OpenUsage code or assets are included. Top to bottom, inside a
