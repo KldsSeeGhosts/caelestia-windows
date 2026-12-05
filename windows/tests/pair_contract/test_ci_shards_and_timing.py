@@ -83,7 +83,7 @@ class CiShardsAndTiming(unittest.TestCase):
         self.assertEqual(len(full), len(set(first + second + third)))
         source = script.read_text()
         self.assertIn("function Invoke-ParallelValidationChecks", source)
-        self.assertIn("[Math]::Min(3, [Math]::Max(1, [Environment]::ProcessorCount - 1))", source)
+        self.assertIn("[Math]::Min(2, [Math]::Max(1, [Environment]::ProcessorCount - 1))", source)
         self.assertIn("$info.EnvironmentVariables['CAELESTIA_TEST_OUTPUT_ROOT'] = $checkRoot", source)
         self.assertIn("$orderedNames = @($Tests.name)", source)
         self.assertEqual(2, source.count("Invoke-ParallelValidationChecks $selected"))

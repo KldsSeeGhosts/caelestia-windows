@@ -60,7 +60,7 @@ def main():
     partitions = [ids[index::workers] for index in range(workers)]
     # Deep validation-output paths can push fixture git checkouts beyond the
     # legacy Windows path limit. Worker roots stay short but remain unique.
-    run_root = Path(tempfile.mkdtemp(prefix="up"))
+    run_root = Path(tempfile.mkdtemp(prefix="up")).resolve()
     clock = time.monotonic()
     running = []
     for index, partition in enumerate(partitions):

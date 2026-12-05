@@ -237,7 +237,7 @@ function Invoke-ParallelValidationChecks([object[]]$Tests) {
     if (-not $Tests.Count -or @($Tests.name | Select-Object -Unique).Count -ne $Tests.Count) {
         throw 'Parallel validation requires a nonempty, unique test inventory.'
     }
-    $jobs = [Math]::Min(3, [Math]::Max(1, [Environment]::ProcessorCount - 1))
+    $jobs = [Math]::Min(2, [Math]::Max(1, [Environment]::ProcessorCount - 1))
     $ranked = for ($index = 0; $index -lt $Tests.Count; $index++) {
         [pscustomobject]@{ test = $Tests[$index]; weight = Get-ValidationWeight $Tests[$index].name; index = $index }
     }
