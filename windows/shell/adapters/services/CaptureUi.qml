@@ -28,22 +28,25 @@ Singleton {
     property var retiredPreviewFiles: []
 
     readonly property bool shellAvailable: picker !== null
+    readonly property var ownedPreviewFiles: thumbnails?.ownedPreviewFiles ?? []
+    onOwnedPreviewFilesChanged: rememberPreviewFiles()
+    onRetiredPreviewFilesChanged: rememberPreviewFiles()
 
     // The old engine stops its timers during a soft reload. Pass only the
     // exact paths it owns, so the new engine can retry after its images close.
     PersistentProperties {
+        id: reloadState
         reloadableId: "capture-preview-cleanup"
-        property string previewPaths: root.previewPathsForReload()
+        property string previewPaths: "[]"
 
         onReloaded: {
             root.retirePreviewFiles(JSON.parse(previewPaths));
-            previewPaths = Qt.binding(() => root.previewPathsForReload());
+            root.rememberPreviewFiles();
         }
     }
 
-    function previewPathsForReload(): string {
-        const owned = thumbnails?.ownedPreviewFiles ?? [];
-        return JSON.stringify(owned.concat(retiredPreviewFiles.map(file => file.path)));
+    function rememberPreviewFiles(): void {
+        reloadState.previewPaths = JSON.stringify(ownedPreviewFiles.concat(retiredPreviewFiles.map(file => file.path)));
     }
 
     // Qt may still be decoding a PNG on a worker when its card is destroyed.
