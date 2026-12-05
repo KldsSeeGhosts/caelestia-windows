@@ -222,18 +222,18 @@ class StageRunner(unittest.TestCase):
         plan = self.root / "plan.json"
         n.write(plan, [{"name": name, "command": ["inert"], "log": str(self.root / name),
                         "timeout": 300, "echo": False}
-                       for name in ("coverage", "license-lifecycle", "verify-original-zip")])
-        barrier = threading.Barrier(3)
+                       for name in ("coverage", "license-lifecycle", "verify-original-zip", "package-lifecycle")])
+        barrier = threading.Barrier(4)
         def gate(*args, **kwargs):
             barrier.wait(timeout=5)
             return 0
         with patch.object(nexus_process, "run_stage", side_effect=gate) as run:
             assembly.run_gates(plan)
-            self.assertEqual(3, run.call_count)
-        with patch.object(nexus_process, "run_stage", side_effect=[0, 7, 0]) as run:
+            self.assertEqual(4, run.call_count)
+        with patch.object(nexus_process, "run_stage", side_effect=[0, 7, 0, 0]) as run:
             with self.assertRaisesRegex(ValueError, "assembly-gate-nonpass"):
                 assembly.run_gates(plan)
-            self.assertEqual(3, run.call_count)
+            self.assertEqual(4, run.call_count)
 
     def test_real_history_helper_unshallows_exact_head_without_other_refs(self):
         source, shallow = self.root / "origin", self.root / "shallow"
@@ -812,6 +812,7 @@ class FakeGitHub:
     def __init__(self, ctx):
         self.ctx = ctx
         self.releases, self.bytes, self.writes = {}, {}, []
+        self.lock = threading.Lock()
         self.next_id = 1
         self.fail_upload = None
         self.fail_download_once = False
@@ -864,20 +865,22 @@ class FakeGitHub:
         raise AssertionError("Unexpected GitHub page")
 
     def upload(self, tag, path):
-        if self.fail_upload == len([row for row in self.writes if row[0] == "upload"]) + 1:
-            raise ValueError("injected-upload-interruption")
         body = Path(path).read_bytes()
-        asset = {"name": Path(path).name, "id": self.next_id, "size": len(body),
-                 "digest": "sha256:" + hashlib.sha256(body).hexdigest()}
-        self.next_id += 1
-        self.bytes[asset["id"]] = body
-        self.releases[tag]["assets"].append(asset)
-        self.writes.append(("upload", asset["name"]))
+        with self.lock:
+            if self.fail_upload == len([row for row in self.writes if row[0] == "upload"]) + 1:
+                raise ValueError("injected-upload-interruption")
+            asset = {"name": Path(path).name, "id": self.next_id, "size": len(body),
+                     "digest": "sha256:" + hashlib.sha256(body).hexdigest()}
+            self.next_id += 1
+            self.bytes[asset["id"]] = body
+            self.releases[tag]["assets"].append(asset)
+            self.writes.append(("upload", asset["name"]))
 
     def download(self, asset, destination, expected):
-        if self.fail_download_once:
-            self.fail_download_once = False
-            raise ValueError("injected-download-interruption")
+        with self.lock:
+            if self.fail_download_once:
+                self.fail_download_once = False
+                raise ValueError("injected-download-interruption")
         body = self.bytes[asset["id"]]
         n.require(len(body) == expected["size"] and hashlib.sha256(body).hexdigest() == expected["sha256"],
                   "remote-asset-hash-mismatch")

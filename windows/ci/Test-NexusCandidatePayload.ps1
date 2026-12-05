@@ -132,11 +132,18 @@ $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgno
 if (-not $native.nativeInputs -or $native.nativeInputs.Count -ne $manifest.nativeInputs.Count) {
     throw 'Manifest differs from the pre-validation native output inventory.'
 }
+$nativeByPath = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+$nativeCounts = [Collections.Generic.Dictionary[string, int]]::new([StringComparer]::Ordinal)
+foreach ($record in $native.nativeInputs) {
+    $nativePath = [string]$record.path
+    if ($nativeCounts.ContainsKey($nativePath)) { $nativeCounts[$nativePath]++ } else { $nativeCounts[$nativePath] = 1 }
+    $nativeByPath[$nativePath] = $record
+}
 foreach ($inputRecord in $manifest.nativeInputs) {
     Assert-SourceRelativePath $inputRecord.path
     if (-not $seen.Add($inputRecord.path)) { throw 'Duplicate native input.' }
-    $recorded = @($native.nativeInputs | Where-Object { $_.path -ceq $inputRecord.path })
-    if ($recorded.Count -ne 1 -or $recorded[0].sha256 -cne $inputRecord.sha256) {
+    if (-not $nativeCounts.ContainsKey($inputRecord.path) -or $nativeCounts[$inputRecord.path] -ne 1 -or
+        $nativeByPath[$inputRecord.path].sha256 -cne $inputRecord.sha256) {
         throw 'Manifest differs from the pre-validation native output inventory.'
     }
     $relative = if ($inputRecord.path -cin @('quickshell/qs.exe', 'quickshell/caelestia-elevated-helper.exe')) {
@@ -168,14 +175,15 @@ if (-not $privacyFunction) { throw 'Missing reviewed privacy scanner.' }
 $vendor = Read-CaelestiaStrictJsonFile "$SourceDataRoot\windows\release\vendor-privacy-review.json" 1048576 -AllowUtf8Bom
 if ($vendor.schema -cne 'caelestia-vendor-privacy-review' -or $vendor.version -ne 1) { throw 'Invalid reviewed vendor privacy policy.' }
 $exceptions = @{}
-$nativeHashes = @($manifest.nativeInputs | ForEach-Object { $_.sha256.ToLowerInvariant() })
+$nativeHashes = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+foreach ($inputRecord in $manifest.nativeInputs) { $null = $nativeHashes.Add($inputRecord.sha256.ToLowerInvariant()) }
 foreach ($entry in $vendor.files) {
     Assert-SourceRelativePath $entry.path
     $binary = $entry.path -cmatch '\A[A-Za-z0-9_./-]+\.(dll|exe)\z' -and $entry.origin -ceq 'qt'
     $sbom = $entry.path -cmatch '\Alicenses/Qt-sbom/[A-Za-z0-9_.-]+\.(json|spdx)\z' -and $entry.origin -ceq 'qt-sbom'
     if ((-not $binary -and -not $sbom) -or $exceptions.ContainsKey($entry.path) -or
         $entry.path -cmatch '\A(qs\.exe|caelestia-capture\.exe|glazier\.exe|m3shapes\.dll|DesktopTakeover\.dll|qml/(Caelestia|M3Shapes|Quickshell)/)' -or
-        $entry.sha256 -cin $nativeHashes -or
+        $nativeHashes.Contains([string]$entry.sha256) -or
         (Get-FileHash -LiteralPath (Join-Path "$root\payload" $entry.path)).Hash.ToLowerInvariant() -cne $entry.sha256) {
         throw 'Vendor privacy exemption differs from exact reviewed supplier bytes.'
     }

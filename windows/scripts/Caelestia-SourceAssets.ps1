@@ -4,6 +4,33 @@ $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
+
+if (-not ('Caelestia.SourceHashing' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+namespace Caelestia {
+    public static class SourceHashing {
+        public static string Sha256(string path) {
+            using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1048576, FileOptions.SequentialScan))
+            using (SHA256 sha = SHA256.Create()) {
+                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+            }
+        }
+        public static string[] Sha256Many(string[] paths, int workers) {
+            string[] hashes = new string[paths.Length];
+            Parallel.For(0, paths.Length, new ParallelOptions { MaxDegreeOfParallelism = workers }, i => {
+                hashes[i] = Sha256(paths[i]);
+            });
+            return hashes;
+        }
+    }
+}
+'@
+}
+
 function Assert-SourceRelativePath([string]$Path) {
     if (-not $Path -or $Path -match '[\\:\x00-\x1f\x7f*?"<>|]' -or $Path.StartsWith('/') -or
         @($Path.Split('/') | Where-Object {
@@ -31,7 +58,32 @@ function Assert-SourceNoLinks([string]$Path) {
 }
 
 function Get-SourceHash([string]$Path) {
-    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+    return [Caelestia.SourceHashing]::Sha256($Path)
+}
+
+function Get-SourceHashes([string[]]$Paths) {
+    if (-not $Paths.Count) { return ,([string[]]@()) }
+    $workers = [Math]::Min(4, [Math]::Max(1, [Environment]::ProcessorCount))
+    if ($Paths.Count -lt 8 -or $workers -eq 1) {
+        return ,([string[]]@($Paths | ForEach-Object { Get-SourceHash $_ }))
+    }
+    return ,([string[]][Caelestia.SourceHashing]::Sha256Many($Paths, $workers))
+}
+
+function Assert-SourceHashRows([object[]]$Rows) {
+    foreach ($row in $Rows) {
+        if ([string]$row.sha256 -cnotmatch '^[a-f0-9]{64}$' -or
+            -not (Test-Path -LiteralPath ([string]$row.path) -PathType Leaf)) {
+            throw "Missing or wrong SHA256: $(Split-Path -Leaf ([string]$row.path))"
+        }
+    }
+    $paths = [string[]]@($Rows | ForEach-Object { [string]$_.path })
+    $hashes = Get-SourceHashes $paths
+    for ($index = 0; $index -lt $Rows.Count; $index++) {
+        if ($hashes[$index] -cne [string]$Rows[$index].sha256) {
+            throw "Missing or wrong SHA256: $(Split-Path -Leaf ([string]$Rows[$index].path))"
+        }
+    }
 }
 
 function Get-SourceRecipeHash([string]$Path) {
@@ -321,8 +373,9 @@ function Get-SourceShellBuildInputs([string]$Root, [string]$Revision, [string[]]
     foreach ($path in $Paths) { Assert-SourceRelativePath $path }
     $exportRoot = Join-Path $Scratch 'shell-build-inputs'
     Export-SourceGitMembers $Root $Revision $Paths $exportRoot $Scratch
-    foreach ($path in $Paths) {
-        [ordered]@{ path = $path; sha256 = (Get-SourceHash (Join-Path $exportRoot $path)) }
+    $hashes = Get-SourceHashes ([string[]]@($Paths | ForEach-Object { Join-Path $exportRoot $_ }))
+    for ($index = 0; $index -lt $Paths.Count; $index++) {
+        [ordered]@{ path = $Paths[$index]; sha256 = $hashes[$index] }
     }
 }
 
@@ -347,7 +400,13 @@ function New-SourceZip([string]$Root, [string]$Target) {
         foreach ($file in Get-ChildItem -LiteralPath $Root -File -Recurse | Sort-Object FullName) {
             $relative = $file.FullName.Substring($Root.Length + 1).Replace('\', '/')
             Assert-SourceRelativePath $relative
-            $entry = $zip.CreateEntry($relative, [IO.Compression.CompressionLevel]::Optimal)
+            $compressedExtensions = @('.7z', '.xz', '.gz', '.bz2', '.zip', '.crate', '.zst')
+            $compression = if ($file.Extension -in $compressedExtensions) {
+                [IO.Compression.CompressionLevel]::NoCompression
+            } else {
+                [IO.Compression.CompressionLevel]::Optimal
+            }
+            $entry = $zip.CreateEntry($relative, $compression)
             $entry.LastWriteTime = [DateTimeOffset]::new(2000, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
             $inputStream = $file.OpenRead()
             $outputStream = $entry.Open()

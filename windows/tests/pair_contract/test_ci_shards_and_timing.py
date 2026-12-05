@@ -68,20 +68,25 @@ class CiShardsAndTiming(unittest.TestCase):
         self.assertIn("history-version", third)
         self.assertIn("public-release-metadata", third)
         self.assertIn("scheme-archive", third)
-        # Even 8/8/8 split. Shard 3 keeps every check that needs full git
+        # Timed 9/7/8 split. Shard 3 keeps every check that needs full git
         # history or Node so fetch-depth: 1 and setup-node stay conditional.
         self.assertCountEqual(
             ["Test-CIAcceleration", "Test-CaptureIntegration", "Test-CIChanges",
              "Test-SchemeProbeGuard", "Test-KsgSettingsImport", "warning-baseline",
-             "quota-providers", "performance-method"], first)
+             "quota-providers", "performance-method", "Test-PairContract"], first)
         self.assertCountEqual(
-            ["Test-PairContract", "toolchain-modules", "Test-Toolchain",
-             "Test-NexusPipeline", "llvm-extraction", "Test-PublicDocs",
-             "Test-RepositoryPolicy", "Test-ShellLifecycle"], second)
+            ["toolchain-modules", "Test-Toolchain", "Test-NexusPipeline",
+             "llvm-extraction", "Test-PublicDocs", "Test-RepositoryPolicy",
+             "Test-ShellLifecycle"], second)
         self.assertIn("javascript", third)
         self.assertCountEqual(full, first + second + third)
         self.assertEqual(len(full), len(set(first + second + third)))
         source = script.read_text()
+        self.assertIn("function Invoke-ParallelValidationChecks", source)
+        self.assertIn("[Math]::Min(2, [Math]::Max(1, [Environment]::ProcessorCount - 1))", source)
+        self.assertIn("$info.EnvironmentVariables['CAELESTIA_TEST_OUTPUT_ROOT'] = $checkRoot", source)
+        self.assertIn("$orderedNames = @($Tests.name)", source)
+        self.assertEqual(2, source.count("Invoke-ParallelValidationChecks $selected"))
         for row in ("@{ name = 'Test-NewUnitTest' }",
                     "@{ name = 'Test-NewUnitTest'; shard = 4 }",
                     "@{ name = 'Test-PublicDocs'; shard = 2 }"):

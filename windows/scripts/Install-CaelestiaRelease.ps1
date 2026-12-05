@@ -298,7 +298,9 @@ function Test-ReleaseX64Executable([string]$Path) {
     } catch { return $false }
 }
 
-Add-Type -TypeDefinition @'
+function Get-ReleaseAppExecLinkFields([string]$Path) {
+    if (-not ('ReleaseReparseProbe' -as [type])) {
+        Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
@@ -313,8 +315,7 @@ public static class ReleaseReparseProbe {
         out uint bytesReturned, IntPtr overlapped);
 }
 '@ -IgnoreWarnings
-
-function Get-ReleaseAppExecLinkFields([string]$Path) {
+    }
     # Read the reparse data behind a Microsoft Store execution alias. Returns
     # the three printed UTF-16 fields (PackageId, EntryPoint, TargetExePath)
     # or $null when the file is not a readable AppExecLink reparse point.
@@ -559,6 +560,283 @@ function Install-ReleasePowerShell7($Prerequisite, [switch]$Consent, [switch]$Un
     }
 }
 
+function Initialize-ReleaseFastOps {
+    if (-not ('CaelestiaReleaseFastOps' -as [type])) {
+        Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.ExceptionServices;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+
+public static class CaelestiaReleaseFastOps {
+    private const int CopyBufferSize = 65536;
+    private static readonly char[] InvalidRelativeChars = new char[] { ':', '"', '<', '>', '|', '?', '*' };
+
+    private sealed class HashWorker : IDisposable {
+        public readonly SHA256 Hasher = SHA256.Create();
+        public readonly byte[] Buffer = new byte[CopyBufferSize];
+        public void Dispose() { Hasher.Dispose(); }
+    }
+
+    private sealed class TreeEntry {
+        public string FullName;
+        public long Length;
+    }
+
+    private sealed class TreeSnapshot {
+        public readonly Dictionary<string, TreeEntry> Files = new Dictionary<string, TreeEntry>(StringComparer.OrdinalIgnoreCase);
+        public readonly HashSet<string> Directories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static ParallelOptions CreateOptions() {
+        return new ParallelOptions { MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8) };
+    }
+
+    private static string NormalizeRoot(string root) {
+        string full = Path.GetFullPath(root);
+        string rootPart = Path.GetPathRoot(full);
+        if (full.Length > rootPart.Length) { full = full.TrimEnd(new char[] { '\\', '/' }); }
+        return full;
+    }
+
+    private static bool IsReservedDigit(char value) {
+        return (value >= '0' && value <= '9') || value == '\u00b9' || value == '\u00b2' || value == '\u00b3';
+    }
+
+    private static void ValidateComponent(string part) {
+        if (part.Length == 0 || part == "." || part == ".." || part.IndexOfAny(InvalidRelativeChars) >= 0 ||
+            part.EndsWith(".", StringComparison.Ordinal) || part.EndsWith(" ", StringComparison.Ordinal)) {
+            throw new Exception("Unsafe release path component.");
+        }
+        for (int index = 0; index < part.Length; index++) {
+            char value = part[index];
+            if (value < 32 || value == 127 || value == '\\' || value == '/') {
+                throw new Exception("Unsafe release path component.");
+            }
+        }
+        int dot = part.IndexOf('.');
+        string baseName = dot >= 0 ? part.Substring(0, dot) : part;
+        string upper = baseName.ToUpperInvariant();
+        if (upper == "CON" || upper == "PRN" || upper == "AUX" || upper == "NUL" ||
+            upper == "CONIN$" || upper == "CONOUT$" || upper == "CLOCK$" ||
+            ((upper.StartsWith("COM", StringComparison.Ordinal) || upper.StartsWith("LPT", StringComparison.Ordinal)) &&
+                upper.Length == 4 && IsReservedDigit(upper[3]))) {
+            throw new Exception("Unsafe release path component.");
+        }
+    }
+
+    private static void ValidateRelativePath(string relative) {
+        if (relative == null || relative.Length == 0 || relative.StartsWith("/", StringComparison.Ordinal) ||
+            relative.IndexOf('\\') >= 0 || relative.IndexOfAny(InvalidRelativeChars) >= 0) {
+            throw new Exception("Invalid release manifest path.");
+        }
+        for (int index = 0; index < relative.Length; index++) {
+            char value = relative[index];
+            if (value < 32 || value == 127) { throw new Exception("Invalid release manifest path."); }
+        }
+        string[] parts = relative.Split('/');
+        for (int index = 0; index < parts.Length; index++) { ValidateComponent(parts[index]); }
+    }
+
+    private static Dictionary<string, int> BuildExpectedIndex(string[] relativePaths) {
+        Dictionary<string, int> expected = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        for (int index = 0; index < relativePaths.Length; index++) {
+            ValidateRelativePath(relativePaths[index]);
+            if (expected.ContainsKey(relativePaths[index])) { throw new Exception("Invalid or duplicate release file record."); }
+            expected.Add(relativePaths[index], index);
+        }
+        return expected;
+    }
+
+    private static TreeSnapshot WalkTree(string root) {
+        TreeSnapshot snapshot = new TreeSnapshot();
+        Stack<DirectoryInfo> pending = new Stack<DirectoryInfo>();
+        pending.Push(new DirectoryInfo(root));
+        while (pending.Count > 0) {
+            DirectoryInfo directory = pending.Pop();
+            directory.Refresh();
+            if ((directory.Attributes & FileAttributes.ReparsePoint) != 0) {
+                throw new Exception("Release contains a symlink or reparse point.");
+            }
+            foreach (FileSystemInfo item in directory.EnumerateFileSystemInfos()) {
+                if ((item.Attributes & FileAttributes.ReparsePoint) != 0) {
+                    throw new Exception("Release contains a symlink or reparse point.");
+                }
+                string relative = item.FullName.Substring(root.Length + 1).Replace('\\', '/');
+                ValidateRelativePath(relative);
+                if (snapshot.Files.ContainsKey(relative) || snapshot.Directories.Contains(relative)) {
+                    throw new Exception("Release contains case-colliding paths.");
+                }
+                DirectoryInfo child = item as DirectoryInfo;
+                if (child != null) {
+                    snapshot.Directories.Add(relative);
+                    pending.Push(child);
+                } else {
+                    FileInfo file = item as FileInfo;
+                    if (file == null) { throw new Exception("Release contains unlisted files."); }
+                    snapshot.Files.Add(relative, new TreeEntry { FullName = item.FullName, Length = file.Length });
+                }
+            }
+        }
+        return snapshot;
+    }
+
+    private static string HashFile(string path, HashWorker worker) {
+        using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+            worker.Hasher.Initialize();
+            int count;
+            while ((count = stream.Read(worker.Buffer, 0, worker.Buffer.Length)) > 0) {
+                worker.Hasher.TransformBlock(worker.Buffer, 0, count, null, 0);
+            }
+            worker.Hasher.TransformFinalBlock(new byte[0], 0, 0);
+            return BitConverter.ToString(worker.Hasher.Hash).Replace("-", "");
+        }
+    }
+
+    private static string[] VerifyHashes(TreeEntry[] entries, string[] relativePaths, string[] expectedSha256Hex) {
+        string[] hashes = new string[relativePaths.Length];
+        string[] failures = new string[relativePaths.Length];
+        Exception[] errors = new Exception[relativePaths.Length];
+        Parallel.For<HashWorker>(0, relativePaths.Length, CreateOptions(),
+            delegate() { return new HashWorker(); },
+            delegate(int index, ParallelLoopState state, HashWorker worker) {
+                try {
+                    hashes[index] = HashFile(entries[index].FullName, worker);
+                    if (!string.Equals(hashes[index], expectedSha256Hex[index], StringComparison.OrdinalIgnoreCase)) {
+                        failures[index] = relativePaths[index];
+                    }
+                } catch (IOException) {
+                    failures[index] = relativePaths[index];
+                } catch (UnauthorizedAccessException) {
+                    failures[index] = relativePaths[index];
+                } catch (Exception error) {
+                    errors[index] = error;
+                }
+                return worker;
+            },
+            delegate(HashWorker worker) { worker.Dispose(); });
+        for (int index = 0; index < relativePaths.Length; index++) {
+            if (failures[index] != null) {
+                throw new Exception("Missing, partial or corrupt release file: " + relativePaths[index]);
+            }
+            if (errors[index] != null) { ExceptionDispatchInfo.Capture(errors[index]).Throw(); }
+        }
+        return hashes;
+    }
+
+    private static void ValidateDirectories(HashSet<string> directories, string[] relativePaths) {
+        HashSet<string> parents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int index = 0; index < relativePaths.Length; index++) {
+            string parent = relativePaths[index];
+            int slash = parent.LastIndexOf('/');
+            while (slash >= 0) {
+                parent = parent.Substring(0, slash);
+                if (parent.Length > 0) { parents.Add(parent); }
+                slash = parent.LastIndexOf('/');
+            }
+        }
+        foreach (string directory in directories) {
+            if (!parents.Contains(directory)) { throw new Exception("Release contains an unlisted directory."); }
+        }
+    }
+
+    private static Dictionary<string, string> BuildHashDictionary(string[] relativePaths, string[] hashes) {
+        Dictionary<string, string> result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        for (int index = 0; index < relativePaths.Length; index++) { result.Add(relativePaths[index], hashes[index]); }
+        return result;
+    }
+
+    private static TreeEntry[] SelectExpectedEntries(TreeSnapshot snapshot, string[] relativePaths, long[] expectedSizes) {
+        TreeEntry[] entries = new TreeEntry[relativePaths.Length];
+        for (int index = 0; index < relativePaths.Length; index++) {
+            TreeEntry entry;
+            if (!snapshot.Files.TryGetValue(relativePaths[index], out entry) || entry.Length != expectedSizes[index]) {
+                throw new Exception("Missing, partial or corrupt release file: " + relativePaths[index]);
+            }
+            entries[index] = entry;
+        }
+        return entries;
+    }
+
+    public static Dictionary<string, string> VerifyTreeAndHashes(string root, string[] expectedPaths,
+        long[] expectedSizes, string[] expectedSha256Hex) {
+        if (expectedPaths.Length != expectedSizes.Length || expectedPaths.Length != expectedSha256Hex.Length) {
+            throw new ArgumentException("Release file inventory lengths differ.");
+        }
+        root = NormalizeRoot(root);
+        Dictionary<string, int> expectedIndex = BuildExpectedIndex(expectedPaths);
+        TreeSnapshot snapshot = WalkTree(root);
+        if (!snapshot.Files.ContainsKey("release.json")) { throw new Exception("Missing release.json."); }
+        TreeEntry[] entries = SelectExpectedEntries(snapshot, expectedPaths, expectedSizes);
+        string[] hashes = VerifyHashes(entries, expectedPaths, expectedSha256Hex);
+        if (snapshot.Files.Count != expectedIndex.Count + 1) { throw new Exception("Release contains unlisted files."); }
+        ValidateDirectories(snapshot.Directories, expectedPaths);
+        return BuildHashDictionary(expectedPaths, hashes);
+    }
+
+    private static bool CopyFileAndVerify(string source, string target, string expectedSha256Hex, HashWorker worker) {
+        using (FileStream input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (FileStream output = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
+            worker.Hasher.Initialize();
+            int count;
+            while ((count = input.Read(worker.Buffer, 0, worker.Buffer.Length)) > 0) {
+                output.Write(worker.Buffer, 0, count);
+                worker.Hasher.TransformBlock(worker.Buffer, 0, count, null, 0);
+            }
+            worker.Hasher.TransformFinalBlock(new byte[0], 0, 0);
+            string actual = BitConverter.ToString(worker.Hasher.Hash).Replace("-", "");
+            return string.Equals(actual, expectedSha256Hex, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    public static void CopyAndVerifyPayload(string bundleRoot, string payloadRoot,
+        string[] relativePaths, string[] expectedSha256Hex) {
+        if (relativePaths.Length != expectedSha256Hex.Length) {
+            throw new ArgumentException("Release file inventory lengths differ.");
+        }
+        bundleRoot = NormalizeRoot(bundleRoot);
+        payloadRoot = NormalizeRoot(payloadRoot);
+        BuildExpectedIndex(relativePaths);
+        string sourceRoot = Path.Combine(bundleRoot, "payload");
+        string[] sources = new string[relativePaths.Length];
+        string[] targets = new string[relativePaths.Length];
+        HashSet<string> parents = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Directory.CreateDirectory(payloadRoot);
+        for (int index = 0; index < relativePaths.Length; index++) {
+            string windowsRelative = relativePaths[index].Replace('/', '\\');
+            sources[index] = Path.Combine(sourceRoot, windowsRelative);
+            targets[index] = Path.Combine(payloadRoot, windowsRelative);
+            string parent = Path.GetDirectoryName(targets[index]);
+            if (parent != null) { parents.Add(parent); }
+        }
+        foreach (string parent in parents) { Directory.CreateDirectory(parent); }
+        bool[] changed = new bool[relativePaths.Length];
+        Exception[] errors = new Exception[relativePaths.Length];
+        Parallel.For<HashWorker>(0, relativePaths.Length, CreateOptions(),
+            delegate() { return new HashWorker(); },
+            delegate(int index, ParallelLoopState state, HashWorker worker) {
+                try {
+                    if (!CopyFileAndVerify(sources[index], targets[index], expectedSha256Hex[index], worker)) {
+                        changed[index] = true;
+                    }
+                } catch (Exception error) {
+                    errors[index] = error;
+                }
+                return worker;
+            },
+            delegate(HashWorker worker) { worker.Dispose(); });
+        for (int index = 0; index < relativePaths.Length; index++) {
+            if (changed[index]) { throw new Exception("Release changed during copying; activation was refused."); }
+            if (errors[index] != null) { ExceptionDispatchInfo.Capture(errors[index]).Throw(); }
+        }
+    }
+}
+'@ -IgnoreWarnings
+    }
+}
+
 # Pure-data validation. Kept verbatim in the standalone release bootstrap so
 # no supplied bundle code is loaded before complete verification.
 function Assert-CaelestiaCaptureRelease {
@@ -579,24 +857,11 @@ function Assert-CaelestiaCaptureRelease {
 
 function Test-ReleaseBundle([string]$Root, [string]$ExpectedHash = '') {
     $Root = Assert-ReleaseDirectory $Root
-    # Enumerate manually, without following junctions even once. This also
-    # rejects unlisted files (including hidden files), not just missing files.
-    $actual = @{}
-    $directories = @{}
-    $pending = [Collections.Generic.Stack[string]]::new()
-    $pending.Push($Root)
-    while ($pending.Count) {
-        foreach ($item in Get-ChildItem -LiteralPath $pending.Pop() -Force) {
-            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Release contains a symlink or reparse point.' }
-            $relative = $item.FullName.Substring($Root.Length + 1).Replace('\', '/')
-            $null = Resolve-ReleaseFile $Root $relative
-            if ($actual.ContainsKey($relative) -or $directories.ContainsKey($relative)) { throw 'Release contains case-colliding paths.' }
-            if ($item.PSIsContainer) { $directories[$relative] = $true; $pending.Push($item.FullName) }
-            else { $actual[$relative] = $item }
-        }
-    }
-    if (-not $actual.ContainsKey('release.json')) { throw 'Missing release.json.' }
-    $manifestHash = (Get-FileHash -LiteralPath (Join-Path $Root 'release.json') -Algorithm SHA256).Hash
+    $releaseJsonPath = Join-Path $Root 'release.json'
+    $releaseJsonItem = Get-Item -LiteralPath $releaseJsonPath -Force -ErrorAction SilentlyContinue
+    if (-not $releaseJsonItem -or $releaseJsonItem.PSIsContainer) { throw 'Missing release.json.' }
+    if ($releaseJsonItem.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Release contains a symlink or reparse point.' }
+    $manifestHash = (Get-FileHash -LiteralPath $releaseJsonPath -Algorithm SHA256).Hash
     if ($ExpectedHash -and $manifestHash -ne $ExpectedHash) { throw 'Release manifest digest differs from trusted metadata.' }
     $manifest = Get-Content -LiteralPath (Join-Path $Root 'release.json') -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($manifest.schema -ne 'caelestia-windows-release' -or $manifest.version -ne 1 -or
@@ -619,10 +884,12 @@ function Test-ReleaseBundle([string]$Root, [string]$ExpectedHash = '') {
         throw 'Missing capture release provenance.'
     }
     $listed = @{}
-    $parents = @{}
+    $manifestPaths = [Collections.Generic.List[string]]::new()
+    $manifestSizes = [Collections.Generic.List[long]]::new()
+    $manifestHashes = [Collections.Generic.List[string]]::new()
     foreach ($entry in $manifest.files) {
         $relative = [string]$entry.path
-        $path = Resolve-ReleaseFile $Root $relative
+        $null = Resolve-ReleaseFile $Root $relative
         # Supplier notice trees preserve upstream attribution paths, including
         # licenses from upstream tests. They are data, never runtime test wiring.
         $supplementalNotice = $relative.StartsWith('payload/licenses/supplemental/', [StringComparison]::Ordinal)
@@ -634,21 +901,16 @@ function Test-ReleaseBundle([string]$Root, [string]$ExpectedHash = '') {
             $relative -match '(^|/)((concrt|msvcp|msvcr|vccorlib|vcruntime)\d[^/]*\.dll|ucrtbase(?:d)?\.dll|api-ms-win-crt-[^/]*\.dll|vc_redist[^/]*\.exe)$' -or
             [string]$entry.sha256 -notmatch '^[a-fA-F0-9]{64}$' -or
             ($entry.size -isnot [long] -and $entry.size -isnot [int])) { throw 'Invalid or duplicate release file record.' }
-        if (-not $actual.ContainsKey($relative) -or $actual[$relative].Length -ne $entry.size -or
-            (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $entry.sha256) {
-            throw "Missing, partial or corrupt release file: $relative"
-        }
         $listed[$relative] = $true
-        $parent = $relative
-        while ($parent.Contains('/')) {
-            $parent = $parent.Substring(0, $parent.LastIndexOf('/'))
-            $parents[$parent] = $true
-        }
+        $manifestPaths.Add($relative)
+        $manifestSizes.Add([long]$entry.size)
+        $manifestHashes.Add([string]$entry.sha256)
     }
-    if ($actual.Count -ne $listed.Count + 1) { throw 'Release contains unlisted files.' }
-    foreach ($directory in $directories.Keys) {
-        if (-not $parents.ContainsKey($directory)) { throw 'Release contains an unlisted directory.' }
-    }
+    # Enumerate manually, without following junctions even once. This also
+    # rejects unlisted files (including hidden files), not just missing files.
+    Initialize-ReleaseFastOps
+    $verifiedHashes = [CaelestiaReleaseFastOps]::VerifyTreeAndHashes($Root,
+        $manifestPaths.ToArray(), $manifestSizes.ToArray(), $manifestHashes.ToArray())
     foreach ($required in @(
         'Install.cmd', 'Install-CaelestiaRelease.ps1', 'INSTALL-RELEASE.md',
         'payload/qs.exe', "payload/$captureExecutable", 'payload/qt.conf',
@@ -750,7 +1012,7 @@ function Test-ReleaseBundle([string]$Root, [string]$ExpectedHash = '') {
     }
     if ($firstPartyCapture) {
         $capture = $manifest.dependencies.capture
-        $captureHash = (Get-FileHash -LiteralPath (Join-Path $Root "payload\$captureExecutable") -Algorithm SHA256).Hash
+        $captureHash = [string]$verifiedHashes["payload/$captureExecutable"]
         Assert-CaelestiaCaptureRelease $capture $manifest.nativeSourceRevision $captureHash
         if ($listed.ContainsKey('payload/glazier.exe') -or
             -not $listed.ContainsKey('payload/licenses/Caelestia-Capture-ORIGIN.md')) {
@@ -778,15 +1040,16 @@ function Test-ReleaseBundle([string]$Root, [string]$ExpectedHash = '') {
 }
 
 function Copy-ReleaseRuntime([string]$Payload, [string]$InstallId, [int]$ProtectedDeployment = 0) {
+    $payloadPaths = [Collections.Generic.List[string]]::new()
+    $payloadHashes = [Collections.Generic.List[string]]::new()
     foreach ($entry in $release.files) {
         if (-not $entry.path.StartsWith('payload/', [StringComparison]::Ordinal)) { continue }
-        $target = Resolve-ReleaseFile $Payload $entry.path.Substring(8)
-        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
-        [IO.File]::Copy((Resolve-ReleaseFile $BundleRoot $entry.path), $target)
-        if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $entry.sha256) {
-            throw 'Release changed during copying; activation was refused.'
-        }
+        $payloadPaths.Add($entry.path.Substring(8))
+        $payloadHashes.Add([string]$entry.sha256)
     }
+    Initialize-ReleaseFastOps
+    [CaelestiaReleaseFastOps]::CopyAndVerifyPayload($BundleRoot, $Payload,
+        $payloadPaths.ToArray(), $payloadHashes.ToArray())
     $shellPath = Join-Path $Payload 'shell\shell.qml'
     $shell = [IO.File]::ReadAllText($shellPath)
     # Relocate only the three verified profile pragmas, then record the output.
@@ -976,7 +1239,7 @@ try {
             $safe = Resolve-CaelestiaDirectory $payload
             if ($safe -ne "$Prefix.staging-$PID") { throw 'Unsafe release staging cleanup.' }
             Assert-CaelestiaNoReparsePoints $safe
-            Remove-Item -LiteralPath $safe -Recurse -Force
+            try { [IO.Directory]::Delete($safe, $true) } catch { Remove-Item -LiteralPath $safe -Recurse -Force }
         }
     } finally {
         Exit-CaelestiaInstallLock $lock

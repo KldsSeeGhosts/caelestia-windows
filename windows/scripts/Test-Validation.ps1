@@ -17,7 +17,7 @@ param(
 $ErrorActionPreference = 'Stop'
 # One inventory for both the unsharded Unit suite and hosted shards. After the
 # socket-retry, fixture-template and staging fixes, the previously dominant
-# checks are seconds long, so the 24 tests split evenly 8/8/8. Shard 3 keeps
+# checks are seconds long, so the 24 tests split by measured cost 9/7/8. Shard 3 keeps
 # every check that needs full git history or Node: version metadata reads
 # tags and the fetched Pages ref, and `javascript` pairs with setup-node.
 $unitTests = @(
@@ -27,9 +27,9 @@ $unitTests = @(
     @{ name = 'Test-SchemeProbeGuard'; shard = 1; kind = 'script' }
     @{ name = 'Test-KsgSettingsImport'; shard = 1; kind = 'script' }
     @{ name = 'warning-baseline'; shard = 1; kind = 'python'; arguments = @('-B', 'windows/tests/WarningBaseline.test.py'); testCountPattern = '(?m)^Ran ([0-9]+) tests?\b' }
-    @{ name = 'quota-providers'; shard = 1; kind = 'python'; arguments = @('-B', '-m', 'unittest', 'discover', '-s', 'windows/tests/quota_providers', '-v'); testCountPattern = '(?m)^Ran ([0-9]+) tests?\b' }
+    @{ name = 'quota-providers'; shard = 1; kind = 'python'; arguments = @('-B', 'windows/tests/run_unittest_parallel.py', '--start-dir', 'windows/tests/quota_providers'); testCountPattern = '(?m)^Ran ([0-9]+) tests?\b' }
     @{ name = 'performance-method'; shard = 1; kind = 'python'; arguments = @('-B', 'windows/bench/test_method.py', '-v'); testCountPattern = '(?m)^Ran ([0-9]+) tests?\b' }
-    @{ name = 'Test-PairContract'; shard = 2; kind = 'script' }
+    @{ name = 'Test-PairContract'; shard = 1; kind = 'script' }
     @{ name = 'toolchain-modules'; shard = 2; kind = 'python'; arguments = @('-B', 'windows/tests/ToolchainModules.test.py'); outputDirectory = 'toolchain-modules' }
     @{ name = 'Test-Toolchain'; shard = 2; kind = 'script' }
     @{ name = 'Test-NexusPipeline'; shard = 2; kind = 'script'; extra = @('-Python', $Python) }
@@ -172,6 +172,150 @@ function ConvertTo-ValidationArgument([string]$Value) {
     return '"' + [regex]::Replace($escaped, '(\\+)$', '$1$1') + '"'
 }
 
+
+function Get-ValidationWeight([string]$Name) {
+    # Hosted-run estimates only order startup. Result order stays inventory order.
+    switch ($Name) {
+        'Test-VersionedInstall' { return 240 }
+        'Test-DesktopSupervisorStop' { return 120 }
+        'Test-UninstallTransaction' { return 83 }
+        'Test-NexusWorker' { return 60 }
+        'toolchain-modules' { return 55 }
+        'Test-SupportBundle' { return 50 }
+        'Test-NexusPipeline' { return 45 }
+        'Test-PairContract' { return 45 }
+        'quota-providers' { return 41 }
+        'Test-ShellLifecycle' { return 15 }
+        'performance-method' { return 10 }
+        default { return 0 }
+    }
+}
+
+function Resolve-ValidationExecutable([string]$Executable) {
+    if (Test-Path -LiteralPath $Executable -PathType Leaf) { return (Resolve-Path -LiteralPath $Executable).Path }
+    return (Get-Command $Executable -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+}
+
+function Get-ValidationCommand([hashtable]$Test, [string]$CheckRoot) {
+    $executable = $powershell
+    $arguments = @()
+    $pattern = ''
+    if ($Test.ContainsKey('kind')) {
+        switch ($Test.kind) {
+            'script' {
+                $extra = @()
+                if ($Test.extra) { $extra = @($Test.extra) }
+                $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot ($Test.name + '.ps1'))) + $extra
+            }
+            'python' {
+                $executable = $Python
+                $arguments = @($Test.arguments)
+                if ($Test.outputDirectory) { $arguments += @('--output-root', (Join-Path $CheckRoot $Test.outputDirectory)) }
+            }
+            'node' {
+                $executable = 'node'
+                $javascript = @(Get-ChildItem -LiteralPath "$repoRoot\windows\tests" -Filter '*.test.js' -File | Sort-Object Name | ForEach-Object FullName)
+                if (-not $javascript.Count) { throw 'No JavaScript regressions were discovered.' }
+                $arguments = @('--test', '--test-reporter=tap') + $javascript
+            }
+            default { throw "Unknown Unit check kind for $($Test.name)." }
+        }
+        if ($Test.testCountPattern) { $pattern = [string]$Test.testCountPattern }
+    } else {
+        $extra = @()
+        if ($Test.outputParameter) { $extra = @($Test.outputParameter, (Join-Path $OutputRoot $Test.directory)) }
+        $arguments = @('-NoProfile', '-NonInteractive', '-File', (Join-Path $PSScriptRoot ($Test.name + '.ps1'))) + $extra
+    }
+    return [pscustomobject]@{
+        executable = Resolve-ValidationExecutable $executable
+        arguments = $arguments
+        testCountPattern = $pattern
+    }
+}
+
+function Invoke-ParallelValidationChecks([object[]]$Tests) {
+    if (-not $Tests.Count -or @($Tests.name | Select-Object -Unique).Count -ne $Tests.Count) {
+        throw 'Parallel validation requires a nonempty, unique test inventory.'
+    }
+    $jobs = [Math]::Min(2, [Math]::Max(1, [Environment]::ProcessorCount - 1))
+    $ranked = for ($index = 0; $index -lt $Tests.Count; $index++) {
+        [pscustomobject]@{ test = $Tests[$index]; weight = Get-ValidationWeight $Tests[$index].name; index = $index }
+    }
+    $schedule = @($ranked | Sort-Object @{ Expression = 'weight'; Descending = $true }, index | ForEach-Object test)
+    $orderedNames = @($Tests.name)
+    $running = New-Object 'System.Collections.Generic.List[object]'
+    $finished = @{}
+    $initialCount = $results.Count
+    $next = 0
+    try {
+        while ($next -lt $schedule.Count -or $running.Count) {
+            while ($next -lt $schedule.Count -and $running.Count -lt $jobs) {
+                $test = $schedule[$next]
+                $checkRoot = Join-Path $OutputRoot "c$next"
+                New-Item -ItemType Directory -Force -Path $checkRoot | Out-Null
+                $command = Get-ValidationCommand $test $checkRoot
+                $info = New-Object Diagnostics.ProcessStartInfo
+                $info.FileName = $command.executable
+                $info.Arguments = (@($command.arguments) | ForEach-Object { ConvertTo-ValidationArgument $_ }) -join ' '
+                $info.WorkingDirectory = $repoRoot
+                $info.UseShellExecute = $false
+                $info.CreateNoWindow = $true
+                $info.RedirectStandardOutput = $true
+                $info.RedirectStandardError = $true
+                $info.EnvironmentVariables['CAELESTIA_TEST_OUTPUT_ROOT'] = $checkRoot
+                $clock = [Diagnostics.Stopwatch]::StartNew()
+                $process = [Diagnostics.Process]::Start($info)
+                $running.Add([pscustomobject]@{
+                    name = $test.name; process = $process; clock = $clock; pattern = $command.testCountPattern; root = $checkRoot
+                    stdout = $process.StandardOutput.ReadToEndAsync()
+                    stderr = $process.StandardError.ReadToEndAsync()
+                })
+                $next++
+            }
+            foreach ($item in @($running | Where-Object { $_.process.HasExited })) {
+                $item.process.WaitForExit()
+                $seconds = [Math]::Round($item.clock.Elapsed.TotalSeconds, 2)
+                $code = $item.process.ExitCode
+                $logPath = Join-Path $OutputRoot ($item.name + '.log')
+                "$($item.stdout.GetAwaiter().GetResult())`n$($item.stderr.GetAwaiter().GetResult())" |
+                    Set-Content -LiteralPath $logPath -Encoding UTF8
+                $testCount = $null
+                if ($item.pattern) {
+                    $counts = [regex]::Matches([string](Get-Content -LiteralPath $logPath -Raw -Encoding UTF8), $item.pattern)
+                    if ($counts.Count) { $testCount = [int]$counts[$counts.Count - 1].Groups[1].Value }
+                    if ($null -eq $testCount -or $testCount -lt 1) {
+                        Add-Content -LiteralPath $logPath -Value 'Validation requires a nonzero reported test count.' -Encoding UTF8
+                        if ($code -eq 0) { $code = 1 }
+                    }
+                }
+                $finished[$item.name] = [ordered]@{ name = $item.name; exitCode = $code; testCount = $testCount; seconds = $seconds }
+                $item.process.Dispose()
+                $null = $running.Remove($item)
+            }
+            while ($results.Count - $initialCount -lt $orderedNames.Count) {
+                $name = $orderedNames[$results.Count - $initialCount]
+                if (-not $finished.ContainsKey($name)) { break }
+                $result = $finished[$name]
+                $results.Add($result)
+                Write-Output ("{0} {1} ({2:N2}s)" -f $(if ($result.exitCode -eq 0) { 'PASS' } else { 'FAIL' }), $name, $result.seconds)
+                if ($result.exitCode -ne 0) {
+                    Write-Output "--- last 80 lines of $name ---"
+                    Get-Content -LiteralPath (Join-Path $OutputRoot ($name + '.log')) -Tail 80 -Encoding UTF8
+                    Write-Output "--- end of $name ---"
+                }
+            }
+            if ($running.Count) { Start-Sleep -Milliseconds 50 }
+        }
+        if ($results.Count - $initialCount -ne $Tests.Count) { throw 'Parallel validation did not complete every test.' }
+    } finally {
+        foreach ($item in $running) {
+            try {
+                if (-not $item.process.HasExited) { & "$env:SystemRoot\System32\taskkill.exe" /PID $item.process.Id /T /F | Out-Null }
+            } finally { $item.process.Dispose() }
+        }
+    }
+}
+
 function Get-QmlSchedule([string[]]$Names) {
     # JSON, not .psd1: Import-PowerShellDataFile is unavailable in the CI shell stage.
     $hints = @{}
@@ -296,13 +440,9 @@ try {
         if (@($map.PSObject.Properties.Name | Where-Object { $_ -match '(^|/)(tests?|fixtures|validation)/|Test\.qml$' }).Count) {
             throw 'Production staging must not include test fixtures.'
         }
-        foreach ($test in $selectedUnitTests) { Invoke-UnitValidation $test }
+        Invoke-ParallelValidationChecks $selectedUnitTests
     } elseif ($Suite -eq 'Packaging') {
-        foreach ($test in $selectedPackagingTests) {
-            $extra = @()
-            if ($test.outputParameter) { $extra = @($test.outputParameter, (Join-Path $OutputRoot $test.directory)) }
-            Invoke-ScriptCheck $test.name $extra
-        }
+        Invoke-ParallelValidationChecks $selectedPackagingTests
     } elseif ($Suite -eq 'Scheme') {
         Invoke-ValidationStep 'scheme-worker' $Python @('-B', 'windows/scripts/scheme/test_win_scheme.py', '-v') '(?m)^Ran ([0-9]+) tests?\b'
     } else {

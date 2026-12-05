@@ -175,6 +175,7 @@ try {
     $noticeRoot = Join-Path $OutputDirectory 'notices'
     foreach ($directory in @($supplierRoot, $projectRoot, $noticeRoot)) { [IO.Directory]::CreateDirectory($directory) | Out-Null }
     $archives = @()
+    $archiveHashChecks = @()
     $archiveLookup = @{}
     foreach ($archive in @($reference.archives) + @($reference.unbundledNoticeProvenance)) {
         Write-Host "SOURCE_ARCHIVE $($archive.path)"
@@ -194,7 +195,7 @@ try {
             $target = Join-Path $supplierRoot $archive.path
             [IO.Directory]::CreateDirectory((Split-Path -Parent $target)) | Out-Null
             Copy-Item -LiteralPath $cacheFile -Destination $target
-            Assert-SourceHash $target $archive.sha256
+            $archiveHashChecks += [ordered]@{ path = $target; sha256 = $archive.sha256 }
         }
         $archiveLookup[$archive.path] = $cacheFile
         $archives += [ordered]@{
@@ -203,6 +204,7 @@ try {
             recordedLicenses = @($archive.licenses)
         }
     }
+    Assert-SourceHashRows $archiveHashChecks
     # Extract the verbatim portion of the recorded notice recipe once per
     # archive. Derived notices remain exact public reviewed data, not a new
     # HTML/legal interpretation. Their original provenance is retained below.
@@ -225,6 +227,7 @@ try {
         $provenanceByPath[$relative] = $entry
     }
     $notices = @()
+    $noticeHashChecks = @()
     foreach ($notice in $referenceApp.supplementalNotices) {
         Assert-SourceRelativePath $notice.path
         $entry = $null
@@ -249,13 +252,14 @@ try {
         } else {
             Copy-SourceZipEntry $appZip ('payload/licenses/supplemental/' + $notice.path) $target $notice.sha256
         }
-        Assert-SourceHash $target $notice.sha256
+        $noticeHashChecks += [ordered]@{ path = $target; sha256 = $notice.sha256 }
         $notices += [ordered]@{
             path = $notice.path; sha256 = $notice.sha256; component = (Get-SourceSupplierId $notice.path)
             materialization = $(if ($reviewedText) { 'reviewed-derived-notice' } elseif ($verbatim) { 'extracted-verbatim' } else { 'preserved-public-derived-notice' })
             provenance = $entry
         }
     }
+    Assert-SourceHashRows $noticeHashChecks
     # Each original source member, including inputs to derived notices, must
     # still belong to a pinned archive. No guessed license-file discovery.
     foreach ($entry in $reference.noticeProvenance | Where-Object { $_.PSObject.Properties['sourceArchive'] }) {
@@ -339,8 +343,11 @@ try {
     }
     $stageSources = Join-Path $scratch 'staged-source-inputs'
     Export-SourceGitMembers $SourceRoot $SourceRevision @($stagedByPath.Values | ForEach-Object sourcePath) $stageSources $scratch
-    foreach ($entry in $stagedByPath.Values) {
-        $hash = Get-SourceHash (Join-Path $stageSources $entry.sourcePath)
+    $stagedEntries = @($stagedByPath.Values)
+    $stagedHashes = Get-SourceHashes ([string[]]@($stagedEntries | ForEach-Object { Join-Path $stageSources $_.sourcePath }))
+    for ($index = 0; $index -lt $stagedEntries.Count; $index++) {
+        $entry = $stagedEntries[$index]
+        $hash = $stagedHashes[$index]
         if ($entry.Contains('sha256') -and $entry.sha256 -cne $hash) { throw "Committed font checksum mismatch: $($entry.sourcePath)" }
         $entry['sourceSha256'] = $hash
         if ($entry.path -notin @('payload/shell/shell.qml', 'payload/shell/modules/bar/components/workspaces/Workspace.qml')) {
@@ -376,8 +383,10 @@ try {
     }
     $supportSources = Join-Path $scratch 'support-source-inputs'
     Export-SourceGitMembers $SourceRoot $SourceRevision @($supportPayloads | ForEach-Object { $_[0] }) $supportSources $scratch
-    foreach ($pair in $supportPayloads) {
-        $hash = Get-SourceHash (Join-Path $supportSources $pair[0])
+    $supportHashes = Get-SourceHashes ([string[]]@($supportPayloads | ForEach-Object { Join-Path $supportSources $_[0] }))
+    for ($index = 0; $index -lt $supportPayloads.Count; $index++) {
+        $pair = $supportPayloads[$index]
+        $hash = $supportHashes[$index]
         $referenceRules = @($referenceRules | Where-Object path -cne $pair[1])
         $referenceRules += [ordered]@{
             path = $pair[1]; component = 'shell'; sha256 = $hash

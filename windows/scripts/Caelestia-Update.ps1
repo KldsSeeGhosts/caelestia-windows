@@ -30,27 +30,8 @@ function Assert-CaelestiaZipComponent([string]$Part) {
 function New-CaelestiaUpdateArchive([string]$Directory, [string]$Zip) {
     Assert-CaelestiaUpdatePath $Directory
     Assert-CaelestiaUpdatePath $Zip
-    Assert-CaelestiaNoReparsePoints $Directory
-    $root = Split-Path -Leaf $Directory
-    Assert-CaelestiaZipComponent $root
-    Add-Type -AssemblyName System.IO.Compression
-    $output = [IO.File]::Open($Zip, [IO.FileMode]::CreateNew)
-    $archive = $null
-    try {
-        $archive = [IO.Compression.ZipArchive]::new($output, [IO.Compression.ZipArchiveMode]::Create)
-        foreach ($file in Get-ChildItem -LiteralPath $Directory -File -Recurse -Force | Sort-Object FullName) {
-            $relative = $file.FullName.Substring($Directory.TrimEnd('\').Length + 1).Replace('\', '/')
-            foreach ($part in $relative.Split('/')) { Assert-CaelestiaZipComponent $part }
-            $entry = $archive.CreateEntry($root + '/' + $relative, [IO.Compression.CompressionLevel]::Optimal)
-            $entry.LastWriteTime = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
-            $inputStream = [IO.File]::OpenRead($file.FullName)
-            $entryStream = $entry.Open()
-            try { $inputStream.CopyTo($entryStream) } finally { $entryStream.Dispose(); $inputStream.Dispose() }
-        }
-    } finally {
-        if ($archive) { $archive.Dispose() }
-        $output.Dispose()
-    }
+    Assert-CaelestiaZipComponent (Split-Path -Leaf $Directory)
+    [Caelestia.Update.Transport]::CreateZip($Directory, $Zip)
 }
 
 function Expand-CaelestiaUpdate([string]$Zip, [string]$Destination, [string]$Root, [long]$Entries, [long]$UnpackedSize,
@@ -60,92 +41,16 @@ function Expand-CaelestiaUpdate([string]$Zip, [string]$Destination, [string]$Roo
     Assert-CaelestiaUpdatePath $Destination
     if (Test-Path -LiteralPath $Destination) { throw 'Extraction requires a fresh directory.' }
     if ($Entries -lt 1 -or $Entries -gt 50000 -or $UnpackedSize -lt 1 -or $UnpackedSize -gt 4294967296) { throw 'Invalid ZIP bounds.' }
-    Add-Type -AssemblyName System.IO.Compression
-    $file = [IO.File]::Open($Zip, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
-    $archive = $null
-    $created = $false
-    try {
-        $archive = [IO.Compression.ZipArchive]::new($file, [IO.Compression.ZipArchiveMode]::Read)
-        if ($archive.Entries.Count -ne $Entries) { throw 'ZIP entry count mismatch.' }
-        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-        $files = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-        $total = 0L
-        foreach ($entry in $archive.Entries) {
-            $name = $entry.FullName
-            $directory = $name.EndsWith('/', [StringComparison]::Ordinal)
-            $relative = if ($directory) { $name.Substring(0, $name.Length - 1) } else { $name }
-            $parts = $relative.Split('/')
-            foreach ($part in $parts) { Assert-CaelestiaZipComponent $part }
-            Assert-CaelestiaUpdatePath (Join-Path $Destination $relative.Replace('/', '\'))
-            if ($parts[0] -cne $Root -or ($parts.Count -eq 1 -and -not $directory) -or
-                -not $seen.Add($relative) -or ($directory -and $entry.Length -ne 0) -or
-                $entry.Length -lt 0 -or $entry.Length -gt $UnpackedSize) { throw 'Unsafe ZIP inventory.' }
-            $attributes = [BitConverter]::ToUInt32([BitConverter]::GetBytes([int]$entry.ExternalAttributes), 0)
-            $unixType = ($attributes -shr 16) -band 61440
-            if ($unixType -notin @(0, 16384, 32768) -or ($attributes -band 1088) -ne 0 -or
-                ($unixType -eq 16384 -and -not $directory)) { throw 'ZIP link/device refused.' }
-            $total += $entry.Length
-            if ($total -gt $UnpackedSize) { throw 'ZIP exceeds signed unpacked size.' }
-            if (-not $directory) { $null = $files.Add($relative) }
+    $report = $null
+    if ($Progress) {
+        $report = [Action[long,long]]{
+            param([long]$Completed, [long]$Total)
+            & $Progress 'verifying' $Completed $Total 'entries'
         }
-        if ($total -ne $UnpackedSize) { throw 'ZIP unpacked size mismatch.' }
-        foreach ($name in $seen) {
-            $parent = $name
-            while ($parent.Contains('/')) {
-                $parent = $parent.Substring(0, $parent.LastIndexOf('/'))
-                if ($files.Contains($parent)) { throw 'ZIP file/directory collision.' }
-            }
-        }
-        # No arbitrary compression ratio cap: real source/QML archives may be
-        # extremely compressible. Authenticated absolute size/count caps and
-        # counting every byte bound disk use without rejecting legitimate zeros.
-        Assert-CaelestiaUpdatePath $Destination
-        [IO.Directory]::CreateDirectory($Destination) | Out-Null
-        $created = $true
-        $completed = 0L
-        $progressClock = [Diagnostics.Stopwatch]::StartNew()
-        if ($Progress) { & $Progress 'verifying' 0L $Entries 'entries' }
-        foreach ($entry in $archive.Entries) {
-            $target = Join-Path $Destination $entry.FullName.Replace('/', '\')
-            Assert-CaelestiaUpdatePath $target.TrimEnd('\')
-            if ($entry.FullName.EndsWith('/')) {
-                [IO.Directory]::CreateDirectory($target) | Out-Null
-                $completed++
-                continue
-            }
-            [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
-            Assert-CaelestiaUpdatePath $target
-            $inputStream = $entry.Open()
-            $outputStream = $null
-            try {
-                $outputStream = [IO.File]::Open($target, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
-                [Caelestia.Update.Transport]::CopyBounded($inputStream, $outputStream, $entry.Length,
-                    $entry.Length, $null, [Threading.CancellationToken]::None)
-            } finally {
-                if ($outputStream) { $outputStream.Dispose() }
-                $inputStream.Dispose()
-            }
-            $completed++
-            if ($Progress -and $progressClock.ElapsedMilliseconds -ge 250) {
-                & $Progress 'verifying' $completed $Entries 'entries'
-                $progressClock.Restart()
-            }
-        }
-        if ($Progress) { & $Progress 'verifying' $completed $Entries 'entries' }
-        return Join-Path $Destination $Root
-    } catch {
-        if ($created) {
-            Assert-CaelestiaUpdatePath $Destination
-            Assert-CaelestiaNoReparsePoints $Destination
-            Remove-Item -LiteralPath $Destination -Recurse -Force
-        }
-        throw
-    } finally {
-        if ($archive) { $archive.Dispose() }
-        $file.Dispose()
     }
+    [Caelestia.Update.Transport]::ExtractZip($Zip, $Destination, $Root, $Entries, $UnpackedSize, $report)
+    return Join-Path $Destination $Root
 }
-
 function Get-CaelestiaUpdateChannel {
     # Keep the original metadata role, signing key and replay history. The
     # single public feed ignores old picker preferences without rewriting them.
@@ -181,11 +86,18 @@ function Invoke-CaelestiaUpdateCheck($Trust, [string]$Channel, [string]$CurrentV
             if ($Trust.rootVersion -lt $highwater.rootVersion -or ($Trust.rootVersion -eq $highwater.rootVersion -and
                 (Get-CaelestiaRootDigest $Trust) -cne $highwater.rootSha256)) { throw 'replay' }
         }
-        $clock = [Diagnostics.Stopwatch]::StartNew()
-        $keys = & $Fetch ($Trust.metadataBase + 'keys.dsse.json') 30000
-        $remaining = 45000 - [int]$clock.ElapsedMilliseconds
-        if ($remaining -le 0) { throw 'offline' }
-        $pointer = & $Fetch ($Trust.metadataBase + $Channel + '.dsse.json') ([Math]::Min(30000, $remaining))
+        if ($PSBoundParameters.ContainsKey('Fetch')) {
+            $clock = [Diagnostics.Stopwatch]::StartNew()
+            $keys = & $Fetch ($Trust.metadataBase + 'keys.dsse.json') 30000
+            $remaining = 45000 - [int]$clock.ElapsedMilliseconds
+            if ($remaining -le 0) { throw 'offline' }
+            $pointer = & $Fetch ($Trust.metadataBase + $Channel + '.dsse.json') ([Math]::Min(30000, $remaining))
+        } else {
+            $pair = [Caelestia.Update.Transport]::FetchPair($Trust.metadataBase + 'keys.dsse.json',
+                $Trust.metadataBase + $Channel + '.dsse.json', @('raw.githubusercontent.com'), 0, 65536, 45000)
+            $keys = $pair[0]
+            $pointer = $pair[1]
+        }
         $verified = Test-CaelestiaMetadata $keys $pointer $Trust $Channel $highwater
         $release = $verified.Release
         if ($CurrentVersion) {
@@ -325,7 +237,7 @@ function Invoke-CaelestiaUpdateInstall([string]$Prefix, [string]$ExpectedCurrent
         if (Test-Path -LiteralPath $stage) {
             Assert-CaelestiaUpdatePath $stage
             Assert-CaelestiaNoReparsePoints $stage
-            Remove-Item -LiteralPath $stage -Recurse -Force
+            try { [IO.Directory]::Delete($stage, $true) } catch { Remove-Item -LiteralPath $stage -Recurse -Force }
         }
     }
     } finally { Exit-CaelestiaInstallLock $workerLock }

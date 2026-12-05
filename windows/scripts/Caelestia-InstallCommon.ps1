@@ -2688,14 +2688,32 @@ function Restore-CaelestiaUpdate([string]$Prefix, [string]$ProfileRoot, [string]
 # Walk without following links; a junction inside a tree being deleted would
 # otherwise send Remove-Item -Recurse into its target.
 function Assert-CaelestiaNoReparsePoints([string]$Root) {
-    $pending = [Collections.Generic.Stack[string]]::new()
-    $pending.Push($Root)
+    if ([IO.File]::Exists($Root)) {
+        $file = [IO.FileInfo]::new($Root)
+        if ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Refusing to remove a tree containing a reparse point: $($file.FullName)"
+        }
+        return
+    }
+    if (-not [IO.Directory]::Exists($Root)) {
+        $missing = Get-Item -LiteralPath $Root -Force -ErrorAction Stop
+        if ($missing.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Refusing to remove a tree containing a reparse point: $($missing.FullName)"
+        }
+        return
+    }
+    $rootInfo = [IO.DirectoryInfo]::new($Root)
+    if ($rootInfo.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+        throw "Refusing to remove a tree containing a reparse point: $($rootInfo.FullName)"
+    }
+    $pending = [Collections.Generic.Stack[IO.DirectoryInfo]]::new()
+    $pending.Push($rootInfo)
     while ($pending.Count) {
-        foreach ($item in Get-ChildItem -LiteralPath $pending.Pop() -Force) {
+        foreach ($item in $pending.Pop().EnumerateFileSystemInfos()) {
             if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
                 throw "Refusing to remove a tree containing a reparse point: $($item.FullName)"
             }
-            if ($item.PSIsContainer) { $pending.Push($item.FullName) }
+            if ($item -is [IO.DirectoryInfo]) { $pending.Push($item) }
         }
     }
 }

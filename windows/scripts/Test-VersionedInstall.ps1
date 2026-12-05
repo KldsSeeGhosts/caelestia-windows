@@ -1,6 +1,87 @@
 [CmdletBinding()]
-param()
+param(
+    [ValidateSet('core', 'migration', 'scheme-basic', 'scheme-ordering', 'scheme-recovery', 'scheme-generations', 'tail', 'edge-cases')][string]$Section,
+    [switch]$Sequential,
+    [ValidateRange(1, 4)][int]$SectionJobs = 4
+)
 $ErrorActionPreference = 'Stop'
+$versionedSectionOrder = @('core', 'migration', 'scheme-basic', 'scheme-ordering', 'scheme-recovery', 'scheme-generations', 'tail', 'edge-cases')
+function Test-VersionedInstallSection([string]$Name) { return -not $Section -or $Section -eq $Name }
+if (-not $Section -and -not $Sequential) {
+    # The sections own disjoint GUID prefixes, registry roots, mutex names and
+    # temporary trees. Replay fixed inventory order so scheduler races never
+    # change output while the sections overlap.
+    function ConvertTo-VersionedArgument([string]$Value) {
+        $escaped = [regex]::Replace($Value, '(\\*)"', '$1$1\"')
+        return '"' + [regex]::Replace($escaped, '(\\+)$', '$1$1') + '"'
+    }
+    $parallelRoot = Join-Path $env:TEMP ('caelestia-version-sections-' + [guid]::NewGuid().ToString('N'))
+    [IO.Directory]::CreateDirectory($parallelRoot) | Out-Null
+    $startOrder = @('scheme-recovery', 'scheme-ordering', 'scheme-basic', 'scheme-generations', 'core', 'tail', 'migration', 'edge-cases')
+    $running = New-Object 'System.Collections.Generic.List[object]'
+    $finished = @{}
+    $next = 0
+    $pwsh = (Get-Command pwsh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+    try {
+        while ($next -lt $startOrder.Count -or $running.Count) {
+            while ($next -lt $startOrder.Count -and $running.Count -lt $SectionJobs) {
+                $name = $startOrder[$next]
+                $isolated = Join-Path $parallelRoot $name
+                $temporary = Join-Path $isolated 'temp'
+                [IO.Directory]::CreateDirectory($temporary) | Out-Null
+                $scriptPath = if ($name -eq 'edge-cases') { Join-Path $PSScriptRoot 'Test-InstallerUpdateEdgeCases.ps1' } else { $PSCommandPath }
+                $arguments = @('-NoProfile', '-NonInteractive', '-File', $scriptPath)
+                if ($name -ne 'edge-cases') { $arguments += @('-Section', $name) }
+                $info = New-Object Diagnostics.ProcessStartInfo
+                $info.FileName = $pwsh
+                $info.Arguments = ($arguments | ForEach-Object { ConvertTo-VersionedArgument $_ }) -join ' '
+                $info.WorkingDirectory = $PSScriptRoot
+                $info.UseShellExecute = $false
+                $info.CreateNoWindow = $true
+                $info.RedirectStandardOutput = $true
+                $info.RedirectStandardError = $true
+                $info.EnvironmentVariables['CAELESTIA_TEST_OUTPUT_ROOT'] = $isolated
+                $clock = [Diagnostics.Stopwatch]::StartNew()
+                $process = [Diagnostics.Process]::Start($info)
+                $running.Add([pscustomobject]@{
+                    name = $name; process = $process; clock = $clock
+                    stdout = $process.StandardOutput.ReadToEndAsync()
+                    stderr = $process.StandardError.ReadToEndAsync()
+                })
+                $next++
+            }
+            foreach ($item in @($running | Where-Object { $_.process.HasExited })) {
+                $item.process.WaitForExit()
+                $finished[$item.name] = [pscustomobject]@{
+                    exitCode = $item.process.ExitCode
+                    seconds = [Math]::Round($item.clock.Elapsed.TotalSeconds, 2)
+                    output = $item.stdout.GetAwaiter().GetResult() + $item.stderr.GetAwaiter().GetResult()
+                }
+                $item.process.Dispose()
+                $null = $running.Remove($item)
+            }
+            if ($running.Count) { Start-Sleep -Milliseconds 50 }
+        }
+    } finally {
+        foreach ($item in $running) {
+            try {
+                if (-not $item.process.HasExited) { & "$env:SystemRoot\System32\taskkill.exe" /PID $item.process.Id /T /F | Out-Null }
+            } finally { $item.process.Dispose() }
+        }
+    }
+    if ($finished.Count -ne $versionedSectionOrder.Count) { throw 'Not every versioned-install section completed.' }
+    $failed = $false
+    foreach ($name in $versionedSectionOrder) {
+        Write-Output ("--- versioned-install section {0} ({1:N2}s) ---" -f $name, $finished[$name].seconds)
+        Write-Output $finished[$name].output
+        if ($finished[$name].exitCode -ne 0) { $failed = $true }
+    }
+    if ((Split-Path -Leaf $parallelRoot) -like 'caelestia-version-sections-*') {
+        Remove-Item -LiteralPath $parallelRoot -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if ($failed) { throw 'Versioned-install parallel sections failed.' }
+    return
+}
 . (Join-Path $PSScriptRoot 'Caelestia-InstallCommon.ps1')
 . "$PSScriptRoot\Test-Common.ps1"
 $root = Resolve-CaelestiaDirectory (Join-Path $env:TEMP ('caelestia-version-test-' + [guid]::NewGuid().ToString('N')))
@@ -18,6 +99,8 @@ $script:registryTestRoot = 'HKCU:\Software\CaelestiaWindowsTests\' + $script:reg
 # Apps & features root.
 function Get-CaelestiaAutostartKey { return $script:registryTestRoot + '\Run' }
 function Get-CaelestiaUninstallKeyRoot { return $script:registryTestRoot + '\Uninstall' }
+$pinnedMsiHost = 'C:\Program Files\PowerShell\7\pwsh.exe'
+$pinnedStoreHost = 'C:\Users\TwentyCharUserNameXX\AppData\Local\Microsoft\WindowsApps\Microsoft.PowerShell_8wekyb3d8bbwe\pwsh.exe'
 # Keep the production naming helper for its naming assertions, then route every
 # write to disposable paths owned by this test. The process is a test, not the
 # user's live installation.
@@ -128,6 +211,7 @@ function Read-Shortcut([string]$Path) {
         [void][Runtime.InteropServices.Marshal]::ReleaseComObject($wsh)
     }
 }
+if (Test-VersionedInstallSection 'core') {
 Assert-IntegrationNaming
 
 # The resolver is the destructive-path guard used before any prefix or profile
@@ -153,6 +237,7 @@ foreach ($protected in @($env:USERPROFILE, $env:WINDIR, (Split-Path -Parent $env
 }
 Assert ((Resolve-CaelestiaDirectory $root) -eq $root) 'The resolver refused its own resolved test root.'
 Write-Output 'PASS resolver refusals: every volume-root and UNC spelling, the profile, home and Windows directory are refused read-only.'
+}
 
 function New-Payload([string]$Prefix, [string]$Label, [string]$AppVersion = '') {
     $path = Join-Path $root ('payload-' + [guid]::NewGuid().ToString('N'))
@@ -455,6 +540,7 @@ param([string]$CacheRoot)
     return $path
 }
 try {
+    if (Test-VersionedInstallSection 'core') {
     # Exercise the event assertion itself. Synthetic timestamps simulate a
     # slow hosted handoff without sleeping; forbidden work must fail even
     # when its duration would fit the old three-second wall-clock limit.
@@ -1541,6 +1627,8 @@ $hasWindow = [CaelestiaLauncherProbe.Native]::GetConsoleWindow() -ne [IntPtr]::Z
         Write-Output 'PASS short-form prefix: install, upgrade, integration and rollback accept an 8.3 prefix spelling.'
     }
 
+    }
+    if (Test-VersionedInstallSection 'migration') {
     # Behavioural switch-back delegation: the wrapper only collects the
     # autostart choice and calls the stable-root Quit entry. It must not keep
     # its own restore fallback or remove the Run entry. A disposable prefix
@@ -1867,6 +1955,8 @@ $bound = $PSBoundParameters
     }
 
     # Scheme dependencies are optional and are prepared before the activation
+    }
+    if (Test-VersionedInstallSection 'scheme-basic') {
     # handoff. Activation must never run the provisioner inside its 20 s
     # readiness budget, and a failed provisioning record must still start the
     # shell on its fixed palette instead of rolling the update back.
@@ -1965,6 +2055,8 @@ $bound = $PSBoundParameters
         $script:runLauncher = $false
     }
 
+    }
+    if (Test-VersionedInstallSection 'scheme-ordering') {
     # A retained pre-versioning payload has no -PreparedSchemeRuntime parameter.
     # Its launcher is an advanced function, so an unknown switch fails binding
     # instead of being swallowed through $args. Activation must also disable its
@@ -2071,6 +2163,8 @@ param([string]$Prefix, [string]$Command = 'Start', [switch]$SkipSchemeRuntime)
         $env:CAELESTIA_TEST_PROVISION_LOG = $null
     }
 
+    }
+    if (Test-VersionedInstallSection 'scheme-recovery') {
     # Failure recovery runs after the shell has stopped, so it must never probe:
     # the fallback's decision is taken before the quit, with the target's. Each
     # scenario has hung generations for the target and a healthy one for the
@@ -2264,6 +2358,8 @@ public static class SchemeLockHolderFixture {
         $script:runLauncher = $false
     }
 
+    }
+    if (Test-VersionedInstallSection 'scheme-generations') {
     # Generation retention and repointing: keep current and previous revisions,
     # drop unrelated ones only with no shell, and point runtime.json at an
     # existing generation before activation starts its readiness clock.
@@ -3075,9 +3171,12 @@ Start-Sleep -Milliseconds 100
     $phaseClock.Elapsed.TotalSeconds.ToString('R', [Globalization.CultureInfo]::InvariantCulture))
 '{"available":true,"message":"ready"}'
 '@ | Set-Content -LiteralPath (Join-Path $provisionRoot 'Install-SchemeRuntime.ps1') -Encoding UTF8
-    $prepared = Install-CaelestiaSchemeRuntime $provisionRoot $schemeProfile
+    $provisionProfile = Join-Path $root 'provision-profile'
+    [IO.Directory]::CreateDirectory($provisionProfile) | Out-Null
+    Write-CaelestiaProfileOwner $provisionProfile $provisionRoot 'provision-test' $true
+    $prepared = Install-CaelestiaSchemeRuntime $provisionRoot $provisionProfile
     Assert $prepared.available "Provisioning phase did not complete: message=$($prepared.message), seconds=$($prepared.seconds)."
-    $phaseSeconds = [double]::Parse([IO.File]::ReadAllText((Join-Path $schemeProfile 'fixture-phase-seconds.txt')),
+    $phaseSeconds = [double]::Parse([IO.File]::ReadAllText((Join-Path $provisionProfile 'fixture-phase-seconds.txt')),
         [Globalization.CultureInfo]::InvariantCulture)
     # Sleep may return around a timer boundary on virtualized runners. Compare
     # nested monotonic measurements, not an assumed one-second minimum.
@@ -3087,10 +3186,12 @@ Start-Sleep -Milliseconds 100
 param([string]$ProfileRoot)
 throw 'injected provisioning failure'
 '@ | Set-Content -LiteralPath (Join-Path $provisionRoot 'Install-SchemeRuntime.ps1') -Encoding UTF8
-    $failedProvision = Install-CaelestiaSchemeRuntime $provisionRoot $schemeProfile
+    $failedProvision = Install-CaelestiaSchemeRuntime $provisionRoot $provisionProfile
     Assert ($failedProvision.available -eq $false) 'A provisioning failure escaped the installer phase.'
     Write-Output 'PASS scheme phase: installer preparation is timed separately and never throws.'
 
+    }
+    if (Test-VersionedInstallSection 'tail') {
     # Migration window: an installed copy from before the Global lock holds
     # only Local\CaelestiaInstall-<key>. The new lock must take both names so
     # installation and selector writes still serialize with that copy. The
@@ -3113,7 +3214,11 @@ public static class LegacyInstallLockFixture {
     }
 }
 '@
-    $lockPrefix = $prefix
+    $lockPrefix = Join-Path $root 'legacy-lock-app'
+    $null = Install-CaelestiaVersion $lockPrefix (New-Payload $lockPrefix 'lock-a')
+    $lockRecordA = Read-CaelestiaInstall $lockPrefix
+    $null = Install-CaelestiaVersion $lockPrefix (New-Payload $lockPrefix 'lock-b')
+    Switch-CaelestiaVersion $lockPrefix $lockRecordA.current
     $lockExe = Join-Path $root 'legacy-install-lock.exe'
     $lockName = 'Local\CaelestiaInstall-' + (Get-CaelestiaInstallLockKey $lockPrefix)
     $heldFile = Join-Path $root 'held.txt'
@@ -3127,10 +3232,10 @@ public static class LegacyInstallLockFixture {
         Assert (Test-Path -LiteralPath $heldFile) 'The legacy install lock holder did not start.'
         Assert ($null -eq (Enter-CaelestiaInstallLock $lockPrefix)) 'The new install lock ignored an old Local lock owner.'
         $refused = $false
-        try { & (Join-Path $PSScriptRoot 'Manage-Caelestia.ps1') -Prefix $prefix -Command Rollback -Wait }
+        try { & (Join-Path $PSScriptRoot 'Manage-Caelestia.ps1') -Prefix $lockPrefix -Command Rollback -Wait }
         catch { $refused = $true }
         Assert $refused 'The manager did not refuse a rollback while an old install held the Local lock.'
-        Assert ((Read-CaelestiaInstall $prefix).current -eq $recordA.current) 'A blocked rollback still changed the selector.'
+        Assert ((Read-CaelestiaInstall $lockPrefix).current -eq $lockRecordA.current) 'A blocked rollback still changed the selector.'
     } finally {
         [IO.File]::WriteAllText($stopFile, '')
         if (-not $holder.WaitForExit(5000)) { $holder.Kill(); $holder.WaitForExit() }
@@ -3614,7 +3719,10 @@ Write-Output ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($parsed.r
     $decoded = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($readOutput.Trim()))
     Assert ($decoded -ceq $nonAscii) 'Inbox Windows PowerShell 5.1 mangled the BOM-less UTF-8 manifest metadata.'
     Write-Output 'PASS manifest encoding: a BOM-less UTF-8 release.json with non-ASCII metadata reads accurately under powershell.exe 5.1.'
-    & (Join-Path $PSScriptRoot 'Test-InstallerUpdateEdgeCases.ps1')
+    }
+    if (Test-VersionedInstallSection 'edge-cases') {
+        & (Join-Path $PSScriptRoot 'Test-InstallerUpdateEdgeCases.ps1')
+    }
 } finally {
     if (Test-Path -LiteralPath $script:registryTestRoot) {
         $registryItem = Get-Item -LiteralPath $script:registryTestRoot
@@ -3637,3 +3745,4 @@ Write-Output ([Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($parsed.r
         catch { Write-Warning "Test directory was not fully deleted: $directory" }
     }
 }
+exit 0

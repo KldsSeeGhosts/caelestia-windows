@@ -128,12 +128,12 @@ class GitHub:
                 f"repos/{REPO}/releases/assets/{asset['id']}"]
         no_links(destination)
         process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        chunks = queue.Queue(maxsize=4)
+        chunks = queue.Queue(maxsize=16)
         stop = threading.Event()
         def reader():
             try:
                 while not stop.is_set():
-                    block = process.stdout.read(65536)
+                    block = process.stdout.read(262144)
                     while not stop.is_set():
                         try:
                             chunks.put(block, timeout=0.1)
@@ -401,6 +401,7 @@ def assert_assets(directory, rows, extras=()):
     directory = Path(directory)
     require(isinstance(rows, list) and 1 <= len(rows) <= 64, "asset-inventory-cap")
     expected = set()
+    paths = []
     for row in rows:
         require(set(row) == {"name", "size", "sha256"}, "asset-fields")
         name = safe_name(row["name"])
@@ -410,8 +411,15 @@ def assert_assets(directory, rows, extras=()):
         expected.add(name.casefold())
         path = directory / name
         no_links(path)
-        require(path.is_file() and path.stat().st_size == row["size"] and digest(path) == row["sha256"],
-                "candidate-asset-hash-mismatch")
+        require(path.is_file() and path.stat().st_size == row["size"], "candidate-asset-hash-mismatch")
+        paths.append(path)
+    if len(paths) > 1:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            hashes = list(pool.map(digest, paths))
+    else:
+        hashes = [digest(paths[0])]
+    for row, actual_hash in zip(rows, hashes):
+        require(actual_hash == row["sha256"], "candidate-asset-hash-mismatch")
     actual = set()
     for path in directory.iterdir():
         no_links(path)
@@ -669,25 +677,47 @@ def ensure_release(github, directory, release, rows, signed_record, record_name)
     record_path = Path(directory) / record_name
     record_path.write_bytes(signed_record)
     all_rows = rows + [{"name": record_name, "size": len(signed_record), "sha256": hashlib.sha256(signed_record).hexdigest()}]
+    existing = []
+    uploads = []
     for row in all_rows:
         found = next((asset for asset in assets if asset["name"] == row["name"]), None)
         if found is None:
             require(current["draft"] is True, "published-release-missing-asset")
-            github.upload(tag, Path(directory) / row["name"])
+            uploads.append(row)
         else:
-            download = Path(directory) / ("verify-" + row["name"])
-            github.download(found, download, row)
-            download.unlink()
+            existing.append((found, row))
+
+    def verify_download(asset, row):
+        download = Path(directory) / ("verify-" + row["name"])
+        try:
+            github.download(asset, download, row)
+        finally:
+            download.unlink(missing_ok=True)
+
+    # Verify every already-present asset before issuing any remote uploads so a
+    # corrupt draft fails closed without writing missing assets first.
+    if existing:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            tasks = [pool.submit(verify_download, found, row) for found, row in existing]
+            for task in tasks:
+                task.result()
+    if uploads:
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            tasks = [pool.submit(github.upload, tag, Path(directory) / row["name"]) for row in uploads]
+            for task in tasks:
+                task.result()
     current = find_release(github, tag)
     require(current is not None, "uploaded-release-missing")
     require({asset["name"] for asset in current["assets"]} == expected_names, "release-asset-set-mismatch")
     # Download/hash every asset, including newly uploaded ones, before the
     # immutable publish transition and before exposing any channel pointer.
-    for row in all_rows:
-        asset = next(asset for asset in current["assets"] if asset["name"] == row["name"])
-        download = Path(directory) / ("verify-" + row["name"])
-        github.download(asset, download, row)
-        download.unlink()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        tasks = []
+        for row in all_rows:
+            asset = next(asset for asset in current["assets"] if asset["name"] == row["name"])
+            tasks.append(pool.submit(verify_download, asset, row))
+        for task in tasks:
+            task.result()
     if current["draft"]:
         github.api(f"repos/{REPO}/releases/{current['id']}", "PATCH", {"draft": False, "make_latest": "false"})
     # Publishing creates the tag for a new draft. Recheck the authoritative

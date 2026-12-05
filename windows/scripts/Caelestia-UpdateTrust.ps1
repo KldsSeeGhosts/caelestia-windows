@@ -7,7 +7,7 @@ if (-not ('Caelestia.Update.Security' -as [type])) {
     if ($PSVersionTable.PSEdition -eq 'Core') {
         Add-Type -Path (Join-Path $PSScriptRoot 'Caelestia-UpdateSecurity.cs') -ErrorAction Stop
     } else {
-        Add-Type -Path (Join-Path $PSScriptRoot 'Caelestia-UpdateSecurity.cs') -ReferencedAssemblies System.Net.Http -ErrorAction Stop
+        Add-Type -Path (Join-Path $PSScriptRoot 'Caelestia-UpdateSecurity.cs') -ReferencedAssemblies System.Net.Http, System.IO.Compression, System.IO.Compression.FileSystem -ErrorAction Stop
     }
 }
 

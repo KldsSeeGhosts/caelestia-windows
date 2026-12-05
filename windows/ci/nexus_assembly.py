@@ -67,10 +67,10 @@ def assembly_identity(shell, build, ctx):
 def run_gates(plan):
     # Each bounded child owns its log, extraction/output root and state file.
     rows = read(plan)
-    require(isinstance(rows, list) and len(rows) == 3
+    require(isinstance(rows, list) and len(rows) == 4
             and {row["name"] for row in rows} ==
-            {"coverage", "license-lifecycle", "verify-original-zip"}, "invalid-assembly-gates")
-    with ThreadPoolExecutor(max_workers=3) as pool:
+            {"coverage", "license-lifecycle", "verify-original-zip", "package-lifecycle"}, "invalid-assembly-gates")
+    with ThreadPoolExecutor(max_workers=4) as pool:
         tasks = [pool.submit(nexus_process.run_stage, row["command"], row["log"], row["name"],
                              row["timeout"], echo=row["echo"]) for row in rows]
         codes = [task.result() for task in tasks]
