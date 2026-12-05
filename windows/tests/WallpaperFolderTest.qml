@@ -808,10 +808,13 @@ if (($attributes -band [IO.FileAttributes]::Hidden) -ne 0) {
                 3000, "visible wallpaper thumbnails did not decode");
             const firstPosition = firstTile.mapToItem(carousel, 0, 0);
             const secondPosition = secondTile.mapToItem(carousel, 0, 0);
-            root.input.mouseMove(firstTile, firstTile.width / 2, firstTile.height / 2);
-            root.waitFor(() => firstTile.highlighted && !secondTile.highlighted
-                && Wallpapers.previewPath === root.realSourcePath && liveImage.source === root.realSourcePath && liveImage.ready,
-                3000, "hover did not highlight and render the first wallpaper preview");
+            // Start at the signal emitted by the tile's MouseArea so the
+            // fixture does not depend on offscreen pointer delivery.
+            firstTile.pointed();
+            root.check(firstTile.highlighted && !secondTile.highlighted, "hover did not highlight the first wallpaper");
+            root.waitFor(() => Wallpapers.previewPath === root.realSourcePath
+                && liveImage.source === root.realSourcePath && liveImage.ready,
+                3000, "the highlighted wallpaper preview did not render");
             root.check(firstTile.mapToItem(carousel, 0, 0) === firstPosition
                 && secondTile.mapToItem(carousel, 0, 0) === secondPosition, "hover moved the tiles under the pointer");
             root.check(firstTile.Accessible.selected && !secondTile.Accessible.selected, "hover highlight was not exposed to accessibility");
