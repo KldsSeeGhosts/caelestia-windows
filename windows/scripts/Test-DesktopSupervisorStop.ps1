@@ -263,21 +263,11 @@ foreach (var path in Directory.GetFiles(Environment.CurrentDirectory, "slow-read
         'Native.SuppressSecondaryTaskbars(saved, SaveSnapshot); File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "secondary\n");'
     $source = Replace-Exactly $source 'Native.Hide(recordUnchanged);' `
         'File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "hide\n"); Native.Hide(recordUnchanged);'
+    $source = Replace-Exactly $source 'if (!isolatedTest) Native.RestoreOwned(saved, -1, false, true);' `
+        'Native.RestoreSecondaryTaskbars(saved); TaskbarEventFixture.Restore(launch.WorkingDirectory, saved); File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "release\n");'
     $source = Replace-Exactly $source @'
-            if (!isolatedTest) {
-                Native.RestoreOwned(saved, -1, false, true);
-                Native.UpdateTaskbarWorkAreas(taskbarWorkAreas, true);
-            }
-'@ @'
-            Native.RestoreSecondaryTaskbars(saved);
-            TaskbarEventFixture.Restore(launch.WorkingDirectory, saved);
-            File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "release\n");
-'@
-    $source = Replace-Exactly $source @'
-                if (!isolatedTest) {
+                if (!isolatedTest)
                     Native.RestoreOwned(saved, -1, false, true);
-                    Native.UpdateTaskbarWorkAreas(taskbarWorkAreas, true);
-                }
 '@ @'
                 Native.RestoreSecondaryTaskbars(saved);
                 TaskbarEventFixture.Restore(launch.WorkingDirectory, saved);
@@ -303,8 +293,8 @@ foreach (var path in Directory.GetFiles(Environment.CurrentDirectory, "slow-read
     # Keep the production cleanup order, replacing only the desktop mutation.
     # The real owner-filtered parked-window rescue still follows this marker.
     $source = Replace-Exactly $source `
-        'if (!isolatedTest) Native.RestoreOwned(saved, ownedPid, launch.RestoreWorkAreas || restoreTaskbars, restoreTaskbars);' `
-        'if (restoreTaskbars) TaskbarEventFixture.Restore(launch.WorkingDirectory, saved); File.AppendAllText(Path.Combine(launch.StateDirectory, "restore-order.txt"), "desktop\n");'
+        'if (!isolatedTest) Native.RestoreOwned(saved, ownedPid, launch.RestoreWorkAreas, tookOver || adoptedUncleanBaseline);' `
+        'if (tookOver) TaskbarEventFixture.Restore(launch.WorkingDirectory, saved); File.AppendAllText(Path.Combine(launch.StateDirectory, "restore-order.txt"), "desktop\n");'
     # A crash that restarts releases only the dead shell's AppBars: no full
     # desktop restore and no parked-window rescue before the new shell.
     $source = Replace-Exactly $source `
@@ -366,111 +356,9 @@ public sealed class Supervisor : NativeWindow, IDisposable {
         void RestoreDesktop() {
             if (isolatedTest) Native.CleanupDeadAppBars(ownedPid);
 '@
-    # Run the production work-area paths against synthetic monitor/AppBar
-    # state. Replace every SPI write, broadcast, and desktop invalidation.
-    $source = Replace-Exactly $source 'public static Snapshot Capture() {' @'
-        public static Snapshot Capture() {
-            if (WorkAreaFixture.Current != null) return WorkAreaFixture.Current;
-'@
-    $source = Replace-Exactly $source 'if (!SystemParametersInfo(47, 0, ref work, 0)) {' `
-        'if (!WorkAreaFixture.Set(work)) {'
-    $source = Replace-Exactly $source 'SendNotifyMessage(new IntPtr(0xFFFF), 0x001A, new UIntPtr(47), IntPtr.Zero);' `
-        'WorkAreaFixture.Notifications++;'
-    $source = Replace-Exactly $source 'RedrawWindow(GetDesktopWindow(), IntPtr.Zero, IntPtr.Zero, 0x81);' `
-        '// The fixture never invalidates the real desktop.'
     $source += @'
 
 namespace Caelestia.Takeover {
-    public static class WorkAreaFixture {
-        internal static Snapshot Current;
-        internal static int Notifications;
-        static int writes;
-
-        static Rect RectAt(int left, int top, int right, int bottom) {
-            return new Rect { Left = left, Top = top, Right = right, Bottom = bottom };
-        }
-        static void Expect(Display display, int left, int top, int right, int bottom) {
-            if (!TaskbarWorkAreas.Same(display.Work, RectAt(left, top, right, bottom)))
-                throw new Exception("Incorrect work area on " + display.Device + ": " +
-                    display.Work.Left + "," + display.Work.Top + "," + display.Work.Right + "," + display.Work.Bottom);
-        }
-        internal static bool Set(Rect rect) {
-            if (Current == null) throw new Exception("Unexpected fixture work-area write.");
-            var monitor = Current.Displays.Find(d =>
-                rect.Left >= d.Bounds.Left && rect.Right <= d.Bounds.Right &&
-                rect.Top >= d.Bounds.Top && rect.Bottom <= d.Bounds.Bottom);
-            if (monitor == null || rect.Left >= rect.Right || rect.Top >= rect.Bottom)
-                throw new Exception("Work-area write did not identify a monitor.");
-            monitor.Work = rect;
-            writes++;
-            return true;
-        }
-        public static void Verify(string journal) {
-            var primary = new Display {
-                Device = "DISPLAY1", Bounds = RectAt(0, 0, 3840, 2160),
-                Work = RectAt(90, 15, 3825, 2088)
-            };
-            var secondary = new Display {
-                Device = "DISPLAY2", Bounds = RectAt(-3840, 0, 0, 2160),
-                Work = RectAt(-3840, 60, 0, 2160)
-            };
-            var noTaskbar = new Display {
-                Device = "DISPLAY3", Bounds = RectAt(3840, 0, 5760, 1080),
-                Work = RectAt(3900, 10, 5750, 1070)
-            };
-            var tray = new Bar { Device = primary.Device, Bounds = RectAt(0, 2088, 3840, 2160), Visible = true };
-            var secondTray = new Bar { Device = secondary.Device, Bounds = RectAt(-3840, 0, 0, 60), Visible = true };
-            Current = new Snapshot();
-            Current.Displays.AddRange(new[] { primary, secondary, noTaskbar });
-            Current.Bars.AddRange(new[] { tray, secondTray });
-            try {
-                Native.SaveSnapshot(journal, Current);
-                var adjustment = new TaskbarWorkAreas();
-                Native.UpdateTaskbarWorkAreas(adjustment, false);
-                if (writes != 0) throw new Exception("Takeover edited a visible taskbar's band.");
-
-                // Caelestia has registered its AppBars; Explorer still counts
-                // both bands after the taskbar windows have been hidden.
-                tray.Visible = secondTray.Visible = false;
-                primary.Work = RectAt(90, 15, 3825, 2073);
-                secondary.Work = RectAt(-3735, 78, -18, 2142);
-                Native.UpdateTaskbarWorkAreas(adjustment, false);
-                Expect(primary, 90, 15, 3825, 2145);
-                Expect(secondary, -3735, 18, -18, 2142);
-                Expect(noTaskbar, 3900, 10, 5750, 1070);
-                if (writes != 2 || Notifications != 1) throw new Exception("Expected one batched work-area notification.");
-
-                // Explorer rewrote the area after an AppBar change. A large
-                // new exclusion still must not be trimmed again on each audit.
-                primary.Work = RectAt(100, 15, 3825, 1998);
-                Native.UpdateTaskbarWorkAreas(adjustment, false);
-                Expect(primary, 100, 15, 3825, 2070);
-                Native.UpdateTaskbarWorkAreas(adjustment, false);
-                Expect(primary, 100, 15, 3825, 2070);
-                if (writes != 3 || Notifications != 2) throw new Exception("An unchanged work area was written again.");
-
-                // A temporary release leaves the replacement child's AppBars
-                // alone. Explorer has already restored the secondary band.
-                primary.Work = RectAt(105, 15, 3825, 2070);
-                secondary.Work = RectAt(-3735, 78, -18, 2142);
-                Native.UpdateTaskbarWorkAreas(adjustment, true);
-                Expect(primary, 105, 15, 3825, 1998);
-                Expect(secondary, -3735, 78, -18, 2142);
-
-                Current.TaskbarFlags = 1;
-                Native.UpdateTaskbarWorkAreas(adjustment, false);
-                Expect(primary, 105, 15, 3825, 1998);
-                Current.TaskbarFlags = 0;
-                Native.UpdateTaskbarWorkAreas(adjustment, false);
-                // Even without the in-memory adjustment, recovery from the
-                // durable journal restores the exact original work rectangles.
-                Native.RestoreOwned(Native.LoadSnapshot(journal), -1, true, false);
-                Expect(primary, 90, 15, 3825, 2088);
-                Expect(secondary, -3840, 60, 0, 2160);
-                Expect(noTaskbar, 3900, 10, 5750, 1070);
-            } finally { Current = null; }
-        }
-    }
     public static class TaskbarEventFixture {
         public static void VerifyLiveness() {
             var policy = new ShellLiveness();
@@ -1425,8 +1313,6 @@ exit $exitCode
 function Invoke-ManagedSupervisorChecks {
     [Caelestia.Takeover.ExplorerCallFixture]::Verify()
     Write-Output 'PASS Explorer worker: timeout, busy rejection, recovery on the same worker, mixed-type result ownership and exception propagation.'
-    [Caelestia.Takeover.WorkAreaFixture]::Verify((Join-Path $root 'work-area-before.json'))
-    Write-Output 'PASS work areas: hidden taskbar bands removed, other AppBars preserved, Explorer rewrites reconciled, and original areas recovered from disk.'
     [Caelestia.Takeover.TaskbarEventFixture]::VerifyNotification()
     [Caelestia.Takeover.TaskbarEventFixture]::VerifyLiveness()
     Write-Output 'PASS liveness policy: unsupported shell, exact nonce, six-miss floor, pause, suspend gap, stale reply and recovery reset.'

@@ -55,105 +55,6 @@ namespace Caelestia.Takeover {
         public List<Bar> Bars = new List<Bar>();
         public List<SavedRegion> Regions = new List<SavedRegion>();
     }
-    internal sealed class TaskbarWorkAreas {
-        sealed class Adjustment {
-            internal Rect Monitor;
-            internal uint Edge;
-            internal int Before, After;
-        }
-        readonly Dictionary<string, Adjustment> adjustments = new Dictionary<string, Adjustment>();
-        internal bool Pending { get { return adjustments.Count != 0; } }
-
-        internal static bool Same(Rect a, Rect b) {
-            return a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
-        }
-        static int Coordinate(Rect rect, uint edge) {
-            switch (edge) {
-                case 0: return rect.Left;
-                case 1: return rect.Top;
-                case 2: return rect.Right;
-                default: return rect.Bottom;
-            }
-        }
-        static Rect WithCoordinate(Rect rect, uint edge, int value) {
-            switch (edge) {
-                case 0: rect.Left = value; break;
-                case 1: rect.Top = value; break;
-                case 2: rect.Right = value; break;
-                case 3: rect.Bottom = value; break;
-            }
-            return rect;
-        }
-        static bool TryBand(Rect monitor, Rect bar, out uint edge, out int inner) {
-            // Only remove a docked, full-span band. Hidden/auto-hidden windows
-            // can be offscreen, and a fullscreen tray rectangle isn't a band.
-            if (bar.Left <= monitor.Left && bar.Right >= monitor.Right) {
-                if (bar.Top <= monitor.Top && bar.Bottom > monitor.Top && bar.Bottom < monitor.Bottom) {
-                    edge = 1; inner = bar.Bottom; return true;
-                }
-                if (bar.Bottom >= monitor.Bottom && bar.Top < monitor.Bottom && bar.Top > monitor.Top) {
-                    edge = 3; inner = bar.Top; return true;
-                }
-            }
-            if (bar.Top <= monitor.Top && bar.Bottom >= monitor.Bottom) {
-                if (bar.Left <= monitor.Left && bar.Right > monitor.Left && bar.Right < monitor.Right) {
-                    edge = 0; inner = bar.Right; return true;
-                }
-                if (bar.Right >= monitor.Right && bar.Left < monitor.Right && bar.Left > monitor.Left) {
-                    edge = 2; inner = bar.Left; return true;
-                }
-            }
-            edge = 0; inner = 0; return false;
-        }
-
-        internal bool Suppress(Snapshot current, Action<Rect> set) {
-            if (!current.TaskbarFlagsSaved || (current.TaskbarFlags & 1) != 0) return false;
-            bool changed = false;
-            foreach (var display in current.Displays) {
-                var bar = current.Bars.Find(b => !b.Visible && b.Device == display.Device);
-                uint edge;
-                int inner;
-                if (bar == null || !TryBand(display.Bounds, bar.Bounds, out edge, out inner)) continue;
-                var work = display.Work;
-                int before = Coordinate(work, edge);
-                Adjustment previous;
-                // A notification or audit can see our own work area, even
-                // after another AppBar changed a different edge.
-                if (adjustments.TryGetValue(display.Device, out previous)
-                    && Same(previous.Monitor, display.Bounds)
-                    && previous.Edge == edge && before == previous.After) continue;
-                if (edge < 2 ? before < inner : before > inner) continue;
-                // Remove the tray thickness, not the entire inset. Explorer
-                // stacks AppBars on this edge; their thickness must remain.
-                int after = before + Coordinate(display.Bounds, edge) - inner;
-                set(WithCoordinate(work, edge, after));
-                adjustments[display.Device] = new Adjustment {
-                    Monitor = display.Bounds, Edge = edge, Before = before, After = after
-                };
-                changed = true;
-            }
-            return changed;
-        }
-
-        internal bool Release(Snapshot current, Action<Rect> set) {
-            if (!current.TaskbarFlagsSaved) return false;
-            bool changed = false;
-            if ((current.TaskbarFlags & 1) == 0) {
-                foreach (var display in current.Displays) {
-                    Adjustment adjustment;
-                    if (!adjustments.TryGetValue(display.Device, out adjustment)
-                        || !Same(adjustment.Monitor, display.Bounds)
-                        || Coordinate(display.Work, adjustment.Edge) != adjustment.After) continue;
-                    // A replacement child may already own other edges. Undo
-                    // only our change, and only if Explorer hasn't reset it.
-                    set(WithCoordinate(display.Work, adjustment.Edge, adjustment.Before));
-                    changed = true;
-                }
-            }
-            adjustments.Clear();
-            return changed;
-        }
-    }
     public static class DpiScope {
         public static T Run<T>(Func<IntPtr, IntPtr> set, Func<T> action) {
             var previous = set(new IntPtr(-4)); // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
@@ -1004,8 +905,6 @@ namespace Caelestia.Takeover {
         [DllImport("user32.dll")] static extern bool RedrawWindow(IntPtr window, IntPtr update, IntPtr region, uint flags);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr window, uint message,
             UIntPtr wParam, string lParam, uint flags, uint timeout, out UIntPtr result);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SendNotifyMessage(IntPtr window, uint message,
-            UIntPtr wParam, IntPtr lParam);
         [StructLayout(LayoutKind.Sequential)]
         struct PlacementPoint { public int X, Y; }
         [StructLayout(LayoutKind.Sequential)]
@@ -1586,26 +1485,8 @@ namespace Caelestia.Takeover {
             }
             return removed;
         }
-        static void SetWorkArea(Rect work) {
-            // SPI chooses the monitor from the rectangle, in physical pixels.
-            if (!SystemParametersInfo(47, 0, ref work, 0)) {
-                ExplorerWorkDeferred = true;
-                throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "SPI_SETWORKAREA failed");
-            }
-        }
-        static void NotifyWorkAreaChanged() {
-            // No pointer payload. Notify Qt and other work-area consumers
-            // without synchronously waiting on foreign windows.
-            SendNotifyMessage(new IntPtr(0xFFFF), 0x001A, new UIntPtr(47), IntPtr.Zero);
-        }
-        internal static void UpdateTaskbarWorkAreas(TaskbarWorkAreas workAreas, bool release) {
-            if (release && !workAreas.Pending) return;
-            DpiScope.Run(SetThreadDpiAwarenessContext, delegate {
-                var current = Capture();
-                bool changed = release ? workAreas.Release(current, SetWorkArea) : workAreas.Suppress(current, SetWorkArea);
-                if (changed) NotifyWorkAreaChanged();
-                return changed;
-            });
+        static bool Same(Rect a, Rect b) {
+            return a.Left == b.Left && a.Top == b.Top && a.Right == b.Right && a.Bottom == b.Bottom;
         }
         public static void Restore(Snapshot saved, int owner) {
             RestoreDesktop(saved, owner, true, true);
@@ -1643,10 +1524,9 @@ namespace Caelestia.Takeover {
                     }
                 }
                 var current = Capture();
-                bool workAreaChanged = false;
                 foreach (var display in current.Displays) {
                     if (!workAreas && removed == 0) continue;
-                    var original = saved == null ? null : saved.Displays.Find(d => d.Device == display.Device && TaskbarWorkAreas.Same(d.Bounds, display.Bounds));
+                    var original = saved == null ? null : saved.Displays.Find(d => d.Device == display.Device && Same(d.Bounds, display.Bounds));
                     Rect work = original == null ? display.Bounds : original.Work;
                     if (original == null && (current.TaskbarFlags & 1) == 0) {
                         foreach (var bar in current.Bars) {
@@ -1663,12 +1543,9 @@ namespace Caelestia.Takeover {
                             }
                         }
                     }
-                    if (!TaskbarWorkAreas.Same(work, display.Work)) {
-                        SetWorkArea(work);
-                        workAreaChanged = true;
-                    }
+                    if (!Same(work, display.Work) && !SystemParametersInfo(47, 0, ref work, 0))
+                        throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "SPI_SETWORKAREA failed");
                 }
-                if (workAreaChanged) NotifyWorkAreaChanged();
                 // qs-owned background children die with qs. Do not destroy
                 // Explorer's WorkerW/Progman, which host other applications.
                 // Invalidate without RDW_UPDATENOW, which synchronously paints
@@ -2277,7 +2154,6 @@ namespace Caelestia.Takeover {
         readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
         readonly uint taskbarCreated = Native.RegisterWindowMessage("TaskbarCreated");
         readonly TaskbarShowPolicy showPolicy = new TaskbarShowPolicy(Stopwatch.Frequency);
-        readonly TaskbarWorkAreas taskbarWorkAreas = new TaskbarWorkAreas();
         readonly Native.WinEventCallback showCallback;
         readonly TaskbarHookBinding showHook;
         readonly TaskbarShowHandler showHandler;
@@ -2610,9 +2486,7 @@ namespace Caelestia.Takeover {
             RefreshShowHook(false);
             Native.Hide(recordUnchanged);
             SuppressRegions();
-            // ShowWindowAsync can still be queued when the first capture runs.
-            nextTaskbarAudit = DateTime.UtcNow.AddSeconds(recordUnchanged ? 1 : 5);
-            if (!isolatedTest) Native.UpdateTaskbarWorkAreas(taskbarWorkAreas, false);
+            nextTaskbarAudit = DateTime.UtcNow.AddSeconds(5);
         }
         void ObserveExplorer() {
             nextExplorerObservation = DateTime.UtcNow.AddSeconds(1);
@@ -2690,11 +2564,9 @@ namespace Caelestia.Takeover {
             // ownership. The saved preference is written before suppression.
             if (!takeover && !taskbarRestorePending) return;
             try {
-                if (!isolatedTest) {
+                if (!isolatedTest)
                     Native.RestoreOwned(saved, -1, false, true);
-                    Native.UpdateTaskbarWorkAreas(taskbarWorkAreas, true);
-                }
-                taskbarRestorePending = Native.ExplorerWorkDeferred;
+                taskbarRestorePending = false;
             } catch (Exception error) {
                 SupervisorSafety.Log(delegate {
                     File.AppendAllText(Path.Combine(launch.StateDirectory, "watchdog-error.log"),
@@ -2742,13 +2614,13 @@ namespace Caelestia.Takeover {
                 else ResuppressTaskbarsAfterCancelledSessionEnd();
             }
             // WM_SETTINGCHANGE and WM_DISPLAYCHANGE also cover work-area,
-            // taskbar preference and monitor topology changes. Defer work-area
-            // broadcasts to the timer, including ones sent by our own SPI
-            // correction. Explorer can rewrite the area during AppBar layout.
+            // taskbar preference and monitor topology changes. The broadcast
+            // reaches every section though, so only the sections that can
+            // expose a taskbar justify a full suppression pass.
             bool maintain = message.Msg == 0x007E; // WM_DISPLAYCHANGE
             if (message.Msg == 0x001A) { // WM_SETTINGCHANGE
-                if (message.WParam.ToInt32() == 0x002F) nextTaskbarAudit = DateTime.MinValue; // SPI_SETWORKAREA
-                else if (message.LParam != IntPtr.Zero)
+                maintain = message.WParam.ToInt32() == 0x002F; // SPI_SETWORKAREA
+                if (!maintain && message.LParam != IntPtr.Zero)
                     maintain = Marshal.PtrToStringUni(message.LParam) == "TraySettings";
             }
             if (message.Msg == taskbarCreated) {
@@ -2931,12 +2803,9 @@ namespace Caelestia.Takeover {
             SendTakeover();
             showHook.Dispose();
             showPolicy.Reset();
-            // The replacement may already have live AppBars. Only undo our
-            // taskbar adjustment; leave its other reservations and windows.
-            if (!isolatedTest) {
-                Native.RestoreOwned(saved, -1, false, true);
-                Native.UpdateTaskbarWorkAreas(taskbarWorkAreas, true);
-            }
+            // The replacement may already have live AppBars. Never remove
+            // those, restore its work areas or rescue its parked windows here.
+            if (!isolatedTest) Native.RestoreOwned(saved, -1, false, true);
             taskbarRestorePending = Native.ExplorerWorkDeferred;
         }
         static readonly object logLock = new object();
@@ -3097,12 +2966,6 @@ namespace Caelestia.Takeover {
                     }
                     if (DateTime.UtcNow >= nextExplorerObservation) ObserveExplorer();
                     SettleExplorer();
-                    // The show hook handles re-shows immediately. Audit every
-                    // five seconds, on a work-area change, or while the show
-                    // policy is in polling mode. This includes restart grace.
-                    if (takeover && (DateTime.UtcNow >= nextTaskbarAudit
-                        || showPolicy.PollingRequired(Stopwatch.GetTimestamp())))
-                        MaintainTaskbars(false);
                     if (!childBecameReady) {
                         long now = Stopwatch.GetTimestamp();
                         if (ChildReady) {
@@ -3125,6 +2988,13 @@ namespace Caelestia.Takeover {
                         }
                     }
                     MaintainLiveness();
+                    if (frozenTermination) return;
+                    // The show hook handles re-shows immediately. Audit only
+                    // every five seconds unless its existing fight-loop policy
+                    // explicitly falls back to polling for five seconds.
+                    if (takeover && (DateTime.UtcNow >= nextTaskbarAudit
+                        || showPolicy.PollingRequired(Stopwatch.GetTimestamp())))
+                        MaintainTaskbars(false);
                     return;
                 }
                 showHook.Dispose();
@@ -3219,8 +3089,7 @@ namespace Caelestia.Takeover {
         void RestoreDesktop() {
             takeover = false;
             childBecameReady = false;
-            bool restoreTaskbars = tookOver || adoptedUncleanBaseline;
-            try { if (!isolatedTest) Native.RestoreOwned(saved, ownedPid, launch.RestoreWorkAreas || restoreTaskbars, restoreTaskbars); }
+            try { if (!isolatedTest) Native.RestoreOwned(saved, ownedPid, launch.RestoreWorkAreas, tookOver || adoptedUncleanBaseline); }
             // No shell is left to run TilingManager::rescueParked, so the
             // windows it parked must come back before banner recovery.
             finally { Native.RescueParkedWindows(tilerMutex, rescueFilter); }
