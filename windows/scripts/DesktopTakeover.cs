@@ -3125,7 +3125,6 @@ namespace Caelestia.Takeover {
                         }
                     }
                     MaintainLiveness();
-                    if (frozenTermination) return;
                     return;
                 }
                 showHook.Dispose();
