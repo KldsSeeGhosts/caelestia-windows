@@ -2637,15 +2637,17 @@ namespace Caelestia.Takeover {
             // this same supervised shell is still active.
             if (!hide || child == null || child.HasExited || recovering) return;
             try {
-                if (!childBecameReady) {
-                    if (preparingTaskbar && !waitingReady) EnableTaskbarAutoHide();
-                    return;
-                }
                 if (takeover) {
+                    taskbarRestorePending = false;
                     EnableTaskbarAutoHide();
                     SuppressSecondaryTaskbars();
                     MaintainTaskbars(true);
-                } else TakeOver();
+                } else if (childBecameReady) {
+                    TakeOver();
+                } else if (preparingTaskbar && !waitingReady) {
+                    taskbarRestorePending = false;
+                    EnableTaskbarAutoHide();
+                }
             }
             catch (Exception error) { Fail(error, "Session-cancel taskbar suppression: "); }
         }
@@ -3126,9 +3128,9 @@ namespace Caelestia.Takeover {
                     // The shell is not coming back: return the whole desktop.
                     if (terminal) RestoreDesktop();
                     // A restart follows. Release the dead shell's AppBars, and
-                    // show the taskbar only while backing off. An immediate
-                    // restart keeps it hidden and leaves parked windows to the
-                    // new shell, so one crash does not flash the taskbar.
+                    // return the taskbar while backing off or if startup
+                    // failed. An immediate retry after a ready child keeps
+                    // suppression and leaves parked windows to the new shell.
                     else if (!isolatedTest) Native.RestoreOwned(saved, ownedPid, launch.RestoreWorkAreas, false);
                     if (!terminal && (failedStart || delay != 0)) ReleaseTakeover();
                     // Banner replay can block for 45 s. Such a restart cannot
@@ -3144,8 +3146,7 @@ namespace Caelestia.Takeover {
                 }
                 nextStart = DateTime.UtcNow.AddSeconds(delay);
                 Status("restart-backoff", 0);
-                // Start in this tick rather than spending another 250 ms with
-                // no shell. The supervisor keeps ownership during this retry.
+                // Start in this tick rather than spending another 250 ms with no shell.
                 if (delay == 0 && !endingSession) Start();
             } catch (Exception error) {
                 Fail(error, "");
