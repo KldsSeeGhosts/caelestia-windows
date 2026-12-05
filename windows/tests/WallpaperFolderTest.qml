@@ -418,6 +418,25 @@ if (($attributes -band [IO.FileAttributes]::Hidden) -ne 0) {
         return left >= -1 && right <= carousel.width + 1 && Math.abs(firstCentre - secondCentre) >= root.picker.itemWidth - 1;
     }
 
+    function waitForThumbnails(carousel, paths): var {
+        const sources = paths.map(path => Qt.resolvedUrl(Paths.absolutePath(path)).toString());
+        let tiles = [];
+        root.waitFor(() => {
+            // ListView can replace delegates while Image loads asynchronously.
+            // Check the current tiles and their expected sources on every pass.
+            tiles = sources.map((_, index) => carousel.itemAtIndex(index));
+            return sources.every((source, index) => {
+                const image = root.find(tiles[index], "launcherWallpaperThumbnail");
+                if (!image || image.source.toString() !== source)
+                    return false;
+                if (image.status === Image.Error)
+                    throw new Error(`wallpaper thumbnail ${index} failed to decode`);
+                return image.status === Image.Ready;
+            });
+        }, 10000, "the current wallpaper thumbnails did not reach Image.Ready");
+        return tiles;
+    }
+
     function toastBodies(): string {
         return root.notifications.map(call => call.body).join("\n");
     }
@@ -520,9 +539,12 @@ if (($attributes -band [IO.FileAttributes]::Hidden) -ne 0) {
                 width: 900,
                 height: 120
             });
-            // The facade starts its folder scan when it is first used. Let that
-            // answer settle so a later fixture assignment is not cleared.
-            root.input.wait(150);
+            // Supersede the startup scan and drain its replacement before
+            // assigning synthetic files, so no pending scan can clear them.
+            root.probeDone = false;
+            Wallpapers.reload();
+            root.probeRequest = Wallpapers.listRequest;
+            root.waitFor(() => root.probeDone, 5000, "the initial wallpaper scan did not answer");
             root.resetActions();
 
             // 1. The folder label is the resolved Windows path, and screen
@@ -787,7 +809,8 @@ if (($attributes -band [IO.FileAttributes]::Hidden) -ne 0) {
             root.check(root.picker.count === 0, "the empty production scan produced wallpaper tiles");
             // The offscreen display has room for two tiles. Check actual
             // delegate positions, not just the model count.
-            Wallpapers.files = [root.realSourcePath, root.cleanupSourcePath].map(path => ({
+            const thumbnailPaths = [root.realSourcePath, root.cleanupSourcePath];
+            Wallpapers.files = thumbnailPaths.map(path => ({
                 path, relativePath: WallpaperFolderService.wallpaperName(path), parentDir: Paths.wallsdir, onDisk: true
             }));
             const carousel = root.find(root.picker, "launcherWallpaperCarousel");
@@ -801,11 +824,7 @@ if (($attributes -band [IO.FileAttributes]::Hidden) -ne 0) {
             launcherScreenState.launcher = true;
             const desktop = root.wallpaperRenderer.createObject(host);
             const liveImage = root.find(desktop, "desktopWallpaperImage");
-            const firstTile = carousel.itemAtIndex(0);
-            const secondTile = carousel.itemAtIndex(1);
-            root.waitFor(() => root.find(firstTile, "launcherWallpaperThumbnail")?.status === Image.Ready
-                && root.find(secondTile, "launcherWallpaperThumbnail")?.status === Image.Ready,
-                3000, "visible wallpaper thumbnails did not decode");
+            const [firstTile, secondTile] = root.waitForThumbnails(carousel, thumbnailPaths);
             const firstPosition = firstTile.mapToItem(carousel, 0, 0);
             const secondPosition = secondTile.mapToItem(carousel, 0, 0);
             // Start at the signal emitted by the tile's MouseArea so the
