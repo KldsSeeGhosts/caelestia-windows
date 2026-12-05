@@ -207,9 +207,11 @@ records its durable snapshot/status under `runtime/supervisor-<id>/`.
 Quickshell also retains native instance bookkeeping under
 `%LOCALAPPDATA%\quickshell`.
 
-Taskbar hiding is opt-in. On startup, Explorer stays unchanged until every
-monitor's shell window has presented a frame or the backend confirms that its
-placed, visible Top window is lowered beneath fullscreen. Overlay panels still
+Taskbar hiding is opt-in. The watchdog saves the taskbar flags and enables
+auto-hide before launching the shell so AppBars use the final work area.
+It does not hide taskbar windows until every monitor's shell window has
+presented a frame or the backend confirms that its placed, visible Top window
+is lowered beneath fullscreen. Overlay panels still
 need a frame. The content-free stdout record `CAELESTIA_SHELL_READY` reports this
 takeover predicate. IPC `lifecycle.ready` keeps its stricter first-frame check.
 `watchdog.json` stays `starting` for the first 20 s, then `waiting-ready` while
@@ -260,12 +262,11 @@ adds an empty window region to Explorer's primary and secondary taskbar HWNDs
 before the existing hides. The default, `"hide"`, does not change regions.
 This is an unvalidated experiment, not a guarantee of zero visible frames or
 input transparency. The region experiment changes no window styles or layered
-attributes. In either suppression mode, the supervisor enables taskbar auto-hide
-if needed so Explorer releases its reserved space. It sets auto-hide on takeover
-and on `TaskbarCreated` only if the Explorer taskbar identity changed. The
-supervisor restores the saved flags when it releases takeover. New Explorer
-windows can paint before the next show event, broadcast or visibility audit,
-and Explorer can change their regions between checks.
+attributes. In either suppression mode, the watchdog checks auto-hide again on
+takeover and on `TaskbarCreated` if the Explorer taskbar identity changed. It
+restores the saved flags when it releases takeover or startup times out. New
+Explorer windows can paint before the next show event, broadcast or visibility
+audit, and Explorer can change their regions between checks.
 
 [SetWindowRgn](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowrgn)
 documents clipping to the window region and transfer of region ownership.
