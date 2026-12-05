@@ -1,11 +1,13 @@
 import QtQuick
 import QtTest
 import Quickshell
+import Quickshell.Wayland
 import Caelestia
 import Caelestia.Config
 import qs.components
 import qs.services
 import qs.modules.quota as QuotaPanel
+import qs.modules.drawers
 
 // The real quota Content with synthetic spend and reset credits: OpenUsage's
 // hover details on a spend row and on "Limit Resets", and the "…" menu.
@@ -21,9 +23,17 @@ ShellRoot {
         id: drawerComponent
         QuotaPanel.Wrapper {
             anchors.top: parent.top
+            focusWindow: null
             screenState: ScreenState { modelData: Quickshell.screens[0] }
             property real firstHeight: 0
             onVisibleChanged: if (visible) firstHeight = height
+        }
+    }
+    Component {
+        id: drawerWindowComponent
+        ContentWindow {
+            screen: Quickshell.screens[0]
+            visible: true
         }
     }
     FloatingWindow {
@@ -227,6 +237,7 @@ ShellRoot {
             check(CUtils.findChildren(account, "quotaDetail").length === 0, "collapsing an account unloads the detail");
             check(!item("quotaPopover").open && !item("quotaPopover").explicit, "collapsing the account clears its popover");
             checkDrawer();
+            checkDrawerFocus();
             console.log("CAELESTIA_QUOTA_POPOVER_PASS " + assertions);
             Qt.quit();
         }));
@@ -265,5 +276,84 @@ ShellRoot {
         drawer.screenState.quota = false;
         input.tryVerify(() => !drawer.visible && !loaded());
         drawer.destroy();
+    }
+
+    function checkDrawerFocus(): void {
+        const host = drawerWindowComponent.createObject(root);
+        const interactions = host.interactionWrapper;
+        const drawer = interactions.panels.quota;
+        const companion = host.focusWindow;
+        const state = host.screenState;
+        input.parent = host.contentItem;
+        function awaitState(predicate, label) {
+            for (let i = 0; i < 80 && !predicate(); ++i)
+                input.wait(25);
+            check(predicate(), label);
+        }
+        awaitState(() => interactions.Window.window?.visible, "offscreen drawer host is shown");
+        let focusRequests = 0;
+        function recordFocus() {
+            if (companion.WlrLayershell.keyboardFocus !== WlrKeyboardFocus.None)
+                focusRequests++;
+        }
+        companion.WlrLayershell.keyboardFocusChanged.connect(recordFocus);
+
+        function checkPassive(label) {
+            check(host.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None && !host.focusable,
+                label + ": monitor-sized host is not focusable");
+            check(companion.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None && !companion.focusable,
+                label + ": companion requests no keyboard focus");
+            check(!host.focusGrab.active, label + ": no focus grab");
+        }
+
+        function hoverOpen() {
+            const x = Math.round(drawer.mapToItem(interactions, drawer.width / 2, 0).x);
+            input.mouseMove(interactions, x, Math.round(host.height * 0.8));
+            input.mouseMove(interactions, x, 1);
+            awaitState(() => state.quota && drawer.offsetScale === 0, "quota hover reveals the card");
+        }
+
+        checkPassive("initially closed");
+        hoverOpen();
+        checkPassive("hover open");
+        check(companion.surface === "quota" && companion.visible,
+            "hover uses the companion without making it focusable");
+        check(!state.quotaInteractive, "hover does not arm keyboard input");
+        input.mouseMove(interactions, Math.round(host.width * 0.75), Math.round(host.height * 0.8));
+        awaitState(() => !drawer.visible, "moving away closes a hover-opened drawer");
+        checkPassive("hover closed");
+        check(focusRequests === 0, "hover open and close never requested keyboard focus");
+
+        hoverOpen();
+        const more = CUtils.findChildren(companion.contentHost, "quotaMore")[0];
+        const quotaMenu = CUtils.findChildren(companion.contentHost, "quotaMenu")[0];
+        input.mouseClick(more, more.width / 2, more.height / 2);
+        awaitState(() => state.quotaInteractive && companion.contentHost.Window.window?.visible,
+            "the tap arms quota keyboard focus");
+        check(companion.surface === "quota", "the tap selects the quota companion");
+        check(focusRequests === 1 && companion.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand,
+            "click requests OnDemand keyboard focus on the companion only");
+        check(quotaMenu.open, "the first click also opens the footer menu");
+        check(more.Window.window === companion.contentHost.Window.window,
+            "the same quota controls move to the companion");
+        check(host.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None, "click leaves the host unfocusable");
+        input.parent = companion.contentHost;
+        input.keyClick(Qt.Key_Escape);
+        check(!quotaMenu.open && state.quota, "first Escape closes the menu only");
+        input.keyClick(Qt.Key_Escape);
+        awaitState(() => !drawer.visible, "Escape closes the quota drawer");
+        checkPassive("closed with Escape");
+
+        state.openQuotaInteractively(); // The production IPC open path.
+        awaitState(() => companion.surface === "quota" && drawer.offsetScale === 0, "IPC opens the quota drawer");
+        check(focusRequests === 2 && companion.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand,
+            "IPC open requests keyboard focus without a pointer click");
+        interactions.closeOnPointerLeave();
+        check(state.quota, "IPC open stays up for keyboard navigation");
+        state.quota = false;
+        awaitState(() => !drawer.visible, "explicit close hides the quota drawer");
+        checkPassive("after explicit close");
+        check(!state.quotaInteractive, "close clears explicit focus intent");
+        host.destroy();
     }
 }

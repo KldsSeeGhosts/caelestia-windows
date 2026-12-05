@@ -149,6 +149,7 @@ Item {
     QuotaModule.Wrapper {
         id: quota
 
+        focusWindow: root.focusWindow
         screenState: root.screenState
 
         anchors.top: parent.top
