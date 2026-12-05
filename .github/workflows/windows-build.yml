@@ -314,7 +314,7 @@ jobs:
           & pwsh -NoProfile -NonInteractive -File windows/ci/Invoke-PairIntegration.ps1 `
             -TestOnly -ShellRoot $env:GITHUB_WORKSPACE -BackendRoot "$env:GITHUB_WORKSPACE/windows/deps/quickshell" `
             -Mode pinned -BackendSha $lock.quickshell.revision -ToolRoot $env:TOOL_ROOT `
-            -BuildRoot $env:BUILD_ROOT -Results C:/reuse-tests -QmlJobs 3 -JUnit C:/reuse-tests/unused.xml -EchoDiagnostics
+            -BuildRoot $env:BUILD_ROOT -Results C:/reuse-tests -QmlJobs 4 -JUnit C:/reuse-tests/unused.xml -EchoDiagnostics
           if ($LASTEXITCODE -ne 0) { throw 'Verified-native PR tests failed.' }
       - name: Separate reuse summary or explicit full-build fallback
         if: always()
@@ -793,7 +793,7 @@ jobs:
             -File "$env:GITHUB_WORKSPACE\windows\ci\Invoke-PairIntegration.ps1" -ResumeProduction `
             -ShellRoot $env:GITHUB_WORKSPACE -BackendRoot $local.backendRoot `
             -Mode $request.mode -BackendSha $request.backend -ToolRoot $env:TOOL_ROOT `
-            -BuildRoot $env:BUILD_ROOT -Results $env:PAIR_RESULTS -QmlJobs 3 -JUnit "$env:PAIR_RESULTS\integration.raw.xml" -EchoDiagnostics
+            -BuildRoot $env:BUILD_ROOT -Results $env:PAIR_RESULTS -QmlJobs 4 -JUnit "$env:PAIR_RESULTS\integration.raw.xml" -EchoDiagnostics
           if ($LASTEXITCODE -ne 0) { throw 'Consuming-shell integration failed.' }
 
       - name: Production and offscreen fixture timings
@@ -1084,12 +1084,17 @@ jobs:
         with:
           python-version: '3.12'
           architecture: x64
+      - name: Restore immutable source downloads
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: C:\nexus-source-cache
+          key: windows-x64-nexus-source-cache-v1-${{ hashFiles('windows/release/source-assets.json', 'windows/release/qt-source-notices.json') }}
       - name: Prepare and verify unsigned source data
         id: prepare
         shell: pwsh
         run: |
           python -I -B "$env:GITHUB_WORKSPACE\windows\ci\nexus_sources.py" prepare `
-            --shell $env:GITHUB_WORKSPACE --output C:\nexus-source-prep
+            --shell $env:GITHUB_WORKSPACE --output C:\nexus-source-prep --cache C:\nexus-source-cache
           if ($LASTEXITCODE -ne 0) { throw 'Unsigned source preparation failed.' }
       - name: Transfer same-run public source data only
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0

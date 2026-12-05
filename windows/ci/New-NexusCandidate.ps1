@@ -114,6 +114,7 @@ try {
     $unpacked = [long](($archive.Entries | Measure-Object Length -Sum).Sum)
 } finally { $archive.Dispose() }
 $extracted = Expand-CaelestiaUpdate $zip (Join-Path $OutputDirectory 'verify-extracted') $rootName $entries $unpacked
+$lifecycleOutput = Join-Path $OutputDirectory 'package-lifecycle-results'
 $gateRows = @(
     @{ name = 'coverage'; script = "$scripts\Prepare-CaelestiaSourceAssets.ps1"; timeout = 300; arguments = @(
         '-AssetsRoot', $assets, '-BundleRoot', $bundle, '-ExpectedInventorySha256', $inventoryHash,
@@ -121,7 +122,9 @@ $gateRows = @(
     @{ name = 'license-lifecycle'; script = "$scripts\Test-InstallLicenses.ps1"; timeout = 600; arguments = @(
         '-BuildRoot', $BuildRoot, '-QtPrefix', $qt, '-NoIntegration') },
     @{ name = 'verify-original-zip'; script = "$scripts\Install-CaelestiaRelease.ps1"; timeout = 300; arguments = @(
-        '-BundleRoot', $extracted, '-VerifyOnly', '-ExpectedManifestSha256', $manifestHash) }
+        '-BundleRoot', $extracted, '-VerifyOnly', '-ExpectedManifestSha256', $manifestHash) },
+    @{ name = 'package-lifecycle'; script = "$scripts\Test-PackageLifecycle.ps1"; timeout = 600; arguments = @(
+        '-Package', $zip, '-OutputRoot', $lifecycleOutput, '-ServerTransactionFixture') }
 )
 $plan = @($gateRows | ForEach-Object { @{
     name = $_.name; timeout = $_.timeout; echo = [bool]$EchoDiagnostics
@@ -139,10 +142,6 @@ Invoke-CandidateCommand 'release-sbom' $Python @(
     '--package', $zip, '--coverage', "$coverage\component-inventory.json",
     '--output', "$sbomOutput\release.cdx.json", '--receipt-output', "$sbomOutput\release.json"
 ) 300
-$lifecycleOutput = Join-Path $OutputDirectory 'package-lifecycle-results'
-Invoke-CandidateGate 'package-lifecycle' "$scripts\Test-PackageLifecycle.ps1" @(
-    '-Package', $zip, '-OutputRoot', $lifecycleOutput, '-ServerTransactionFixture'
-) 600
 # VerifyOnly is data-only on Server 2022. No Windows 11 install/graphics or
 # hardware claim is made. No production OS guard bypass is present.
 $out = Join-Path $OutputDirectory 'out'

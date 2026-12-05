@@ -38,16 +38,52 @@ foreach ($source in @($repoRoot, $BuildRoot, $SupplementalNoticesRoot)) {
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Release output already exists; choose a new directory.' }
 Assert-CaelestiaNoReparsePoints $BuildRoot
 Assert-CaelestiaNoReparsePoints $SupplementalNoticesRoot
-$supplementalInputs = @(Get-ChildItem -LiteralPath $SupplementalNoticesRoot -File -Recurse -Force |
-    Sort-Object FullName | ForEach-Object {
-        if ($_.Extension -in @('.exe', '.dll', '.pdb', '.zip', '.7z', '.tar', '.xz')) {
-            throw 'Supplemental notices must contain license/provenance texts, not binaries or archives.'
+if (-not ('Caelestia.SourceHashing' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.IO;
+using System.Security.Cryptography;
+using System.Threading.Tasks;
+namespace Caelestia {
+    public static class SourceHashing {
+        public static string Sha256(string path) {
+            using (FileStream stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 1048576, FileOptions.SequentialScan))
+            using (SHA256 sha = SHA256.Create()) {
+                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+            }
         }
-        [ordered]@{
-            path = $_.FullName.Substring($SupplementalNoticesRoot.Length + 1).Replace('\', '/')
-            sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        public static string[] Sha256Many(string[] paths, int workers) {
+            string[] hashes = new string[paths.Length];
+            Parallel.For(0, paths.Length, new ParallelOptions { MaxDegreeOfParallelism = workers }, i => {
+                hashes[i] = Sha256(paths[i]);
+            });
+            return hashes;
         }
-    })
+    }
+}
+'@
+}
+function Get-ReleaseSha256Hashes([string[]]$Paths) {
+    if (-not $Paths.Count) { return ,([string[]]@()) }
+    $workers = [Math]::Min(4, [Math]::Max(1, [Environment]::ProcessorCount))
+    if ($Paths.Count -lt 8 -or $workers -eq 1) {
+        return ,([string[]]@($Paths | ForEach-Object { [Caelestia.SourceHashing]::Sha256($_) }))
+    }
+    return ,([string[]][Caelestia.SourceHashing]::Sha256Many($Paths, $workers))
+}
+$supplementalFiles = @(Get-ChildItem -LiteralPath $SupplementalNoticesRoot -File -Recurse -Force | Sort-Object FullName)
+foreach ($file in $supplementalFiles) {
+    if ($file.Extension -in @('.exe', '.dll', '.pdb', '.zip', '.7z', '.tar', '.xz')) {
+        throw 'Supplemental notices must contain license/provenance texts, not binaries or archives.'
+    }
+}
+$supplementalHashes = Get-ReleaseSha256Hashes ([string[]]@($supplementalFiles | ForEach-Object { $_.FullName }))
+$supplementalInputs = @(for ($index = 0; $index -lt $supplementalFiles.Count; $index++) {
+    [ordered]@{
+        path = $supplementalFiles[$index].FullName.Substring($SupplementalNoticesRoot.Length + 1).Replace('\', '/')
+        sha256 = $supplementalHashes[$index]
+    }
+})
 if (-not $supplementalInputs.Count) { throw 'Reviewed supplemental supplier notices are required.' }
 
 function Invoke-ReleaseGit([string]$Root, [string[]]$Arguments) {
@@ -150,10 +186,12 @@ function Get-NativeReleaseInputs {
         (Get-Item -LiteralPath "$BuildRoot\install\caelestia-capture.exe"),
         (Get-Item -LiteralPath "$BuildRoot\install\DesktopTakeover.dll"))
     $files += @(Get-ChildItem -LiteralPath "$BuildRoot\install\qml" -File -Recurse)
-    return @($files | Sort-Object FullName | ForEach-Object {
+    $files = @($files | Sort-Object FullName)
+    $hashes = Get-ReleaseSha256Hashes ([string[]]@($files | ForEach-Object { $_.FullName }))
+    return @(for ($index = 0; $index -lt $files.Count; $index++) {
         [ordered]@{
-            path = $_.FullName.Substring($BuildRoot.Length + 1).Replace('\', '/')
-            sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            path = $files[$index].FullName.Substring($BuildRoot.Length + 1).Replace('\', '/')
+            sha256 = $hashes[$index]
         }
     })
 }
@@ -304,9 +342,12 @@ try {
         @(Get-ChildItem -LiteralPath $SupplementalNoticesRoot -File -Recurse -Force).Count -ne $supplementalInputs.Count) {
         throw 'Supplier notice inventory changed during copying.'
     }
-    foreach ($entry in $supplementalInputs) {
-        if ((Get-FileHash -LiteralPath (Join-Path $supplementalTarget $entry.path) -Algorithm SHA256).Hash -ne $entry.sha256 -or
-            (Get-FileHash -LiteralPath (Join-Path $SupplementalNoticesRoot $entry.path) -Algorithm SHA256).Hash -ne $entry.sha256) {
+    $noticeHashPaths = [string[]]@($supplementalInputs | ForEach-Object { Join-Path $supplementalTarget $_.path }) +
+        [string[]]@($supplementalInputs | ForEach-Object { Join-Path $SupplementalNoticesRoot $_.path })
+    $noticeHashes = Get-ReleaseSha256Hashes $noticeHashPaths
+    for ($index = 0; $index -lt $supplementalInputs.Count; $index++) {
+        if ($noticeHashes[$index] -cne $supplementalInputs[$index].sha256 -or
+            $noticeHashes[$index + $supplementalInputs.Count] -cne $supplementalInputs[$index].sha256) {
             throw 'Supplier notices changed during copying.'
         }
     }
@@ -351,11 +392,13 @@ try {
     }
     $vendorReviewPath = Join-Path $repoRoot 'windows\release\vendor-privacy-review.json'
     $vendorExceptions = Get-ReleaseVendorPrivacyExceptions $payload $vendorReviewPath $QtPrefix $nativeInputs
-    $files = @(Get-ChildItem -LiteralPath $bundle -File -Recurse -Force | Sort-Object FullName | ForEach-Object {
+    $bundleFiles = @(Get-ChildItem -LiteralPath $bundle -File -Recurse -Force | Sort-Object FullName)
+    $bundleHashes = Get-ReleaseSha256Hashes ([string[]]@($bundleFiles | ForEach-Object { $_.FullName }))
+    $files = @(for ($index = 0; $index -lt $bundleFiles.Count; $index++) {
         [ordered]@{
-            path = $_.FullName.Substring($bundle.Length + 1).Replace('\', '/')
-            size = $_.Length
-            sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            path = $bundleFiles[$index].FullName.Substring($bundle.Length + 1).Replace('\', '/')
+            size = $bundleFiles[$index].Length
+            sha256 = $bundleHashes[$index]
         }
     })
     [ordered]@{

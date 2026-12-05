@@ -29,6 +29,13 @@
       "classification": "build-only"
     },
     {
+      "id": "action:actions/cache@caa296126883cff596d87d8935842f9db880ef25",
+      "version": "caa296126883cff596d87d8935842f9db880ef25",
+      "source": "https://github.com/actions/cache",
+      "license": "MIT",
+      "classification": "build-only"
+    },
+    {
       "id": "action:actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10",
       "version": "df4cb1c069e1874edd31b4311f1884172cec0e10",
       "source": "https://github.com/actions/checkout",

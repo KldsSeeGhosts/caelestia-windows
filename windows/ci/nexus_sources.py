@@ -149,12 +149,19 @@ def materialize(shell, transfer, output, ctx):
                 "source-transfer-manifest-mismatch")
 
 
-def prepare(shell, work, ctx):
+def prepare(shell, work, ctx, cache=None):
     shell, work = Path(shell).resolve(), Path(work).resolve()
     candidate.pair.source(shell, "shell", ctx["sha"])
     publication.no_links(work)
     require(not work.exists() and not work.is_relative_to(shell), "fresh-source-work-required")
     work.mkdir()
+    if cache is not None:
+        raw_cache = Path(cache)
+        publication.no_links(raw_cache)
+        cache = raw_cache.resolve()
+    else:
+        cache = work / "cache"
+    publication.no_links(cache)
     private = work / "private"
     private.mkdir()
     for name, root in (("shell", shell), ("backend", shell / "windows/deps/quickshell"),
@@ -170,7 +177,7 @@ def prepare(shell, work, ctx):
     code = nexus_process.run_stage(
         ["pwsh", "-NoProfile", "-NonInteractive", "-File",
          shell / "windows/ci/Invoke-NexusSources.ps1", "-SourceRoot", shell,
-         "-SourceRevision", ctx["sha"], "-OutputDirectory", assets, "-CacheDirectory", work / "cache"],
+         "-SourceRevision", ctx["sha"], "-OutputDirectory", assets, "-CacheDirectory", cache],
         private / "sources.log", "sources", 1800, echo=True)
     require(code == 0, "source-preparation-nonpass")
     export(shell, assets, work / "out", read(private / "sources.state.json"), ctx)
@@ -190,11 +197,12 @@ def main():
     parser.add_argument("--shell", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--transfer", type=Path)
+    parser.add_argument("--cache", type=Path)
     args = parser.parse_args()
     try:
         ctx = candidate.context(os.environ)
         if args.action == "prepare":
-            prepare(args.shell, args.output, ctx)
+            prepare(args.shell, args.output, ctx, args.cache)
         else:
             require(args.transfer is not None, "source-transfer-required")
             materialize(args.shell, args.transfer, args.output, ctx)
