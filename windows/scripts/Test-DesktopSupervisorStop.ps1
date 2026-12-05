@@ -235,6 +235,50 @@ foreach (var path in Directory.GetFiles(Environment.CurrentDirectory, "slow-read
     $source = Replace-Exactly $source `
         'return RunCore(specPath, false, true, false, name, name + "-Recovery", true, logDelayMs);' `
         'return RunCore(specPath, true, true, true, name, name + "-Recovery", true, logDelayMs);'
+    $source = Replace-Exactly $source `
+        'bool ready = explorerCalls.Try(delegate { return SHAppBarMessage(message, ref data).ToUInt64(); }, out result);' @'
+            bool ready = explorerCalls.Try(delegate {
+                const string flags = "fixture-taskbar-flags";
+                if (message == AbmGetState)
+                    return File.Exists(flags) ? UInt64.Parse(File.ReadAllText(flags)) : AbsAutoHide;
+                if (message != AbmSetState) throw new Exception("Unexpected fixture AppBar message: " + message);
+                string value = data.Parameter.ToInt64().ToString(CultureInfo.InvariantCulture);
+                File.WriteAllText(flags, value);
+                File.AppendAllText("fixture-taskbar-writes", value + "\n");
+                return 1UL;
+            }, out result);
+'@
+    # The fake AppBar state also works without a fixture HWND, as in manual
+    # recovery after a hard kill. Keep the real bounded call and bit handling.
+    $source = Replace-Exactly $source 'data = AppBar(ExplorerTaskbar());' 'data = AppBar(new IntPtr(1));'
+    $source = Replace-Exactly $source @'
+            using (var key = Registry.CurrentUser.OpenSubKey(TaskbarAutoHideKey))
+                return key != null && Object.Equals(key.GetValue(TaskbarAutoHideOwner()), 1);
+'@ 'return File.Exists("fixture-auto-hide-owned");'
+    $source = Replace-Exactly $source @'
+            using (var key = owned ? Registry.CurrentUser.CreateSubKey(TaskbarAutoHideKey)
+                : Registry.CurrentUser.OpenSubKey(TaskbarAutoHideKey, true)) {
+                if (owned) key.SetValue(TaskbarAutoHideOwner(), 1, RegistryValueKind.DWord);
+                else if (key != null) key.DeleteValue(TaskbarAutoHideOwner(), false);
+            }
+'@ @'
+            if (owned) File.WriteAllText("fixture-auto-hide-owned", "");
+            else File.Delete("fixture-auto-hide-owned");
+'@
+    $source = Replace-Exactly $source 'saved = isolatedTest ? new Snapshot() : Native.Capture();' 'saved = Native.Capture();'
+    $source = Replace-Exactly $source 'string adoptedBaseline = isolatedTest ? null : AdoptUncleanBaseline(saved);' `
+        'string adoptedBaseline = AdoptUncleanBaseline(saved);'
+    $source = Replace-Exactly $source @'
+            if (!isolatedTest) {
+                PersistMissingTaskbarFlags();
+                if (saved.TaskbarFlagsSaved) Native.EnableTaskbarAutoHide();
+            }
+'@ @'
+            PersistMissingTaskbarFlags();
+            if (saved.TaskbarFlagsSaved) Native.EnableTaskbarAutoHide();
+'@
+    $source = Replace-Exactly $source 'RestoreDesktop(saved, owner, true, true);' `
+        'ExplorerWorkDeferred = false; RestoreTaskbarAutoHide(saved);'
     $source = Replace-Exactly $source @'
             using (var key = Registry.CurrentUser.OpenSubKey(ExplorerAdvanced)) {
                 var value = key == null ? null : key.GetValue("MMTaskbarEnabled");
@@ -264,12 +308,13 @@ foreach (var path in Directory.GetFiles(Environment.CurrentDirectory, "slow-read
     $source = Replace-Exactly $source 'Native.Hide(recordUnchanged);' `
         'File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "hide\n"); Native.Hide(recordUnchanged);'
     $source = Replace-Exactly $source 'if (!isolatedTest) Native.RestoreOwned(saved, -1, false, true);' `
-        'Native.RestoreSecondaryTaskbars(saved); TaskbarEventFixture.Restore(launch.WorkingDirectory, saved); File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "release\n");'
+        'Native.RestoreSecondaryTaskbars(saved); Native.RestoreTaskbarAutoHide(saved); TaskbarEventFixture.Restore(launch.WorkingDirectory, saved); File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "release\n");'
     $source = Replace-Exactly $source @'
                 if (!isolatedTest)
                     Native.RestoreOwned(saved, -1, false, true);
 '@ @'
                 Native.RestoreSecondaryTaskbars(saved);
+                Native.RestoreTaskbarAutoHide(saved);
                 TaskbarEventFixture.Restore(launch.WorkingDirectory, saved);
                 File.AppendAllText(Path.Combine(launch.StateDirectory, "takeover-actions.txt"), "session-end\n");
 '@
@@ -294,7 +339,7 @@ foreach (var path in Directory.GetFiles(Environment.CurrentDirectory, "slow-read
     # The real owner-filtered parked-window rescue still follows this marker.
     $source = Replace-Exactly $source `
         'if (!isolatedTest) Native.RestoreOwned(saved, ownedPid, launch.RestoreWorkAreas, tookOver || adoptedUncleanBaseline);' `
-        'if (tookOver) TaskbarEventFixture.Restore(launch.WorkingDirectory, saved); File.AppendAllText(Path.Combine(launch.StateDirectory, "restore-order.txt"), "desktop\n");'
+        'if (tookOver || adoptedUncleanBaseline) { Native.RestoreTaskbarAutoHide(saved); TaskbarEventFixture.Restore(launch.WorkingDirectory, saved); } File.AppendAllText(Path.Combine(launch.StateDirectory, "restore-order.txt"), "desktop\n");'
     # A crash that restarts releases only the dead shell's AppBars: no full
     # desktop restore and no parked-window rescue before the new shell.
     $source = Replace-Exactly $source `
@@ -569,9 +614,9 @@ function Write-FixtureScripts([string]$Directory, [string]$Token, [string]$CaseR
     [IO.File]::WriteAllText((Join-Path $Directory 'Watch-DesktopShell.ps1'), $watch)
     $restore = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Restore-Desktop.ps1'))
     $restore = Replace-Exactly $restore '[Caelestia.Takeover.Native]::Restore($snapshot, 0)' `
-        '[IO.File]::WriteAllText((Join-Path $PSScriptRoot "fixture-restored"), "restored")'
-    $restore = Replace-Exactly $restore '[Caelestia.Takeover.Native]::Capture() | ConvertTo-Json -Depth 6' `
-        'Write-Output "{}"'
+        ('[Caelestia.Takeover.Native]::Restore($snapshot, 0)' + "`n" +
+        '    [IO.File]::WriteAllText((Join-Path $PSScriptRoot "fixture-restored"), "restored")')
+    $restore = Replace-Exactly $restore 'if ($RestartExplorer) {' 'if ($RestartExplorer) { throw "Explorer restart is forbidden in the fixture."'
     [IO.File]::WriteAllText((Join-Path $Directory 'Restore-Desktop.ps1'), $restore)
 }
 function Invoke-TaskbarsCase {
@@ -592,6 +637,48 @@ function Invoke-TaskbarsCase {
     Assert ($taskbar.WaitForExit(2000) -and $decoy.WaitForExit(2000)) 'Fake taskbars did not stop.'
     Write-Output 'PASS taskbar events: owner-checked lookup skips a first-in-order decoy; real show events re-hide twice without an audit; fight-loop fallback remains bounded.'
 }
+function Invoke-AutoHideRecoveryCase {
+    $case = Join-Path $root 'auto-hide-recovery'
+    $profile = Join-Path $case 'profile'
+    $flags = Join-Path $case 'fixture-taskbar-flags'
+    $writes = Join-Path $case 'fixture-taskbar-writes'
+    $marker = Join-Path $case 'fixture-auto-hide-owned'
+    $script:case = $case
+    $latest = $null
+    $time = [DateTime]::UtcNow.AddMinutes(-1)
+    foreach ($entry in @('older', 'latest', 'live', 'clean')) {
+        $state = Join-Path $profile "runtime\supervisor-$entry"
+        [IO.Directory]::CreateDirectory($state) | Out-Null
+        $file = Join-Path $state 'desktop-before.json'
+        $value = if ($entry -eq 'latest') { 1 } else { 0 }
+        [IO.File]::WriteAllText($file, '{"TaskbarFlags":' + $value + ',"TaskbarFlagsSaved":true}')
+        [IO.File]::SetLastWriteTimeUtc($file, $time)
+        $time = $time.AddSeconds(1)
+        if ($entry -eq 'latest') { $latest = $file }
+        if ($entry -in @('live', 'clean')) {
+            @{ phase = $(if ($entry -eq 'live') { 'running' } else { 'clean-exit' }); watchdogPid = $PID } |
+                ConvertTo-Json | Set-Content -LiteralPath (Join-Path $state 'watchdog.json')
+        }
+    }
+    $restoreArgs = '-NoProfile -File "' + $scripts + '\Restore-Desktop.ps1"'
+    [IO.File]::WriteAllText($flags, '0')
+    $restore = Start-FixtureProcess $powershell ($restoreArgs + ' -ProfileRoot "' + $profile + '"') $case (Join-Path $case 'latest')
+    Assert ($restore.WaitForExit(10000) -and $restore.ExitCode -eq 0) ('Snapshot recovery failed: ' + (Get-Content -LiteralPath (Join-Path $case 'latest.err') -Raw))
+    Assert ([IO.File]::ReadAllText($flags) -eq '1' -and (Test-Path -LiteralPath ($latest + '.restored'))) `
+        'No-path recovery did not restore and retire the newest inactive snapshot.'
+    $profileArgs = $restoreArgs + ' -ProfileRoot "' + $profile + '"'
+    [IO.File]::WriteAllText($flags, '5')
+    $restore = Start-FixtureProcess $powershell $profileArgs $case (Join-Path $case 'user-owned')
+    Assert ($restore.WaitForExit(10000) -and $restore.ExitCode -eq 0) 'Emergency recovery failed without a snapshot.'
+    Assert ([IO.File]::ReadAllText($flags) -eq '5' -and @(Get-Content -LiteralPath $writes).Count -eq 1) `
+        'Emergency recovery wrote to user-owned auto-hide.'
+    [IO.File]::WriteAllText($marker, '')
+    $restore = Start-FixtureProcess $powershell $profileArgs $case (Join-Path $case 'caelestia-owned')
+    Assert ($restore.WaitForExit(10000) -and $restore.ExitCode -eq 0) 'Owned emergency recovery failed.'
+    Assert ([IO.File]::ReadAllText($flags) -eq '4' -and -not (Test-Path -LiteralPath $marker)) `
+        'Emergency recovery failed to clear only the owned auto-hide bit and marker.'
+    Write-Output 'PASS auto-hide recovery: newest inactive snapshot wins; emergency recovery preserves user-owned auto-hide.'
+}
 function Invoke-PipeCase([string]$Mode) {
         $case = Join-Path $root $mode
         $script:case = $case
@@ -610,6 +697,10 @@ function Invoke-PipeCase([string]$Mode) {
             StderrPath = (Join-Path $state 'shell.err')
         } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $spec -Encoding UTF8
         if ($mode -eq 'pipe-valid') {
+            $flags = Join-Path $case 'fixture-taskbar-flags'
+            $writes = Join-Path $case 'fixture-taskbar-writes'
+            $marker = Join-Path $case 'fixture-auto-hide-owned'
+            [IO.File]::WriteAllText($flags, '4')
             $taskbar = Start-FixtureProcess $fake '--taskbar' $case (Join-Path $case 'taskbar')
             Wait-Until { Test-Path -LiteralPath (Join-Path $case 'taskbar-ready') } 'Pipe taskbar did not start.'
             [IO.File]::WriteAllText((Join-Path $case 'taskbar-show-0'), 'show')
@@ -645,6 +736,11 @@ function Invoke-PipeCase([string]$Mode) {
             Assert ($settled.taskbarSuppressed -and $settled.explorerEpoch -eq $welcome.explorerEpoch -and
                 [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false)) 'Explorer settled before taskbar suppression.'
             Assert (@(Get-PipeEvents $case 'takeover' | Where-Object takenOver).Count -ge 1) 'Takeover transition was not sent.'
+            Assert ([IO.File]::ReadAllText($flags) -eq '5' -and (Test-Path -LiteralPath $marker) -and
+                (Get-Content -LiteralPath $writes -Raw).Trim() -eq '5') 'Takeover did not set only the auto-hide bit once.'
+            $taskbarCreated = [Caelestia.Takeover.Native]::RegisterWindowMessage('TaskbarCreated')
+            [IO.File]::WriteAllText($flags, '4')
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, $taskbarCreated, $false)) 'Could not send same-owner TaskbarCreated.'
 
             [IO.File]::WriteAllText((Join-Path $case 'pipe-pause'), 'pause')
             Wait-Until { Test-Path -LiteralPath (Join-Path $case "pause-seen-$owner") } 'Supervisor did not apply pipe pause.'
@@ -672,6 +768,11 @@ function Invoke-PipeCase([string]$Mode) {
             Remove-Item -LiteralPath @((Join-Path $case 'taskbars-stop'), (Join-Path $case 'taskbar-ready'))
             $taskbar = Start-FixtureProcess $fake '--taskbar' $case (Join-Path $case 'taskbar-restarted')
             Wait-Until { @(Get-PipeEvents $case 'explorer_settled').Count -ge 2 } 'Replacement Explorer never settled.'
+            Assert ([IO.File]::ReadAllText($flags) -eq '4' -and @(Get-Content -LiteralPath $writes).Count -eq 1) `
+                'Audit, Explorer polling or a same-owner broadcast reasserted auto-hide.'
+            Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, $taskbarCreated, $false)) 'Could not send replacement TaskbarCreated.'
+            Wait-Until { @(Get-Content -LiteralPath $writes).Count -eq 2 } 'New Explorer broadcast did not reapply auto-hide.'
+            Assert ([IO.File]::ReadAllText($flags) -eq '5') 'Explorer restart did not preserve the other state bits.'
             $replacement = @(Get-PipeEvents $case 'explorer_settled')[-1]
             Assert ($replacement.explorerEpoch -eq $settled.explorerEpoch + 1 -and $replacement.explorerPid -eq $taskbar.Id -and
                 $replacement.taskbarSuppressed -and [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false)) 'Explorer restart did not reconcile once before settling.'
@@ -686,15 +787,18 @@ function Invoke-PipeCase([string]$Mode) {
             Assert ([IO.File]::ReadAllText($preference) -eq '0') 'Takeover did not suppress the secondary taskbar preference.'
             Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, 0x0011, $true)) 'Could not target the supervisor session-end window.'
             Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'WM_QUERYENDSESSION did not restore the taskbar immediately.'
+            Assert ([IO.File]::ReadAllText($flags) -eq '4' -and -not (Test-Path -LiteralPath $marker)) 'WM_QUERYENDSESSION did not restore auto-hide.'
             Assert ([IO.File]::ReadAllText($preference) -eq '1') 'WM_QUERYENDSESSION did not restore MMTaskbarEnabled.'
             Wait-Until { (Test-Path -LiteralPath (Join-Path $state 'takeover-actions.txt')) -and ((Get-Content -LiteralPath (Join-Path $state 'takeover-actions.txt') -Raw) -match 'session-end') } 'Session-end restore did not use the durable snapshot path.'
             Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, 0x0016, $false)) 'Could not target the supervisor session-cancel window.'
             Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false) } 'A cancelled session did not re-suppress the taskbar.'
+            Assert ([IO.File]::ReadAllText($flags) -eq '5' -and (Test-Path -LiteralPath $marker)) 'A cancelled session did not retake auto-hide.'
             Assert ([IO.File]::ReadAllText($preference) -eq '0') 'A cancelled session did not re-suppress MMTaskbarEnabled.'
             Assert ([Caelestia.Takeover.TaskbarEventFixture]::SendSessionMessage($watchdog.Id, 0x0016, $true)) 'Could not target the supervisor for confirmed session end.'
             Assert ([IO.File]::ReadAllText($preference) -eq '1') 'WM_ENDSESSION did not restore MMTaskbarEnabled.'
             Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'WM_ENDSESSION did not leave the taskbar visible.'
-            Write-Output 'PASS session end: query and confirmed end restore taskbars and MMTaskbarEnabled; cancellation re-suppresses both.'
+            Assert ([IO.File]::ReadAllText($flags) -eq '4' -and -not (Test-Path -LiteralPath $marker)) 'WM_ENDSESSION did not restore auto-hide.'
+            Write-Output 'PASS taskbar takeover: auto-hide changes only on entry, new-Explorer broadcast and session-end transitions.'
         } else {
             Wait-Until { Test-Path -LiteralPath (Join-Path $case 'pipe-rejected') } 'Invalid pipe hello was not disconnected.'
             Wait-Until {
@@ -727,6 +831,14 @@ function Invoke-ReadinessCase([string]$Mode) {
         $state = Join-Path $profile 'runtime\supervisor-fixture'
         [IO.Directory]::CreateDirectory($prefix) | Out-Null
         [IO.Directory]::CreateDirectory($state) | Out-Null
+        $flags = Join-Path $case 'fixture-taskbar-flags'
+        $marker = Join-Path $case 'fixture-auto-hide-owned'
+        if ($mode -eq 'controlled') {
+            $prior = Join-Path $profile 'runtime\supervisor-prior'
+            [IO.Directory]::CreateDirectory($prior) | Out-Null
+            [IO.File]::WriteAllText((Join-Path $prior 'desktop-before.json'), '{"TaskbarFlags":2,"TaskbarFlagsSaved":true}')
+            [IO.File]::WriteAllText($flags, '4')
+        }
         Copy-Item -LiteralPath $fake -Destination (Join-Path $prefix 'qs.exe')
         [IO.File]::WriteAllText((Join-Path $prefix 'mode.txt'), $mode)
         $taskbar = Start-FixtureProcess $fake '--taskbar' $case (Join-Path $case 'taskbar')
@@ -769,6 +881,9 @@ function Invoke-ReadinessCase([string]$Mode) {
             Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id) } 'Ready taskbar did not get its invisible region.'
             $s = Read-CaelestiaSupervisorStatus $statusPath
             Assert ($s.shellReady -and $s.taskbarTakenOver) 'Running status lacks readiness/takeover.'
+            $baseline = Get-Content -LiteralPath (Join-Path $state 'desktop-before.json') -Raw | ConvertFrom-Json
+            Assert ($baseline.TaskbarFlags -eq 2 -and [IO.File]::ReadAllText($flags) -eq '5') `
+                'Takeover did not preserve both the adopted baseline and the live non-auto-hide bits.'
             [IO.File]::WriteAllText((Join-Path $case 'reload-dip'), 'dip')
             Wait-Until { Test-Path -LiteralPath (Join-Path $case 'dip-seen') } 'Reload dip not emitted.'
             Start-Sleep -Milliseconds 2300
@@ -783,6 +898,7 @@ function Invoke-ReadinessCase([string]$Mode) {
             } 'Immediate restart did not wait for its own first frame.'
             Assert ([Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false)) 'Immediate restart flashed Explorer.'
             Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Slow restart did not return Explorer after grace.'
+            Assert ([IO.File]::ReadAllText($flags) -eq '2' -and -not (Test-Path -LiteralPath $marker)) 'Release did not restore the adopted auto-hide baseline.'
             Assert (-not [Caelestia.Takeover.TaskbarEventFixture]::HasRegion($case, $taskbar.Id)) 'Restart grace returned a taskbar with its invisible region still applied.'
             Assert ($restartClock.ElapsedMilliseconds -ge 1200 -and $restartClock.ElapsedMilliseconds -lt 2700) 'Restart takeover grace was not the fixture grace plus a pump tick/cleanup allowance.'
             $s = Read-CaelestiaSupervisorStatus $statusPath
@@ -790,6 +906,7 @@ function Invoke-ReadinessCase([string]$Mode) {
             [IO.File]::WriteAllText((Join-Path $case 'ready-2'), 'draw')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running' } 'Replacement did not become ready.'
             Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $false) } 'Ready replacement did not retake Explorer.'
+            Assert ([IO.File]::ReadAllText($flags) -eq '3') 'Re-entering takeover did not set auto-hide.'
             [IO.File]::WriteAllText((Join-Path $case 'exit-2'), 'crash')
             Wait-Until { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'restart-backoff' } 'Second quick crash did not back off.'
             Wait-Until { [Caelestia.Takeover.TaskbarEventFixture]::VisibilityIs($case, $taskbar.Id, $true) } 'Backoff did not return Explorer.'
@@ -803,6 +920,7 @@ function Invoke-ReadinessCase([string]$Mode) {
             $event = [Threading.EventWaitHandle]::OpenExisting($mutexName + '-Recovery')
             try { $null = $event.Set() } finally { $event.Dispose() }
             Assert ($watchdog.WaitForExit(12000)) 'Controlled child did not stop within bounded recovery.'
+            Assert ([IO.File]::ReadAllText($flags) -eq '2' -and -not (Test-Path -LiteralPath $marker)) 'Recovered stop did not restore the adopted auto-hide baseline.'
         } elseif ($mode -eq 'never-ready') {
             Wait-Until {
                 try { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'waiting-ready' } catch { $false }
@@ -838,6 +956,8 @@ function Invoke-ReadinessCase([string]$Mode) {
             $event = [Threading.EventWaitHandle]::OpenExisting($mutexName + '-Recovery')
             try { $null = $event.Set() } finally { $event.Dispose() }
             Assert ($watchdog.WaitForExit(12000)) 'Explicit stop of a late-ready child did not finish.'
+            Assert (-not (Test-Path -LiteralPath (Join-Path $case 'fixture-taskbar-writes')) -and
+                -not (Test-Path -LiteralPath $marker)) 'Takeover wrote to an already-enabled user setting.'
         } else {
             Assert ($watchdog.WaitForExit(25000)) 'Exited unready child did not exhaust the failed-start policy.'
             $s = Read-CaelestiaSupervisorStatus $statusPath
@@ -1259,7 +1379,7 @@ try {
         [IO.File]::ReadAllText($lane.TestFile), [ref]$tokensAst, [ref]$errorsAst)
     if ($errorsAst.Count) { throw 'Lane could not parse the fixture file.' }
     $wanted = @('Replace-Exactly', 'Start-FixtureProcess', 'Wait-Until', 'Request-FixtureStall', 'Wait-FixtureProbe', 'Get-PipeEvents',
-        'Invoke-TaskbarsCase', 'Invoke-PipeCase', 'Invoke-ReadinessCase', 'Invoke-ModeCase')
+        'Invoke-TaskbarsCase', 'Invoke-AutoHideRecoveryCase', 'Invoke-PipeCase', 'Invoke-ReadinessCase', 'Invoke-ModeCase')
     foreach ($fn in $ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
         if ($wanted -contains $fn.Name) { Invoke-Expression $fn.Extent.Text }
     }
@@ -1267,6 +1387,7 @@ try {
         $kind, $mode = ([string]$step) -split ':', 2
         switch ($kind) {
             'taskbars'  { Invoke-TaskbarsCase }
+            'auto-hide' { Invoke-AutoHideRecoveryCase }
             'pipe'      { Invoke-PipeCase $mode }
             'readiness' { Invoke-ReadinessCase $mode }
             'mode'      { Invoke-ModeCase $mode }
@@ -1923,6 +2044,7 @@ try {
     if ($LaneCount -lt 2) {
         # One process, one token: the original fully sequential coverage.
         Invoke-TaskbarsCase
+        Invoke-AutoHideRecoveryCase
         foreach ($mode in @('pipe-valid', 'pipe-bad-token', 'pipe-wrong-pid')) { Invoke-PipeCase $mode }
         foreach ($mode in @('controlled', 'never-ready', 'early-clean')) { Invoke-ReadinessCase $mode }
         foreach ($mode in @('hung', 'normal', 'ipc-failure', 'clean', 'crash', 'explorer-hung', 'explorer-retry',
@@ -1935,7 +2057,7 @@ try {
         $runnerPath = Join-Path $root 'lane-runner.ps1'
         [IO.File]::WriteAllText($runnerPath, $laneRunnerSource)
         $laneCases = [ordered]@{
-            'fixture'   = @('taskbars', 'pipe:pipe-valid', 'pipe:pipe-bad-token', 'pipe:pipe-wrong-pid')
+            'fixture'   = @('taskbars', 'auto-hide', 'pipe:pipe-valid', 'pipe:pipe-bad-token', 'pipe:pipe-wrong-pid')
             'readiness' = @('readiness:controlled', 'readiness:never-ready', 'readiness:early-clean')
             'modes-1'   = @('mode:hung', 'mode:normal', 'mode:ipc-failure', 'mode:clean', 'mode:crash')
             'modes-2'   = @('mode:explorer-hung', 'mode:explorer-retry', 'mode:notification-quit', 'mode:notification-recovery')

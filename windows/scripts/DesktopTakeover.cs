@@ -1553,13 +1553,13 @@ namespace Caelestia.Takeover {
                 var regionErrors = new List<string>();
                 int removed = owner >= 0 ? RemoveStaleAppBars(owner) : 0;
                 if (taskbars) {
+                    RestoreTaskbarAutoHide(saved);
                     RestoreSecondaryTaskbars(saved);
                     if (saved != null && saved.Regions != null)
                         foreach (var region in saved.Regions) {
                             try { RestoreRegion(region); }
                             catch (Exception error) { regionErrors.Add(region.Handle + ": " + error.Message); }
                         }
-                    RestoreTaskbarAutoHide(saved);
                     foreach (var bar in Taskbars()) {
                         Bar original = saved == null ? null : saved.Bars.Find(b => b.Device == bar.Device);
                         Record(Visibility(bar, original == null || original.Visible, "restore", null));
@@ -2395,14 +2395,21 @@ namespace Caelestia.Takeover {
         static string FindUnrestoredSnapshot(string runtimeDirectory, string exclude) {
             if (runtimeDirectory == null || !Directory.Exists(runtimeDirectory)) return null;
             string best = null; DateTime bestTime = DateTime.MinValue;
+            DateTime restoredTime = DateTime.MinValue;
             foreach (var dir in Directory.GetDirectories(runtimeDirectory, "supervisor-*")) {
                 if (String.Equals(Path.GetFileName(dir), exclude, StringComparison.OrdinalIgnoreCase)) continue;
                 var file = Path.Combine(dir, "desktop-before.json");
+                var restored = file + ".restored";
+                if (File.Exists(restored)) {
+                    var restoredAt = File.GetLastWriteTimeUtc(restored);
+                    if (restoredAt > restoredTime) restoredTime = restoredAt;
+                }
                 if (!File.Exists(file) || SupervisorAlive(Path.Combine(dir, "watchdog.json"))) continue;
                 var time = File.GetLastWriteTimeUtc(file);
                 if (time > bestTime) { best = file; bestTime = time; }
             }
-            return best;
+            // A second recovery must not fall back to an older baseline.
+            return bestTime > restoredTime ? best : null;
         }
         // True while the recorded watchdog is still running, or finished cleanly.
         static bool SupervisorAlive(string statusPath) {
