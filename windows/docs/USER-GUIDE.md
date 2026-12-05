@@ -888,13 +888,12 @@ If `qs.exe` is force-killed or crashes, the Windows backend is designed to self-
    - **Automatic fix:** Start Caelestia again (even briefly) and close it cleanly. On startup, the backend runs `WinAppBar::removeStale()`, which checks `HKCU\Software\Quickshell\AppBars`, removes any `SHAppBarMessage(ABM_REMOVE)` registrations left behind by dead PIDs, and restores your full monitor work area.
    - **Manual fix:** Restart Windows Explorer (`Stop-Process -Name explorer` in PowerShell) or sign out and back in.
 2. **Missing or stuck auto-hide Windows taskbar:**
-   - **Automatic fix:** The backend tracks taskbar auto-hide ownership in `HKCU\Software\Quickshell` (`TaskbarAutoHideOwned`) and automatically releases stale auto-hide 15 seconds after startup if taskbar takeover is off.
-   - **Manual fix:** If the taskbar window (`Shell_TrayWnd`) was hidden during a crash, restore it and clear the ownership marker in PowerShell:
+   - With `hideTaskbar: true`, the supervisor enables auto-hide so Explorer releases the taskbar's reserved space. It restores your previous setting when takeover ends.
+   - If the supervisor was killed, run the recovery script from the repository root:
      ```powershell
-     Remove-ItemProperty -Path 'HKCU:\Software\Quickshell' -Name 'TaskbarAutoHideOwned' -ErrorAction SilentlyContinue
-     Stop-Process -Name explorer
+     .\windows\scripts\Restore-Desktop.ps1
      ```
-     Then toggle **Settings → Personalization → Taskbar → Taskbar behaviors → Automatically hide the taskbar** if auto-hide is still enabled.
+     Recovery uses the latest unrestored snapshot from a stopped supervisor. Without one, it only turns off auto-hide if Caelestia turned it on. Pass `-ProfileRoot` if your profile is in a custom location.
 3. **Windows missing after a crash while tiling across workspaces:**
    - When the tiler parks windows off-screen, it attaches a `QuickshellTilingParked` Win32 window property atom storing the window's original restore rectangle.
    - **Automatic fix:** Launch Caelestia again (even with tiling in `observe` mode). `TilingManager::rescueParked()` runs automatically on construction and moves all parked windows back onto the visible monitor work area.

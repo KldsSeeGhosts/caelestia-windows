@@ -936,6 +936,24 @@ namespace Caelestia.Takeover {
         const uint SwpNoZOrder = 0x0004, SwpNoActivate = 0x0010, SwpNoOwnerZOrder = 0x0200, SwpAsyncWindowPos = 0x4000;
 
         const string ExplorerAdvanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
+        const string TaskbarAutoHideKey = @"Software\Caelestia\Windows\TaskbarAutoHide";
+        const uint AbmGetState = 4, AbmSetState = 10;
+        const ulong AbsAutoHide = 1;
+        static string TaskbarAutoHideOwner() {
+            using (var process = Process.GetCurrentProcess())
+                return process.SessionId.ToString(CultureInfo.InvariantCulture);
+        }
+        static bool OwnsTaskbarAutoHide() {
+            using (var key = Registry.CurrentUser.OpenSubKey(TaskbarAutoHideKey))
+                return key != null && Object.Equals(key.GetValue(TaskbarAutoHideOwner()), 1);
+        }
+        static void SetTaskbarAutoHideOwner(bool owned) {
+            using (var key = owned ? Registry.CurrentUser.CreateSubKey(TaskbarAutoHideKey)
+                : Registry.CurrentUser.OpenSubKey(TaskbarAutoHideKey, true)) {
+                if (owned) key.SetValue(TaskbarAutoHideOwner(), 1, RegistryValueKind.DWord);
+                else if (key != null) key.DeleteValue(TaskbarAutoHideOwner(), false);
+            }
+        }
         static readonly BoundedNotification settingsNotification = new BoundedNotification();
         public static void NotifyTraySettings() {
             settingsNotification.Request(delegate {
@@ -1350,8 +1368,8 @@ namespace Caelestia.Takeover {
             var previous = SetThreadDpiAwarenessContext(new IntPtr(-4));
             try {
                 var result = new Snapshot();
-                var data = AppBar(IntPtr.Zero);
-                result.TaskbarFlagsSaved = TryAppBar(4, data, out result.TaskbarFlags);
+                AppBarData data;
+                result.TaskbarFlagsSaved = ReadTaskbarState(out data, out result.TaskbarFlags);
                 result.Bars = Taskbars();
                 EnumDisplayMonitors(IntPtr.Zero, IntPtr.Zero,
                     delegate(IntPtr monitor, IntPtr dc, ref Rect rect, IntPtr unused) {
@@ -1365,11 +1383,45 @@ namespace Caelestia.Takeover {
         }
         public static bool CaptureMissingTaskbarFlags(Snapshot snapshot) {
             if (snapshot.TaskbarFlagsSaved) return false;
+            AppBarData data;
             ulong flags;
-            if (!TryAppBar(4, AppBar(IntPtr.Zero), out flags)) return false;
+            if (!ReadTaskbarState(out data, out flags)) return false;
             snapshot.TaskbarFlags = flags;
             snapshot.TaskbarFlagsSaved = true;
             return true;
+        }
+        static bool ReadTaskbarState(out AppBarData data, out ulong flags) {
+            data = AppBar(ExplorerTaskbar());
+            if (data.Window != IntPtr.Zero) return TryAppBar(AbmGetState, data, out flags);
+            flags = 0;
+            ExplorerWorkDeferred = true;
+            return false;
+        }
+        static bool WriteTaskbarState(AppBarData data, ulong flags) {
+            data.Parameter = new IntPtr(unchecked((long)flags));
+            ulong result;
+            if (TryAppBar(AbmSetState, data, out result) && result != 0) return true;
+            ExplorerWorkDeferred = true;
+            return false;
+        }
+        internal static void EnableTaskbarAutoHide() {
+            AppBarData data;
+            ulong flags;
+            if (!ReadTaskbarState(out data, out flags) || (flags & AbsAutoHide) != 0) return;
+            // Write ahead: a bounded call can finish after its caller times out.
+            SetTaskbarAutoHideOwner(true);
+            WriteTaskbarState(data, flags | AbsAutoHide);
+        }
+        internal static void RestoreTaskbarAutoHide(Snapshot saved) {
+            bool exact = saved != null && saved.TaskbarFlagsSaved;
+            bool owned = OwnsTaskbarAutoHide();
+            if (!exact && !owned) return;
+            AppBarData data;
+            ulong flags;
+            if (!ReadTaskbarState(out data, out flags)) return;
+            ulong target = exact ? saved.TaskbarFlags : flags & ~AbsAutoHide;
+            if ((target == flags || WriteTaskbarState(data, target)) && owned)
+                SetTaskbarAutoHideOwner(false);
         }
         static TaskbarAction Visibility(Bar bar, bool visible, string operation, long? showTicks) {
             var window = new IntPtr(bar.Handle);
@@ -1501,23 +1553,13 @@ namespace Caelestia.Takeover {
                 var regionErrors = new List<string>();
                 int removed = owner >= 0 ? RemoveStaleAppBars(owner) : 0;
                 if (taskbars) {
+                    RestoreTaskbarAutoHide(saved);
                     RestoreSecondaryTaskbars(saved);
                     if (saved != null && saved.Regions != null)
                         foreach (var region in saved.Regions) {
                             try { RestoreRegion(region); }
                             catch (Exception error) { regionErrors.Add(region.Handle + ": " + error.Message); }
                         }
-                    var data = AppBar(ExplorerTaskbar());
-                    ulong currentFlags;
-                    bool flagsReady = TryAppBar(4, data, out currentFlags);
-                    // Emergency recovery deliberately makes the real taskbar
-                    // accessible. Exact lifecycle restoration uses saved flags.
-                    ulong targetFlags = saved == null ? currentFlags & ~1UL : saved.TaskbarFlags;
-                    if (flagsReady && (saved == null || saved.TaskbarFlagsSaved) && currentFlags != targetFlags) {
-                        data.Parameter = new IntPtr((long)targetFlags);
-                        ulong ignored;
-                        TryAppBar(10, data, out ignored);
-                    }
                     foreach (var bar in Taskbars()) {
                         Bar original = saved == null ? null : saved.Bars.Find(b => b.Device == bar.Device);
                         Record(Visibility(bar, original == null || original.Visible, "restore", null));
@@ -1528,7 +1570,7 @@ namespace Caelestia.Takeover {
                     if (!workAreas && removed == 0) continue;
                     var original = saved == null ? null : saved.Displays.Find(d => d.Device == display.Device && Same(d.Bounds, display.Bounds));
                     Rect work = original == null ? display.Bounds : original.Work;
-                    if (original == null && (current.TaskbarFlags & 1) == 0) {
+                    if (original == null && (current.TaskbarFlags & AbsAutoHide) == 0) {
                         foreach (var bar in current.Bars) {
                             if (bar.Device != display.Device || !bar.Visible) continue;
                             var r = bar.Bounds;
@@ -2173,7 +2215,7 @@ namespace Caelestia.Takeover {
         string pendingPong;
         uint explorerPid;
         long explorerHwnd;
-        int explorerEpoch, settledExplorerEpoch = -1;
+        int explorerEpoch, settledExplorerEpoch = -1, autoHideExplorerEpoch = -1;
         bool explorerPassPending;
         DateTime nextExplorerObservation, nextExplorerPass;
         ShellLiveness liveness = new ShellLiveness();
@@ -2329,17 +2371,9 @@ namespace Caelestia.Takeover {
             try {
                 var parent = Path.GetDirectoryName(launch.StateDirectory.TrimEnd('\\'));
                 string own = Path.GetFileName(launch.StateDirectory.TrimEnd('\\'));
-                if (parent == null || !Directory.Exists(parent)) return null;
-                string best = null; DateTime bestTime = DateTime.MinValue;
-                foreach (var dir in Directory.GetDirectories(parent, "supervisor-*")) {
-                    if (String.Equals(Path.GetFileName(dir), own, StringComparison.OrdinalIgnoreCase)) continue;
-                    var file = Path.Combine(dir, "desktop-before.json");
-                    if (!File.Exists(file) || SupervisorAlive(Path.Combine(dir, "watchdog.json"))) continue;
-                    var time = File.GetLastWriteTimeUtc(file);
-                    if (time > bestTime) { best = file; bestTime = time; }
-                }
+                string best = FindUnrestoredSnapshot(parent, own);
                 if (best == null) return null;
-                var prior = TakeoverJson.Deserialize<Snapshot>(File.ReadAllText(best));
+                var prior = Native.LoadSnapshot(best);
                 if (prior == null) return null;
                 target.TaskbarFlags = prior.TaskbarFlags;
                 target.TaskbarFlagsSaved = prior.TaskbarFlagsSaved;
@@ -2354,6 +2388,28 @@ namespace Caelestia.Takeover {
                     || error is InvalidOperationException)) throw;
                 return null;
             }
+        }
+        public static string FindUnrestoredSnapshot(string runtimeDirectory) {
+            return FindUnrestoredSnapshot(runtimeDirectory, null);
+        }
+        static string FindUnrestoredSnapshot(string runtimeDirectory, string exclude) {
+            if (runtimeDirectory == null || !Directory.Exists(runtimeDirectory)) return null;
+            string best = null; DateTime bestTime = DateTime.MinValue;
+            DateTime restoredTime = DateTime.MinValue;
+            foreach (var dir in Directory.GetDirectories(runtimeDirectory, "supervisor-*")) {
+                if (String.Equals(Path.GetFileName(dir), exclude, StringComparison.OrdinalIgnoreCase)) continue;
+                var file = Path.Combine(dir, "desktop-before.json");
+                var restored = file + ".restored";
+                if (File.Exists(restored)) {
+                    var restoredAt = File.GetLastWriteTimeUtc(restored);
+                    if (restoredAt > restoredTime) restoredTime = restoredAt;
+                }
+                if (!File.Exists(file) || SupervisorAlive(Path.Combine(dir, "watchdog.json"))) continue;
+                var time = File.GetLastWriteTimeUtc(file);
+                if (time > bestTime) { best = file; bestTime = time; }
+            }
+            // A second recovery must not fall back to an older baseline.
+            return bestTime > restoredTime ? best : null;
         }
         // True while the recorded watchdog is still running, or finished cleanly.
         static bool SupervisorAlive(string statusPath) {
@@ -2582,6 +2638,7 @@ namespace Caelestia.Takeover {
             if (!hide || child == null || child.HasExited || !childBecameReady || recovering) return;
             try {
                 if (takeover) {
+                    EnableTaskbarAutoHide();
                     SuppressSecondaryTaskbars();
                     MaintainTaskbars(true);
                 } else TakeOver();
@@ -2603,15 +2660,15 @@ namespace Caelestia.Takeover {
                 CancelProbe();
             }
             if (message.Msg == 0x0011 || message.Msg == 0x0016) { // session shutdown
+                bool wasEndingSession = endingSession;
                 endingSession = message.Msg == 0x0011 || message.WParam != IntPtr.Zero;
                 liveness.Reset(MonotonicMilliseconds());
                 CancelProbe();
                 // Logoff does not wait for the shell's normal drain. Return the
-                // persisted multi-monitor preference and taskbar regions as soon
-                // as the session-end broadcast arrives; otherwise a killed
-                // supervisor can leave MMTaskbarEnabled=0 in the next logon.
+                // saved taskbar preferences and regions as soon as the session-end
+                // broadcast arrives, before the supervisor can be terminated.
                 if (endingSession) RestoreTaskbarsForSessionEnd();
-                else ResuppressTaskbarsAfterCancelledSessionEnd();
+                else if (wasEndingSession) ResuppressTaskbarsAfterCancelledSessionEnd();
             }
             // WM_SETTINGCHANGE and WM_DISPLAYCHANGE also cover work-area,
             // taskbar preference and monitor topology changes. The broadcast
@@ -2628,7 +2685,8 @@ namespace Caelestia.Takeover {
                 // icons under the same owner. Only a new Explorer taskbar owner
                 // or an escaped taskbar needs another suppression pass.
                 ObserveExplorer();
-                maintain = explorerPassPending || explorerPid != showHook.Owner;
+                maintain = explorerPassPending || explorerPid != showHook.Owner
+                    || (takeover && autoHideExplorerEpoch != explorerEpoch);
                 if (!maintain) {
                     foreach (var bar in Native.Taskbars())
                         if (bar.Visible) { maintain = true; break; }
@@ -2636,6 +2694,8 @@ namespace Caelestia.Takeover {
             }
             if (maintain && child != null && !child.HasExited && (takeover || explorerPassPending && childBecameReady)) {
                 try {
+                    if (message.Msg == taskbarCreated && takeover && !endingSession && !recovering
+                        && autoHideExplorerEpoch != explorerEpoch) EnableTaskbarAutoHide();
                     if (explorerPassPending) SettleExplorer();
                     else MaintainTaskbars(true);
                 } catch (Exception error) {
@@ -2783,16 +2843,34 @@ namespace Caelestia.Takeover {
                 using (Process.Start(info)) {}
             } catch (System.ComponentModel.Win32Exception) {} catch (InvalidOperationException) {}
         }
+        void EnableTaskbarAutoHide() {
+            autoHideExplorerEpoch = explorerEpoch;
+            // Never mutate AppBar state without a durable original value.
+            if (!isolatedTest) {
+                PersistMissingTaskbarFlags();
+                if (saved.TaskbarFlagsSaved) Native.EnableTaskbarAutoHide();
+            }
+        }
+        void PersistMissingTaskbarFlags() {
+            if (!Native.CaptureMissingTaskbarFlags(saved)) return;
+            try { SaveSnapshot(); }
+            catch (Exception error) {
+                if (!(error is IOException || error is UnauthorizedAccessException)) throw;
+                saved.TaskbarFlagsSaved = false;
+                LogPersistFailure(error);
+            }
+        }
         void TakeOver() {
             if (endingSession) return;
             takeoverGraceDeadline = 0;
             taskbarRestorePending = false;
+            ObserveExplorer();
             // Includes secondary suppression, regions, show hook and audit.
             if (hide && !takeover) {
                 tookOver = takeover = true;
+                EnableTaskbarAutoHide();
                 SuppressSecondaryTaskbars();
             }
-            ObserveExplorer();
             SendTakeover();
             explorerPassPending = true;
             SettleExplorer(true);
@@ -2953,14 +3031,7 @@ namespace Caelestia.Takeover {
                     // must keep retrying while the replacement is starting.
                     if (!isolatedTest && DateTime.UtcNow >= nextExplorerRetry) {
                         nextExplorerRetry = DateTime.UtcNow.AddSeconds(1);
-                        if (Native.CaptureMissingTaskbarFlags(saved)) {
-                            try { SaveSnapshot(); }
-                            catch (Exception error) {
-                                if (!(error is IOException || error is UnauthorizedAccessException)) throw;
-                                saved.TaskbarFlagsSaved = false;
-                                LogPersistFailure(error);
-                            }
-                        }
+                        PersistMissingTaskbarFlags();
                         Native.RetryStaleAppBars();
                         if (taskbarRestorePending) ReleaseTakeover();
                     }

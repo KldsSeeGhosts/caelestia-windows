@@ -259,11 +259,13 @@ With `hideTaskbar: true`, setting `windows.taskbarSuppression` to `"invisible"`
 adds an empty window region to Explorer's primary and secondary taskbar HWNDs
 before the existing hides. The default, `"hide"`, does not change regions.
 This is an unvalidated experiment, not a guarantee of zero visible frames or
-input transparency. The region experiment changes no window styles, layered
-attributes or Windows auto-hide preferences. New Explorer windows are discovered
-on show, broadcast and polling; a new window can paint before discovery, and
-Explorer can change its region between checks. TaskbarCreated is not trusted
-as proof of an Explorer restart because Quickshell also broadcasts it.
+input transparency. The region experiment changes no window styles or layered
+attributes. In either suppression mode, the supervisor enables taskbar auto-hide
+if needed so Explorer releases its reserved space. It sets auto-hide on takeover
+and on `TaskbarCreated` only if the Explorer taskbar identity changed. The
+supervisor restores the saved flags when it releases takeover. New Explorer
+windows can paint before the next show event, broadcast or visibility audit,
+and Explorer can change their regions between checks.
 
 [SetWindowRgn](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowrgn)
 documents clipping to the window region and transfer of region ownership.
@@ -287,8 +289,9 @@ mutation, including taskbars discovered later. Recovery verifies the HWND,
 Explorer PID and process creation time before restoring it, not just monitor
 identity. Clean quit, crash give-up, watchdog recovery and delayed restart backoff
 restore regions along with the existing desktop state. If the supervisor is
-forcibly killed, run `Restore-Desktop.ps1 -SnapshotPath <desktop-before.json>`;
-without that snapshot exact prior regions cannot be reconstructed. Restarting
+forcibly killed, run `Restore-Desktop.ps1` to use the latest unrestored snapshot
+or pass `-SnapshotPath` to select one. Without a snapshot, recovery leaves
+user-owned auto-hide alone and cannot reconstruct prior regions. Restarting
 Explorer is a disruptive last resort and creates new taskbar HWNDs. As with all
 external HWND modifications, a same-process HWND reuse cannot be perfectly
 distinguished. `GetWindowRgn` also reports both no region and some failures as
