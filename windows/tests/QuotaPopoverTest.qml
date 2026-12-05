@@ -131,13 +131,19 @@ ShellRoot {
         check(CUtils.findChildren(section("codex"), "quotaSpendTitle")[0].text === "Spend · all accounts", "several accounts share one spend block");
         const yesterday = CUtils.findChildren(section("claude"), "quotaSpendTile").find(t => t.label === "Yesterday");
         check(!!yesterday && yesterday.hasDetail && yesterday.value === "$6.20", "Claude's Yesterday tile has its cost and a detail");
+        // Tiles and rows report hover over their whole area, so park the
+        // pointer outside the content first: scrolling must not put a
+        // different tile under it and take over the detail.
+        input.mouseMove(win.contentItem, 1, 1);
+        input.wait(20); // the expanded cards are laid out on the next frame
         const body = item("quotaBody");
         body.contentY = Math.max(0, yesterday.mapToItem(body.contentItem, 0, 0).y - body.height + 160);
         yesterday.detailHover(yesterday.figure, true);
         input.wait(200);
         check(!popover.open, "not before the reveal delay");
         input.wait(300);
-        check(popover.open && popover.anchorItem === yesterday.figure, "hover opens the breakdown");
+        check(popover.open && popover.anchorItem === yesterday.figure, "hover opens the breakdown: open " + popover.open
+              + ", anchor " + (popover.anchorItem ? popover.anchorItem.objectName : "none"));
         check(yesterday.lit, "the tile stays lit while its detail is open");
         const breakdown = popover.detailItem;
         check(breakdown.width === 288, "the breakdown is 288 dp");
