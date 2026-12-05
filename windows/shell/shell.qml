@@ -226,7 +226,10 @@ ShellRoot {
         const state = ipcDrawerState();
         if (!state)
             return false;
-        state[name] = open;
+        if (name === "quota" && open)
+            state.openQuotaInteractively();
+        else
+            state[name] = open;
         return true;
     }
     function ipcActiveMonitor(): var {

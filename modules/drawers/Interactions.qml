@@ -93,8 +93,8 @@ CustomMouseArea {
         if (!dashboardShortcutActive)
             screenState.dashboard = false;
 
-        // Windows: the quota drawer closes on the same pointer leave.
-        if (panels.quotaEnabled)
+        // An explicitly opened quota drawer stays up for keyboard navigation.
+        if (panels.quotaEnabled && !screenState.quotaInteractive)
             screenState.quota = false;
 
         if (!utilitiesShortcutActive)
@@ -288,7 +288,7 @@ CustomMouseArea {
         // strip does not open it behind them (panels.quotaHoverBlocked).
         const inQuotaZone = panels.quotaEnabled && inTopPanel(panels.quota, x, y);
         const inQuotaArea = inQuotaZone && !panels.quotaHoverBlocked;
-        if (panels.quotaEnabled)
+        if (panels.quotaEnabled && !screenState.quotaInteractive)
             screenState.quota = inQuotaArea;
         const showDashboard = Config.dashboard.enabled && Config.dashboard.showOnHover && !inQuotaZone && inTopPanel(panels.dashboard, x, y);
 

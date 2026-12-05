@@ -14,6 +14,18 @@ PersistentProperties {
     property bool dashboard
     // Windows: opt-in CPA quota drawer, ported from the custom Linux overlay.
     property bool quota
+    // Only a click or IPC open sets this. Hover changes quota alone.
+    property bool quotaInteractive
+    onQuotaChanged: {
+        if (!quota)
+            quotaInteractive = false;
+    }
+
+    function openQuotaInteractively(): void {
+        quotaInteractive = true;
+        quota = true;
+    }
+
     property bool utilities
     property bool sidebar
 
