@@ -1,19 +1,19 @@
 {
-    "_comment": "Approximate seconds from green hosted runs 42900646678 and 42932496106, except the three capture wrappers, which use newer parallel shared-stage measurements on local Windows. Hints affect scheduling only.",
+    "_comment": "Approximate seconds from hosted run 47568147113 where measured; older green hosted measurements otherwise. Hints affect scheduling only.",
     "seconds": {
         "Test-AccessibilityLauncher": 4,
         "Test-AccessibilityNotifications": 4,
         "Test-AppInfoActions": 2,
         "Test-CaptureBackendApi": 2,
-        "Test-CapturePicker": 14,
-        "Test-CaptureThumbnail": 25,
+        "Test-CapturePicker": 17.6,
+        "Test-CaptureThumbnail": 33.6,
         "Test-CaptureRecording": 1,
         "Test-DragPreview": 5,
-        "Test-DrawerFocusWindow": 3,
+        "Test-DrawerFocusWindow": 12.7,
         "Test-HotplugTeardown": 3,
         "Test-IdleInhibitStatus": 2,
         "Test-LauncherHoverClose": 3,
-        "Test-LauncherModelGeneration": 8,
+        "Test-LauncherModelGeneration": 13.1,
         "Test-NexusWindow": 4,
         "Test-PerMonitorFullscreen": 3,
         "Test-PinnedPopoutFocus": 3,
@@ -22,8 +22,8 @@
         "Test-SessionSwitchBack": 5,
         "Test-ShellReadiness": 4,
         "Test-WallpaperColours": 2,
-        "Test-WallpaperDefaults": 16,
-        "Test-WallpaperFolder": 10,
+        "Test-WallpaperDefaults": 22.4,
+        "Test-WallpaperFolder": 13.9,
         "Test-WallpaperHandback": 2,
         "Test-WallpaperIpc": 2,
         "Test-WallpaperPreview": 2,
@@ -33,6 +33,6 @@
         "Test-UpdateManager": 1,
         "Test-UpdatesPage": 5,
         "Test-FileUrls": 3,
-        "Test-IdleWork": 26
+        "Test-IdleWork": 30.3
     }
 }

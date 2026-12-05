@@ -32,5 +32,5 @@ foreach ($block in $blocks) {
     $null = [Management.Automation.Language.Parser]::ParseInput($block.Groups[1].Value, [ref]$tokens, [ref]$parseErrors)
     if ($parseErrors.Count) { throw "Workflow PowerShell does not parse: $($parseErrors[0].Message)" }
 }
-& $Python -I -B -m unittest discover -s "$root\windows\tests\pair_contract" -p 'test_*.py' -v
+& $Python -I -B "$root\windows\tests\run_unittest_parallel.py" --start-dir "$root\windows\tests\pair_contract"
 if ($LASTEXITCODE -ne 0) { throw 'Exact-pair contract regressions failed.' }
