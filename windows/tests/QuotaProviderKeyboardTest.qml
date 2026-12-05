@@ -248,7 +248,8 @@ ShellRoot {
             check(labels.join("|") === "Refresh now|Keepalive|Accounts|Settings", "menu items: " + labels.join("|"));
             check(CUtils.findChildren(content, "quotaMenuSeparator").length === 1, "one separator");
             check(CUtils.findChildren(content, "quotaMenuItem").every(i => i.height === 44), "menu items are 44 dp");
-            check(CUtils.findChildren(content, "quotaMenuIcon").filter(i => i.visible).length === 4, "every entry has its icon");
+            // The menu is closed here, so count the symbols rather than what shows.
+            check(CUtils.findChildren(content, "quotaMenuIcon").filter(i => i.text !== "").length === 4, "every entry has its icon");
             const hints = CUtils.findChildren(content, "quotaMenuShortcut").map(s => s.text).filter(s => s !== "");
             check(hints.join("|") === "Ctrl+R|Ctrl+,", "shortcut hints: " + hints.join("|"));
             check(menuItem("accounts") && CUtils.findChildren(menuItem("accounts"), "quotaMenuShortcutIcon")[0].text === "keyboard_return", "Accounts shows the Return key");
