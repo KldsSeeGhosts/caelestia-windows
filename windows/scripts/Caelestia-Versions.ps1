@@ -819,7 +819,7 @@ function Remove-CaelestiaRetiredVersions([string]$Prefix) {
             # version, never the shell's current host.
             Stop-CaelestiaHosts $Prefix $retired
             Assert-CaelestiaNoReparsePoints $retired
-            Remove-Item -LiteralPath $retired -Recurse -Force
+            try { [IO.Directory]::Delete($retired, $true) } catch { Remove-Item -LiteralPath $retired -Recurse -Force }
         } catch {
             # An app may still hold an old working directory or DLL. Cleanup
             # must not roll back a healthy update; retry on the next install.

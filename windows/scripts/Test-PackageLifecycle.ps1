@@ -86,11 +86,14 @@ function Expand-Package([string]$Zip, [string]$Destination) {
         }
         $top = @($top | Select-Object -Unique)
         Assert-True ($top.Count -eq 1) 'ZIP requires one bundle root.'
+        $createdDirectories = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         foreach ($entry in $archive.Entries) {
             $target = Resolve-ReleaseFile $Destination $entry.FullName.TrimEnd('/')
-            if ($entry.FullName.EndsWith('/')) { New-Item -ItemType Directory -Path $target -Force | Out-Null }
-            else {
-                New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+            if ($entry.FullName.EndsWith('/')) {
+                if ($createdDirectories.Add($target)) { [IO.Directory]::CreateDirectory($target) | Out-Null }
+            } else {
+                $parent = Split-Path -Parent $target
+                if ($createdDirectories.Add($parent)) { [IO.Directory]::CreateDirectory($parent) | Out-Null }
                 [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target)
             }
         }
