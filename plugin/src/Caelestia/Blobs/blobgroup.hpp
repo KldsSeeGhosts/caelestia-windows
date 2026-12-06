@@ -61,7 +61,7 @@ public:
 
     void markDirty();
     void markShapeDirty(BlobShape* source);
-    void ensurePhysicsUpdated();
+    void ensurePhysicsUpdated(const BlobShape* polishing = nullptr);
     void requestAnimationTurn();
 
 signals:
@@ -74,6 +74,10 @@ signals:
     void shadowRadiusChanged();
 
 private:
+    enum class PhysicsState { Dirty, Updating, Current };
+
+    void invalidatePhysics();
+    void scheduleShapePolish(BlobShape* source, const BlobShape* polishing);
     void deliverAnimationTurn();
 
     qreal m_smoothing = 32.0;
@@ -85,7 +89,7 @@ private:
     qreal m_shadowRadius = 15.0;
     QList<BlobShape*> m_shapes;
     BlobInvertedRect* m_invertedRect = nullptr;
-    bool m_physicsUpdated = false;
+    PhysicsState m_physicsState = PhysicsState::Dirty;
     bool m_animationTurnPending = false;
 };
 
