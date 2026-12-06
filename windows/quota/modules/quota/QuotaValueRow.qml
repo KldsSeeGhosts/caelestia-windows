@@ -1,16 +1,15 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import Caelestia.Config
 import qs.components
 import qs.services
 
-// An OpenUsage value row (Views/DashboardMetricRow.swift, `.value`): a 22 dp
-// row with the label on the left and its figure on the right, both 12 dp, the
-// figure in the primary text colour (or its severity colour) and any detail
-// after it muted. A row with a hover detail lights its figure with OpenUsage's
-// hover chip (Views/HoverHighlight.swift) and reports hover and clicks, so the
-// drawer can open the detail.
-RowLayout {
+// A labelled figure as a 40 dp tonal pill: the label on the left, the figure
+// in a chip on the right (its severity colour when it warns) and a chevron
+// when it has a detail. A row with a detail reports hover and activation, by
+// pointer or keyboard, so the drawer can open the detail at the chip.
+AbstractButton {
     id: root
     objectName: "quotaValueRow"
 
@@ -18,69 +17,100 @@ RowLayout {
     property string value: ""
     property string detail: ""
     property string family: ""
+    // A Material symbol before the label, or "".
+    property string glyph: ""
     property string severity: "normal"
     property bool hasDetail: false
     // True while this row's detail is open.
     property bool lit: false
-    readonly property Item figure: figureText
+    readonly property Item figure: chip
 
     signal detailHover(Item anchor, bool active)
     signal detailClicked(Item anchor)
 
-    implicitHeight: 22
-    height: 22
-    spacing: 8
-    Accessible.role: Accessible.StaticText
+    implicitHeight: 40
+    height: 40
+    hoverEnabled: true
+    focusPolicy: hasDetail ? Qt.StrongFocus : Qt.NoFocus
+    activeFocusOnTab: hasDetail
+    padding: 0
+    leftPadding: 14
+    rightPadding: hasDetail ? 8 : 6
+    Accessible.role: hasDetail ? Accessible.Button : Accessible.StaticText
     Accessible.name: [label, value, detail].filter(s => s).join(", ")
+    onHoveredChanged: if (hasDetail) root.detailHover(chip, hovered)
+    onClicked: if (hasDetail) root.detailClicked(chip)
+    Keys.onReturnPressed: root.click()
+    Keys.onEnterPressed: root.click()
 
-    StyledText {
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        text: root.label
-        elide: Text.ElideRight
-        color: Colours.palette.m3onSurface
-        font.family: root.family
-        font.pixelSize: 12
-    }
-    StyledText {
-        id: figureText
-        objectName: "quotaValue"
-        Layout.maximumWidth: root.width * 0.6
-        horizontalAlignment: Text.AlignRight
-        text: root.detail ? root.value + " <font color=\"" + Colours.palette.m3onSurfaceVariant + "\">· " + root.detail + "</font>" : root.value
-        textFormat: root.detail ? Text.StyledText : Text.PlainText
-        elide: Text.ElideLeft
-        color: root.severity === "critical" ? Colours.palette.m3error
-            : root.severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3onSurface
-        font.family: root.family
-        font.pixelSize: 12
-        font.features: ({"tnum": 1})
-
+    background: Rectangle {
+        radius: height / 2
+        color: Colours.palette.m3surfaceContainerHighest
+        border.width: root.visualFocus ? 2 : 0
+        border.color: Colours.palette.m3primary
         Rectangle {
-            objectName: "quotaHoverChip"
-            z: -1
-            x: figureText.width - figureText.contentWidth - 6
-            y: -2
-            width: figureText.contentWidth + 12
-            height: figureText.height + 4
-            radius: 6
-            color: Qt.alpha(Colours.palette.m3onSurface, 0.08)
-            opacity: root.hasDetail && (figureHover.hovered || root.lit) ? 1 : 0
+            anchors.fill: parent
+            radius: parent.radius
+            color: Colours.palette.m3onSurface
+            opacity: root.hasDetail ? (root.down ? 0.1 : root.hovered || root.lit ? 0.08 : 0) : 0
             Behavior on opacity {
-                NumberAnimation {
-                    duration: 120
-                    easing.type: Easing.OutQuad
-                }
+                Anim {}
             }
         }
-        HoverHandler {
-            id: figureHover
-            enabled: root.hasDetail
-            onHoveredChanged: root.detailHover(figureText, hovered)
+    }
+
+    contentItem: RowLayout {
+        spacing: 8
+        MaterialIcon {
+            visible: root.glyph !== ""
+            text: root.glyph
+            color: Colours.palette.m3onSurfaceVariant
+            fontStyle: Tokens.font.icon.builders.small.scale(0.85).build()
+            Accessible.ignored: true
         }
-        TapHandler {
-            enabled: root.hasDetail
-            onTapped: root.detailClicked(figureText)
+        StyledText {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            text: root.label
+            elide: Text.ElideRight
+            color: Colours.palette.m3onSurface
+            font.family: root.family
+            font.pixelSize: 13
+            font.weight: Font.Medium
+        }
+        Rectangle {
+            id: chip
+            objectName: "quotaValueChip"
+            readonly property color ink: root.severity === "critical" ? Colours.palette.m3error
+                : root.severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3onPrimaryContainer
+            Layout.maximumWidth: root.width * 0.6
+            implicitWidth: figureText.implicitWidth + 20
+            implicitHeight: 26
+            radius: height / 2
+            color: root.severity === "normal" ? Colours.palette.m3primaryContainer : Qt.alpha(ink, 0.16)
+            StyledText {
+                id: figureText
+                objectName: "quotaValue"
+                anchors.fill: parent
+                anchors.leftMargin: 10
+                anchors.rightMargin: 10
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                text: root.detail ? root.value + " · " + root.detail : root.value
+                elide: Text.ElideLeft
+                color: chip.ink
+                font.family: root.family
+                font.pixelSize: 12
+                font.weight: Font.Medium
+                font.features: ({"tnum": 1})
+            }
+        }
+        MaterialIcon {
+            visible: root.hasDetail
+            text: "chevron_right"
+            color: Colours.palette.m3onSurfaceVariant
+            fontStyle: Tokens.font.icon.builders.small.build()
+            Accessible.ignored: true
         }
     }
 }

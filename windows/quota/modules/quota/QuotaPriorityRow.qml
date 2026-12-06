@@ -2,17 +2,17 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
-import QtQuick.Shapes
 import Caelestia.Config
 import qs.components
 import qs.services
 import "QuotaLogic.js" as Logic
 
-// One Priority limit as OpenUsage draws it (Views/PriorityDashboardView.swift,
-// `limitRow`): a 46 dp row with a 32 dp ring gauge around the provider mark,
-// the window (13 medium) over the account (11, muted), and on the right the
-// amount (13 medium) over the reset (11, muted).
-RowLayout {
+// One Priority limit as a list row: a 44 dp ring gauge round the provider's
+// mark or initials, the window (14 medium) over the provider, account and plan
+// (12, muted), and on the right what is left in its severity colour over the
+// reset. Rows of one group join into a list: 24 dp corners at its ends, 6 dp
+// between rows.
+Rectangle {
     id: root
     objectName: "quotaPriorityRow"
 
@@ -21,110 +21,94 @@ RowLayout {
     property url logo
     property string providerLabel: ""
     property string accountLabel: ""
+    property string planLabel: ""
     property string family: ""
+    property bool first: true
+    property bool last: true
     readonly property var limit: entry.limit
     readonly property var remaining: entry.remaining
+    readonly property bool usedUp: Logic.isUsedUp(remaining)
     readonly property string reset: Logic.resetShort(limit.resetsAt, nowMs)
+    readonly property color colour: entry.severity === "critical" ? Colours.palette.m3error
+        : entry.severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary
 
-    implicitHeight: 46
-    height: 46
-    spacing: 10
+    implicitHeight: 64
+    topLeftRadius: first ? 24 : 6
+    topRightRadius: first ? 24 : 6
+    bottomLeftRadius: last ? 24 : 6
+    bottomRightRadius: last ? 24 : 6
+    color: Colours.palette.m3surfaceContainer
     Accessible.role: Accessible.StaticText
-    Accessible.name: [providerLabel, accountLabel, Logic.title(limit), qsTr("%1 percent left").arg(Math.round(remaining * 100)),
+    Accessible.name: [providerLabel, accountLabel, Logic.title(limit),
+        usedUp ? qsTr("used up") : qsTr("%1 percent left").arg(Math.round(remaining * 100)),
         reset ? qsTr("resets in %1").arg(Logic.resetSpoken(limit.resetsAt, nowMs)) : ""].filter(s => s).join(", ")
 
-    // PriorityGauge: a 3 dp ring, the track all round, the fill from 12 o'clock
-    // with round caps, the provider mark (16) in the middle.
-    Item {
-        objectName: "quotaGauge"
-        Layout.preferredWidth: 32
-        Layout.preferredHeight: 32
-        Accessible.ignored: true
+    RowLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 12
+        anchors.rightMargin: 16
+        spacing: 12
 
-        Shape {
-            anchors.fill: parent
-            ShapePath {
-                fillColor: "transparent"
-                strokeColor: Qt.alpha(Colours.palette.m3onSurface, Colours.light ? 0.09 : 0.12)
-                strokeWidth: 3
-                PathAngleArc {
-                    centerX: 16
-                    centerY: 16
-                    radiusX: 14.5
-                    radiusY: 14.5
-                    startAngle: 0
-                    sweepAngle: 360
-                }
-            }
-            ShapePath {
-                fillColor: "transparent"
-                strokeColor: root.entry.severity === "critical" ? Colours.palette.m3error
-                    : root.entry.severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary
-                strokeWidth: root.remaining > 0 ? 3 : 0
-                capStyle: ShapePath.RoundCap
-                PathAngleArc {
-                    centerX: 16
-                    centerY: 16
-                    radiusX: 14.5
-                    radiusY: 14.5
-                    startAngle: -90
-                    sweepAngle: 360 * Math.max(0, Math.min(1, root.remaining))
-                }
+        QuotaGauge {
+            Layout.preferredWidth: 44
+            Layout.preferredHeight: 44
+            remaining: root.remaining
+            showText: false
+            QuotaLogo {
+                anchors.centerIn: parent
+                implicitWidth: 20
+                implicitHeight: 20
+                source: root.logo
+                fallback: root.providerLabel
+                textColour: Colours.palette.m3onSurface
             }
         }
-        QuotaLogo {
-            anchors.centerIn: parent
-            implicitWidth: 16
-            implicitHeight: 16
-            source: root.logo
-            fallback: root.providerLabel
-        }
-    }
-    ColumnLayout {
-        Layout.fillWidth: true
-        Layout.minimumWidth: 0
-        spacing: 1
-        StyledText {
-            objectName: "quotaPriorityTitle"
+        ColumnLayout {
             Layout.fillWidth: true
-            text: Logic.title(root.limit)
-            elide: Text.ElideRight
-            color: Colours.palette.m3onSurface
-            font.family: root.family
-            font.pixelSize: 13
-            font.weight: Font.Medium
+            Layout.minimumWidth: 0
+            spacing: 2
+            StyledText {
+                objectName: "quotaPriorityTitle"
+                Layout.fillWidth: true
+                text: Logic.title(root.limit)
+                elide: Text.ElideRight
+                color: Colours.palette.m3onSurface
+                font.family: root.family
+                font.pixelSize: 14
+                font.weight: Font.Medium
+            }
+            StyledText {
+                objectName: "quotaPriorityAccount"
+                Layout.fillWidth: true
+                text: [root.providerLabel, root.accountLabel, root.planLabel].filter(s => s).join(" · ")
+                elide: Text.ElideMiddle
+                color: Colours.palette.m3onSurfaceVariant
+                font.family: root.family
+                font.pixelSize: 12
+            }
         }
-        StyledText {
-            objectName: "quotaPriorityAccount"
-            Layout.fillWidth: true
-            text: root.accountLabel
-            elide: Text.ElideMiddle
-            color: Colours.palette.m3onSurfaceVariant
-            font.family: root.family
-            font.pixelSize: 11
-        }
-    }
-    ColumnLayout {
-        spacing: 1
-        StyledText {
-            objectName: "quotaMeterLeft"
-            Layout.alignment: Qt.AlignRight
-            text: qsTr("%1% left").arg(Math.round(root.remaining * 100))
-            color: Colours.palette.m3onSurface
-            font.family: root.family
-            font.pixelSize: 13
-            font.weight: Font.Medium
-            font.features: ({"tnum": 1})
-        }
-        StyledText {
-            objectName: "quotaMeterReset"
-            Layout.alignment: Qt.AlignRight
-            visible: root.reset !== ""
-            text: root.reset
-            color: Colours.palette.m3onSurfaceVariant
-            font.family: root.family
-            font.pixelSize: 11
-            font.features: ({"tnum": 1})
+        ColumnLayout {
+            spacing: 2
+            StyledText {
+                objectName: "quotaMeterLeft"
+                Layout.alignment: Qt.AlignRight
+                text: root.usedUp ? qsTr("Used up") : qsTr("%1% left").arg(Math.round(root.remaining * 100))
+                color: root.colour
+                font.family: root.family
+                font.pixelSize: 13
+                font.weight: Font.Medium
+                font.features: ({"tnum": 1})
+            }
+            StyledText {
+                objectName: "quotaMeterReset"
+                Layout.alignment: Qt.AlignRight
+                visible: root.reset !== ""
+                text: root.reset === "soon" ? qsTr("soon") : root.usedUp ? qsTr("back in %1").arg(root.reset) : root.reset
+                color: Colours.palette.m3onSurfaceVariant
+                font.family: root.family
+                font.pixelSize: 12
+                font.features: ({"tnum": 1})
+            }
         }
     }
 }

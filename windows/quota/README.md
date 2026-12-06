@@ -182,62 +182,68 @@ endorsed by OpenUsage.
 | `scripts/cpa_keepalive.py` | `scripts/cpa_keepalive.py` |
 | `assets/README.md` | `assets/provider-icons/README.md` |
 
-The Windows drawer is a port of the menu bar panel of
+The Windows drawer draws in Caelestia's own Material 3 language, the same as
+the dashboard and launcher: colour comes from the wallpaper scheme in dark and
+light, type is the shell's font, and gauges and bars are the shell's
+`CircularProgress` (the dashboard's 270° arc) and gapped progress bars. Its
+Priority rules, countdown and number formats follow the menu bar panel of
 [OpenUsage](https://github.com/robinebers/openusage) (MIT, Copyright (c) 2026
-Robin Ebers). Its structure, spacing, type sizes and weights, Priority rules,
-countdown and number formats come from OpenUsage's SwiftUI source; colour comes
-from Caelestia's scheme, so it follows the wallpaper in dark and light, and text
-uses Caelestia's font. No OpenUsage code or assets are included. Top to bottom,
-inside a 12 dp margin:
+Robin Ebers); no OpenUsage code or assets are included. Top to bottom, inside a
+12 dp margin:
 
-1. a **Priority | All Usage** switch: a 28 dp capsule track with a raised thumb
-   that springs to the chosen segment. The choice lasts while the shell runs and
-   starts on **All Usage**;
-2. **All Usage** is one scroll of provider sections, in the original
-   codex-first order. Each has a 24 dp title row (15 dp semibold, the provider
-   mark on the right) and a card (radius 12, `m3surfaceContainer`, a hairline
-   border) padded 12 / 8 / 10. Each account has an 11 dp muted caption with its
-   plan as a small badge, then one 22 dp **row per window**: label (90 dp
-   column), bar, `% left` (52 dp) and the reset countdown (48 dp: `4h 10m`,
-   `6d 23h`, `soon`). Every row shares the same columns; below OpenUsage's
-   340 dp width the label column gives way so the bar keeps 48 dp. A bar and its
-   `%` turn to the warm accent at 30% left or less and to the error colour at
-   10% or less. A stale, reconnect, disabled or unreported account carries a
-   small warning (or clock) mark in its caption, with the reason in a tooltip
-   and its accessible name. Windows are never invented. The card ends with the
-   provider's Today / Yesterday / Last 30 Days spend from the analytics
-   (API-equivalent cost);
-3. **Priority** lists every window at 30% left or less under **Running Out**,
-   least left first, each as a 46 dp row with a ring gauge round the provider
-   mark, and windows with nothing left under **Used Up**. With nothing low it
-   shows **All Clear**; accounts whose usage cannot be read are listed under
-   **Needs Attention**. OpenUsage's "burning fast" tier needs a usage pace that
-   CPA does not report, and pins and the share card have no counterpart here;
-4. a footer under a 1 dp divider: "Next update in Xm" (a click refreshes; or the
-   updating or error status) on the left and a round 26 dp `...` button on the
-   right. Its menu follows OpenUsage's: the drawer's own **Refresh now**
-   (Ctrl+R) and **Keepalive**, a separator, then **Accounts** (Return) and
-   **Settings** (Ctrl+,), which close the drawer and open Nexus > Services,
-   where the quota switch lives. OpenUsage's Check for Updates, Report an
-   Issue, About and Quit are app-level and left out: the shell has its own.
+1. a **Priority | All usage** tab bar like the dashboard's: 48 dp icon and
+   label tabs, the chosen one in primary with a 3 dp indicator that slides on
+   the expressive spatial curve, over a hairline. The choice lasts while the
+   shell runs and starts on **All usage**;
+2. **All usage** is one scroll of tonal cards (`m3surfaceContainer`, 28 dp
+   radius), one per provider in the original codex-first order. The header
+   shows the provider's mark (or initials) on a 44 dp tonal disc, the name over
+   its accounts and plans ("2 accounts · Pro, Plus", or the one plan), two
+   44 dp ring gauges with the window under each ("5h", "Week") and a chevron.
+   CPA routes a provider's requests to any of its accounts, so each gauge is
+   the most any account has left in that window. Activating the header opens
+   the provider: each account as a block of one list (its name, plan chip and
+   the reading's age, or a tinted strip saying why it is not live), with a
+   two-line meter per window (the window, `41% left` and the reset over a 6 dp
+   bar with the M3 gap and stop dot), then **Limit resets** where the data has
+   reset credits. The card ends with the provider's peak hours and its Today /
+   Yesterday / 30 days spend as tiles (API-equivalent cost from the analytics),
+   once for all of its accounts. Windows are never invented;
+3. **Priority** leads with the lowest window as a large gauge with its
+   account and reset, then lists every other window at 30% left or less under
+   **Running out**, least left first, windows with nothing left under **Used
+   up**, and accounts whose usage cannot be read under **Needs attention**
+   (each with a way to Accounts). Rows have a 44 dp gauge round the provider's
+   mark and join into one list per group. With nothing low it shows **All
+   clear** with the tightest window. OpenUsage's "burning fast" tier needs a
+   usage pace that CPA does not report, and pins and the share card have no
+   counterpart here;
+4. a 56 dp footer: the status (a ring counting down to the next update, a
+   spinner while it updates, or the error and the age of the saved data; a
+   click refreshes), **Retry** after a key ban, a round **Refresh** button and
+   **More**. Its menu has **Refresh now** (Ctrl+R) and **Keepalive**, a
+   separator, then **Accounts** (Return) and **Settings** (Ctrl+,), which close
+   the drawer and open Nexus > Services, where the quota switch lives.
 
-Hovering a spend figure (Today, Yesterday, Last 30 Days) for 400 ms opens
-OpenUsage's breakdown detail with its arrow on the figure: the range and its
-total, plus a token mix and Top Models when hub mode reports them (CPA's
-analytics give a cost per provider only).
-An account whose data carries reset credits gets a **Limit Resets** row whose
-detail is the numbered list of resets with their times and countdowns; its
-**Use** button is a stub until provider integrations land, and no reset is ever
-claimed. A click opens a detail until Escape or another click. OpenUsage's
-copy-screenshot buttons are not ported.
+What is left uses the scheme's primary, turns tertiary at 30% left or less and
+error at 10% or less or when used up.
 
-Tab reaches the two segments, the scrolling content (Up, Down, Page Up, Page
-Down, Home and End scroll it) and the `...` button. In the menu Up and Down move,
-Return, Enter and Space act, Escape closes it and returns to the button, and Tab
-leaves it. Every meter keeps an accessible name such as "Claude, Weekly, 64
-percent left, resets in 4 hours 53 minutes". Tooltips stay only where they add
-information: a truncated label, the exact reset time, and what the spend is.
-The tooltip and data semantics are adapted from the overlay.
+Hovering a spend tile for 400 ms opens the breakdown detail with its arrow on
+the tile: the range and its total, plus a token mix and Top Models when hub
+mode reports them (CPA's analytics give a cost per provider only). The
+**Limit resets** row opens the numbered list of resets with their times and
+countdowns; its **Use** button is a stub until provider integrations land, and
+no reset is ever claimed. A click (or Return on the focused tile or row) opens
+a detail until Escape or another click.
+
+Tab reaches the two tabs, the scrolling content (Up, Down, Page Up, Page Down,
+Home and End scroll it), each provider header and, in an open provider, its
+**Limit resets** row and spend tiles, then **Refresh** and **More**. In the
+menu Up and Down move, Return, Enter and Space act, Escape closes it and
+returns to the button, and Tab leaves it. Every meter keeps an accessible name
+such as "Claude, Weekly, 64 percent left, resets in 4 hours 53 minutes".
+Tooltips stay only where they add information: a truncated label, the other
+reading of a figure, the exact reset time and a provider's notice.
 
 Validate layout at the 384x520 default, the 280 dp minimum width and a short
 280x300 drawer. Include long labels, 0% left, stale, reconnect, disabled,
@@ -279,10 +285,11 @@ There is no bar entry and no default keybind, matching the Linux overlay.
   `CPA_API_KEY` (or the `environment.d/cpa.conf` fallback); quota display
   itself no longer needs either. Switching the panel off ends a running keepalive
   helper too.
-- **Empty states.** No CPA config shows "Not configured. Add cpa-agents.json to
-  the shell config folder." in the muted colour; an unreachable endpoint shows
-  one saved-data line; a valid summary with no accounts shows the original
-  empty text.
+- **Empty states.** No CPA config shows **Not configured** with "Add
+  cpa-agents.json to the shell config folder." and an **Open settings** button;
+  a rejected key says so the same way; an unreachable endpoint shows one
+  saved-data line in the footer; a valid summary with no accounts shows **No
+  usage yet**.
 
 ## What the summary replaced
 

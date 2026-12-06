@@ -7,18 +7,17 @@ import qs.components
 import qs.components.effects
 import qs.services
 
-// The footer's "…" menu, drawn inside the drawer so it never needs a window
+// The footer's "More" menu, drawn inside the drawer so it never needs a window
 // of its own. Up and Down move (over separators), Return and Enter act,
 // Escape closes and hands focus back to the button that opened it.
-// OpenUsage's is a native NSMenu (Views/PopoverFooter.swift); the sizes follow
-// the maintainer's capture of it: 203 wide, 24 dp items, 13 dp text with the
-// shortcut hint muted on the right, 11 dp separators, a 12 dp radius and an
-// accent highlight under the pointer or the keyboard.
+// A Material 3 menu: a raised 20 dp-round surface, 44 dp items with an icon,
+// the label and the shortcut hint muted on the right, a hairline between
+// groups and a tonal highlight under the pointer or the keyboard.
 FocusScope {
     id: root
     objectName: "quotaMenu"
 
-    // [{ key, label, shortcut, shortcutIcon, enabled }] or { separator: true }.
+    // [{ key, label, icon, shortcut, shortcutIcon, enabled }] or { separator: true }.
     // `shortcutIcon` draws a Material symbol for a key the text font lacks (Return).
     property var entries: []
     property bool open: false
@@ -27,8 +26,8 @@ FocusScope {
 
     signal chosen(string key)
 
-    implicitWidth: 203
-    implicitHeight: list.implicitHeight + 10
+    implicitWidth: 224
+    implicitHeight: list.implicitHeight + 16
     visible: open
 
     function firstItem(): var {
@@ -69,19 +68,20 @@ FocusScope {
 
     Elevation {
         anchors.fill: parent
-        radius: Tokens.rounding.medium
+        radius: Tokens.rounding.largeIncreased
         level: 2
 
         StyledRect {
             anchors.fill: parent
-            radius: Tokens.rounding.medium
+            radius: Tokens.rounding.largeIncreased
             color: Colours.palette.m3surfaceContainerHigh
 
             Column {
                 id: list
 
                 anchors.fill: parent
-                anchors.margins: 5
+                anchors.topMargin: 8
+                anchors.bottomMargin: 8
 
                 Repeater {
                     id: repeater
@@ -100,7 +100,7 @@ FocusScope {
                         activeFocusOnTab: false
                         focusPolicy: separator ? Qt.NoFocus : Qt.StrongFocus
                         width: list.width
-                        height: separator ? 11 : 24
+                        height: separator ? 17 : 44
                         enabled: !separator && modelData.enabled
                         hoverEnabled: !separator
                         Accessible.role: separator ? Accessible.Separator : Accessible.MenuItem
@@ -115,16 +115,22 @@ FocusScope {
                         Keys.onEnterPressed: item.click()
                         Keys.onUpPressed: root.step(index, -1)
                         Keys.onDownPressed: root.step(index, 1)
-                        background: Rectangle {
-                            radius: 6
-                            color: item.lit ? Colours.palette.m3primary : "transparent"
+                        background: Item {
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.leftMargin: 4
+                                anchors.rightMargin: 4
+                                radius: Tokens.rounding.medium
+                                visible: !item.separator
+                                color: item.lit ? Colours.palette.m3secondaryContainer : "transparent"
+                            }
                             Rectangle {
                                 visible: item.separator
                                 anchors.verticalCenter: parent.verticalCenter
-                                x: 11
-                                width: parent.width - 22
+                                x: 12
+                                width: parent.width - 24
                                 height: 1
-                                color: Qt.alpha(Colours.palette.m3onSurface, 0.12)
+                                color: Colours.palette.m3outlineVariant
                             }
                         }
                         contentItem: Item {
@@ -133,36 +139,47 @@ FocusScope {
                             // The highlight appears at once, so its foreground
                             // does too: a StyledText animates its colour, which
                             // briefly made the selected item look disabled.
+                            MaterialIcon {
+                                id: itemIcon
+                                objectName: "quotaMenuIcon"
+                                anchors.left: parent.left
+                                anchors.leftMargin: 16
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !!item.modelData.icon
+                                text: item.modelData.icon ?? ""
+                                color: item.lit ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
+                                fontStyle: Tokens.font.icon.builders.small.build()
+                            }
                             Text {
                                 objectName: "quotaMenuLabel"
                                 anchors.left: parent.left
-                                anchors.leftMargin: 11
+                                anchors.leftMargin: itemIcon.visible ? 52 : 16
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: item.modelData.label ?? ""
-                                color: item.lit ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                                color: item.lit ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
                                 renderType: Text.NativeRendering
                                 textFormat: Text.PlainText
                                 font.family: root.family
-                                font.pixelSize: 13
+                                font.pixelSize: 14
                             }
                             MaterialIcon {
                                 objectName: "quotaMenuShortcutIcon"
                                 anchors.right: parent.right
-                                anchors.rightMargin: 11
+                                anchors.rightMargin: 16
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !!item.modelData.shortcutIcon
                                 text: item.modelData.shortcutIcon ?? ""
-                                color: item.lit ? Colours.palette.m3onPrimary : Colours.palette.m3onSurfaceVariant
+                                color: item.lit ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
                                 fontStyle: Tokens.font.icon.builders.small.scale(0.75).build()
                             }
                             Text {
                                 objectName: "quotaMenuShortcut"
                                 anchors.right: parent.right
-                                anchors.rightMargin: 11
+                                anchors.rightMargin: 16
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !!item.modelData.shortcut
                                 text: item.modelData.shortcut ?? ""
-                                color: item.lit ? Colours.palette.m3onPrimary : Colours.palette.m3onSurfaceVariant
+                                color: item.lit ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
                                 renderType: Text.NativeRendering
                                 textFormat: Text.PlainText
                                 font.family: root.family

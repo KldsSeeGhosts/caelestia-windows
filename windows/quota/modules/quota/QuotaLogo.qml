@@ -19,6 +19,8 @@ Item {
     property url altSource
     property string fallback: ""
     property bool tinted: true
+    // The initials' colour when there is no mark.
+    property color textColour: Colours.palette.m3onSurfaceVariant
     // Set once `source` fails, so the alternative is tried only once.
     property bool useAlt: false
     readonly property url resolved: useAlt ? altSource : source
@@ -68,7 +70,7 @@ Item {
         anchors.centerIn: parent
         visible: !root.hasMark
         text: root.fallback.slice(0, 2)
-        color: Colours.palette.m3onSurfaceVariant
+        color: root.textColour
         font.pixelSize: Math.round(root.height * 0.55)
         font.weight: Font.DemiBold
     }

@@ -7,17 +7,15 @@ import qs.components
 import qs.services
 import "QuotaLogic.js" as Logic
 
-// One window as an OpenUsage metric row (Views/DashboardMetricRow.swift): a
-// 22 dp row of label (12), bar, value (12, secondary unless it warns) and
-// reset (11), on the columns `grid` gives every row so they line up.
-RowLayout {
+// One window of an account: the window's name, what is left (in its severity
+// colour) and the reset on one line, the share left as a bar under them. A
+// used-up window says so, says when it is back, and fades a little.
+Item {
     id: root
     objectName: "quotaMeter"
 
     required property var limit
     required property double nowMs
-    // { label, bar, value, reset, gap } in dp, from QuotaLogic.grid.
-    required property var grid
     property string provider: ""
     property string family: ""
     readonly property var remaining: Logic.remaining(limit)
@@ -26,22 +24,19 @@ RowLayout {
     readonly property string severity: Logic.severity(remaining)
     readonly property bool usedUp: Logic.isUsedUp(remaining)
 
-    implicitHeight: 22
-    height: 22
-    spacing: grid.gap
-    // A used-up window with nothing left to draw fades (Models/DashboardRowModel.swift).
-    opacity: usedUp ? 0.5 : 1
+    implicitHeight: line.implicitHeight + 6 + bar.implicitHeight
+    opacity: usedUp ? 0.75 : 1
     Accessible.role: Accessible.StaticText
     Accessible.name: [provider, label,
-        remaining === null ? qsTr("not reported") : qsTr("%1 percent left").arg(Math.round(remaining * 100)),
+        remaining === null ? qsTr("not reported") : usedUp ? qsTr("used up") : qsTr("%1 percent left").arg(Math.round(remaining * 100)),
         reset ? qsTr("resets in %1").arg(Logic.resetSpoken(limit.resetsAt, nowMs)) : ""].filter(s => s).join(", ")
 
-    function severityText(level: string): color {
+    function severityColour(level: string): color {
         return level === "critical" ? Colours.palette.m3error
-            : level === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3onSurfaceVariant;
+            : level === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary;
     }
-    // The other reading of the reset, as OpenUsage's tooltip gives it: a clock
-    // time today, a weekday and hour within a week, else the date.
+    // The other reading of the reset: a clock time today, a weekday and hour
+    // within a week, else the date.
     function resetClock(resetAt: string): string {
         const d = new Date(resetAt);
         if (!Number.isFinite(d.getTime()))
@@ -55,68 +50,74 @@ RowLayout {
         return Qt.formatDate(d, "MMM d");
     }
 
-    StyledText {
-        id: meterLabel
-        objectName: "quotaMeterLabel"
-        Layout.preferredWidth: root.grid.label
-        Layout.maximumWidth: root.grid.label
-        text: root.label
-        elide: Text.ElideRight
-        color: Colours.palette.m3onSurface
-        font.family: root.family
-        font.pixelSize: 12
-        HoverHandler { id: labelHover }
-        QuotaToolTip {
-            visible: labelHover.hovered && meterLabel.truncated
+    RowLayout {
+        id: line
+        anchors.left: parent.left
+        anchors.right: parent.right
+        spacing: 8
+
+        StyledText {
+            id: meterLabel
+            objectName: "quotaMeterLabel"
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
             text: root.label
-            boundsItem: root
-            family: root.family
+            elide: Text.ElideRight
+            color: Colours.palette.m3onSurface
+            font.family: root.family
+            font.pixelSize: 13
+            HoverHandler { id: labelHover }
+            QuotaToolTip {
+                visible: labelHover.hovered && meterLabel.truncated
+                text: root.label
+                boundsItem: root
+                family: root.family
+            }
+        }
+        // The figure reads what is left; hovering it gives the other reading.
+        StyledText {
+            id: valueText
+            objectName: "quotaMeterLeft"
+            text: root.remaining === null ? qsTr("Not reported")
+                : root.usedUp ? qsTr("Used up") : qsTr("%1% left").arg(Math.round(root.remaining * 100))
+            color: root.remaining === null ? Colours.palette.m3onSurfaceVariant : root.severityColour(root.usedUp ? "critical" : root.severity)
+            font.family: root.family
+            font.pixelSize: 13
+            font.weight: Font.Medium
+            font.features: ({"tnum": 1})
+            HoverHandler { id: valueHover }
+            QuotaToolTip {
+                visible: valueHover.hovered && root.remaining !== null
+                text: qsTr("%1% used").arg(100 - Math.round(root.remaining * 100))
+                boundsItem: root
+                family: root.family
+            }
+        }
+        StyledText {
+            id: resetText
+            objectName: "quotaMeterReset"
+            visible: root.reset !== ""
+            text: root.reset === "soon" ? qsTr("soon") : root.usedUp ? qsTr("back in %1").arg(root.reset) : root.reset
+            color: Colours.palette.m3onSurfaceVariant
+            font.family: root.family
+            font.pixelSize: 12
+            font.features: ({"tnum": 1})
+            HoverHandler { id: resetHover }
+            QuotaToolTip {
+                visible: resetHover.hovered && root.reset !== "soon"
+                text: root.resetClock(root.limit.resetsAt || "")
+                boundsItem: root
+                family: root.family
+            }
         }
     }
     QuotaBar {
+        id: bar
         objectName: "quotaBar"
-        Layout.fillWidth: true
-        Layout.preferredWidth: root.grid.bar
-        Layout.alignment: Qt.AlignVCenter
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
         fraction: root.remaining
-        severity: root.severity
-    }
-    // OpenUsage in its default remaining mode ("Left"): the bar and the figure
-    // show what is left; hovering the figure gives the other reading, "N% used".
-    StyledText {
-        id: valueText
-        objectName: "quotaMeterLeft"
-        HoverHandler { id: valueHover }
-        QuotaToolTip {
-            visible: valueHover.hovered && root.remaining !== null
-            text: qsTr("%1% used").arg(100 - Math.round(root.remaining * 100))
-            boundsItem: root
-            family: root.family
-        }
-        Layout.preferredWidth: root.grid.value
-        horizontalAlignment: Text.AlignRight
-        text: root.remaining === null ? "—" : Math.round(root.remaining * 100) + "%"
-        color: root.severityText(root.severity)
-        font.family: root.family
-        font.pixelSize: 12
-        font.features: ({"tnum": 1})
-    }
-    StyledText {
-        objectName: "quotaMeterReset"
-        Layout.preferredWidth: root.grid.reset
-        horizontalAlignment: Text.AlignRight
-        text: root.reset
-        color: root.severityText(root.usedUp ? "critical" : "normal")
-        elide: Text.ElideRight
-        font.family: root.family
-        font.pixelSize: 11
-        font.features: ({"tnum": 1})
-    }
-    HoverHandler { id: meterHover }
-    QuotaToolTip {
-        visible: meterHover.hovered && root.reset !== "" && root.reset !== "soon" && !labelHover.hovered && !valueHover.hovered
-        text: root.resetClock(root.limit.resetsAt || "")
-        boundsItem: root
-        family: root.family
+        severity: root.usedUp ? "critical" : root.severity
     }
 }
