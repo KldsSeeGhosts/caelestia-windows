@@ -18,25 +18,8 @@ BlobRect::~BlobRect() {
 void BlobRect::updatePolish() {
     BlobShape::updatePolish();
 
-    if (m_physicsActive) {
-        // Check if deformation is visually imperceptible
-        const float totalDelta = std::abs(m_dm00 - 1.0f) + std::abs(m_dm01) + std::abs(m_dm11 - 1.0f);
-        const float totalVel = std::abs(m_dmVel00) + std::abs(m_dmVel01) + std::abs(m_dmVel11);
-
-        if (totalDelta < 0.004f && totalVel < 0.05f) {
-            // Snap to rest, no visible deformation
-            m_dm00 = 1.0f;
-            m_dm01 = 0.0f;
-            m_dm11 = 1.0f;
-            m_dmVel00 = m_dmVel01 = m_dmVel11 = 0.0f;
-            m_deformMatrix = QMatrix4x4();
-            emit rawDeformMatrixChanged();
-            updateCenteredDeformMatrix();
-            m_physicsActive = false;
-        } else if (m_group) {
-            m_group->requestAnimationTurn();
-        }
-    }
+    if (m_physicsActive && m_group)
+        m_group->requestAnimationTurn();
 }
 
 void BlobRect::updatePhysics() {
@@ -328,11 +311,20 @@ void BlobRect::excludeCornersRemoveLast(QQmlListProperty<BlobRect>* prop) {
 
 void BlobRect::checkAtRest(float speed) {
     constexpr float k_epsilon = 0.002f;
-    const bool atRest = std::abs(m_dm00 - 1.0f) < k_epsilon && std::abs(m_dm01) < k_epsilon &&
-                        std::abs(m_dm11 - 1.0f) < k_epsilon && std::abs(m_dmVel00) < k_epsilon &&
-                        std::abs(m_dmVel01) < k_epsilon && std::abs(m_dmVel11) < k_epsilon && speed < 5.0f;
+    const float delta00 = std::abs(m_dm00 - 1.0f);
+    const float delta01 = std::abs(m_dm01);
+    const float delta11 = std::abs(m_dm11 - 1.0f);
+    const float vel00 = std::abs(m_dmVel00);
+    const float vel01 = std::abs(m_dmVel01);
+    const float vel11 = std::abs(m_dmVel11);
+    const bool atRest = delta00 < k_epsilon && delta01 < k_epsilon && delta11 < k_epsilon && vel00 < k_epsilon &&
+                        vel01 < k_epsilon && vel11 < k_epsilon && speed < 5.0f;
+    const bool imperceptible = delta00 + delta01 + delta11 < 0.004f && vel00 + vel01 + vel11 < 0.05f;
 
-    if (atRest) {
+    // Settle during the group's physics pass, before any mesh caches this
+    // deformation. Snapping during polish can leave the frame and rect using
+    // different geometry to decide which one owns a pixel.
+    if (atRest || imperceptible) {
         m_dm00 = 1.0f;
         m_dm01 = 0.0f;
         m_dm11 = 1.0f;

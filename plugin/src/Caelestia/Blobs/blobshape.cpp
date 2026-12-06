@@ -217,7 +217,7 @@ void BlobShape::updatePolish() {
         return;
 
     // Ensure all shapes have up-to-date physics (only once per frame)
-    m_group->ensurePhysicsUpdated();
+    m_group->ensurePhysicsUpdated(this);
 
     const auto pad = static_cast<float>(m_group->smoothing());
 
