@@ -150,7 +150,12 @@ FocusScope {
 
                     StyledText {
                         objectName: "wallpaperPickerCount"
-                        text: root.picker.entries.length === 1 ? "1 wallpaper" : `${root.picker.entries.length} wallpapers`
+                        text: {
+                            const shown = root.picker.entries.length;
+                            const total = root.picker.counts.all;
+                            const noun = total === 1 ? "wallpaper" : "wallpapers";
+                            return shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
+                        }
                         color: Colours.palette.m3onSurfaceVariant
                         font: Tokens.font.body.small
                     }
@@ -167,6 +172,7 @@ FocusScope {
                     Layout.fillWidth: true
                     Layout.maximumWidth: 460
                     placeholderText: "Search wallpapers…"
+                    Accessible.name: "Search wallpapers"
 
                     // Let the overlay handle shortcuts before TextField does.
                     // Unhandled keys still go to the editor, including Left/Right.
@@ -232,7 +238,7 @@ FocusScope {
 
                 WallpaperPickerDisplay {
                     label: "All displays"
-                    detail: `${root.picker.displays.length} screens`
+                    detail: `${root.picker.displays.length} displays`
                     allDisplays: true
                     selected: root.picker.applyTarget === undefined
                     onClicked: root.chooseDisplay(undefined)
@@ -319,6 +325,8 @@ FocusScope {
                                 + Tokens.padding.small * 2 + Tokens.spacing.extraSmall * 3 + 20)
 
                             model: root.picker.entries
+                            Accessible.role: Accessible.List
+                            Accessible.name: "Wallpapers"
 
                             delegate: WallpaperPickerTile {
                                 id: tile
@@ -366,8 +374,16 @@ FocusScope {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 visible: !emptyState.visible
                                 text: "No wallpapers match"
+                                color: Colours.palette.m3onSurface
+                                font: Tokens.font.title.medium
+                            }
+
+                            StyledText {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                visible: !emptyState.visible
+                                text: search.text ?"Try another search, or press Esc to clear it" : "Try another filter"
                                 color: Colours.palette.m3onSurfaceVariant
-                                font: Tokens.font.body.large
+                                font: Tokens.font.body.medium
                             }
 
                             WallpaperEmptyState {
@@ -553,8 +569,8 @@ FocusScope {
                         Layout.fillWidth: true
                         wrapMode: Text.Wrap
                         text: root.picker.singleDisplay
-                            ? "Enter or double-click sets it · Esc closes"
-                            : "Enter sets it · Tab picks the display · Esc closes"
+                            ? "Enter or double-click to set · Esc to close"
+                            : "Enter or double-click to set · Tab to switch display · Esc to close"
                         color: Colours.palette.m3outline
                         font: Tokens.font.label.small
                     }
@@ -582,7 +598,7 @@ FocusScope {
         Accessible.role: Accessible.RadioButton
         Accessible.checkable: true
         Accessible.checked: chip.selected
-        Accessible.name: chip.text
+        Accessible.name: chip.count >= 0 ? `${chip.text}, ${chip.count}` : chip.text
         Accessible.onPressAction: chip.clicked()
 
         StateLayer {
@@ -610,9 +626,19 @@ FocusScope {
 
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
-                text: chip.count >= 0 ? `${chip.text}  ${chip.count}` : chip.text
+                text: chip.text
                 color: chip.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
                 font: Tokens.font.label.large
+            }
+
+            // The count reads as secondary to the label.
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                visible: chip.count >= 0
+                leftPadding: Tokens.spacing.extraSmall / 2
+                text: chip.count
+                color: Qt.alpha(chip.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant, 0.72)
+                font: Tokens.font.label.medium
             }
         }
     }

@@ -30,6 +30,7 @@ Item {
     Accessible.checkable: true
     Accessible.checked: root.selected
     Accessible.name: root.label + (root.detail ? ", " + root.detail : "")
+    Accessible.description: pending.visible ? "Previewing the highlighted wallpaper" : ""
     Accessible.onPressAction: root.clicked()
 
     StyledRect {
@@ -101,8 +102,8 @@ Item {
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.margins: Tokens.spacing.extraSmall
-                implicitWidth: previewText.implicitWidth + Tokens.padding.small
-                implicitHeight: previewText.implicitHeight + 2
+                implicitWidth: previewText.implicitWidth + Tokens.padding.small * 2
+                implicitHeight: previewText.implicitHeight + Tokens.padding.extraSmall
                 radius: Tokens.rounding.extraSmall
                 color: Qt.alpha(Colours.palette.m3scrim, 0.6)
 

@@ -25,7 +25,10 @@ Item {
     Accessible.role: Accessible.ListItem
     Accessible.selectable: true
     Accessible.selected: highlighted
-    Accessible.name: Logic.entryTitle(root.modelData) + (root.marker ? ", " + root.marker : "")
+    Accessible.name: Logic.entryTitle(root.modelData)
+        + (Logic.isEngine(root.modelData) ? ", Wallpaper Engine" : "")
+        + (root.marker ? ", " + root.marker : "")
+    Accessible.description: "Double-click or press Enter to set"
     Accessible.onPressAction: root.clicked()
 
     StyledRect {
@@ -73,6 +76,13 @@ Item {
                 return Qt.size(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)));
             }
             fillMode: Image.PreserveAspectCrop
+            opacity: status === Image.Ready ? 1 : 0
+
+            Behavior on opacity {
+                Anim {
+                    type: Anim.FastEffects
+                }
+            }
         }
 
         StyledRect {
@@ -104,7 +114,11 @@ Item {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: Tokens.spacing.small
-            implicitWidth: markerRow.implicitWidth + Tokens.padding.small * 2
+            // Never wider than the thumbnail, so long markers elide on narrow
+            // grids instead of spilling past the rounded corner.
+            readonly property real maxWidth: Math.max(0, parent.width - Tokens.spacing.small * 2)
+
+            implicitWidth: Math.min(markerRow.implicitWidth + Tokens.padding.small * 2, maxWidth)
             implicitHeight: markerRow.implicitHeight + Tokens.padding.extraSmall
             radius: Tokens.rounding.full
             color: Colours.palette.m3primary
@@ -116,6 +130,8 @@ Item {
                 spacing: Tokens.spacing.extraSmall / 2
 
                 MaterialIcon {
+                    id: markerIcon
+
                     anchors.verticalCenter: parent.verticalCenter
                     text: "check"
                     color: Colours.palette.m3onPrimary
@@ -124,6 +140,8 @@ Item {
 
                 StyledText {
                     anchors.verticalCenter: parent.verticalCenter
+                    width: Math.max(0, Math.min(implicitWidth, markerChip.maxWidth - Tokens.padding.small * 2 - markerIcon.implicitWidth - markerRow.spacing))
+                    elide: Text.ElideRight
                     text: root.marker
                     color: Colours.palette.m3onPrimary
                     font: Tokens.font.label.small
@@ -146,7 +164,23 @@ Item {
         font: Tokens.font.label.medium
     }
 
+    // Press feedback over the whole tile; hover already moves the highlight.
+    StyledRect {
+        anchors.fill: frame
+        radius: frame.radius
+        color: Colours.palette.m3onSurface
+        opacity: pointer.pressed ? 0.1 : 0
+
+        Behavior on opacity {
+            Anim {
+                type: Anim.FastEffects
+            }
+        }
+    }
+
     MouseArea {
+        id: pointer
+
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
