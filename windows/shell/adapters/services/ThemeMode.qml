@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import Caelestia.Config
 import qs.services
 import "ThemeModeLogic.js" as Logic
 
@@ -35,10 +36,21 @@ Singleton {
     // The mode already asked of the generator for the current wish, so a
     // failed or slow change is not requested again every minute.
     property string requested: ""
+    property string previousDesired: ""
 
     function sync(): void {
-        if (!active || desired === "" || !SchemeGenerator.available || Colours.scheme !== "dynamic") {
+        const wasForced = previousDesired !== "";
+        previousDesired = desired;
+        if (!active || !SchemeGenerator.available || Colours.scheme !== "dynamic") {
             requested = "";
+            return;
+        }
+        if (desired === "") {
+            requested = "";
+            // The saved palette may still use the old mode even though the
+            // generator no longer forces it. Let brightness decide again.
+            if (wasForced && settings.source === "wallpaper" && GlobalConfig.services.smartScheme)
+                Wallpapers.applyPalette(true);
             return;
         }
         if (Colours.currentLight === (desired === "light")) {

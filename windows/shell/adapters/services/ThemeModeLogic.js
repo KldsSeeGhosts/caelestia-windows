@@ -66,6 +66,7 @@ function minutesOfDay(date) {
 }
 
 // Light from `light` until `dark`, across midnight when light starts later.
+// Equal times mean light all day.
 function inLightWindow(now, light, dark) {
     if (light === dark)
         return true;

@@ -60,6 +60,14 @@ test("set times switch at the boundaries, also across midnight", () => {
     assert.equal(L.desiredMode(night, at(12), {}), "dark");
 });
 
+test("equal schedule times mean light all day", () => {
+    for (const source of ["schedule", "sun"]) {
+        const value = L.settings({ mode: "auto", source, light: "07:00", dark: "07:00" });
+        for (const time of [at(0), at(6, 59), at(7), at(7, 1), at(23, 59)])
+            assert.equal(L.desiredMode(value, time, { location: null }), "light", source);
+    }
+});
+
 test("Windows' app mode is followed, and an unknown mode leaves it alone", () => {
     const value = L.settings({ mode: "auto", source: "windows" });
     assert.equal(L.desiredMode(value, at(12), { windowsScheme: 2 }), "dark");

@@ -181,7 +181,8 @@ PageBase {
                         ? Tr.tr("Light from sunrise at %1 to sunset at %2").arg(clock(window.light)).arg(clock(window.dark))
                         : Tr.tr("Light from %1 to %2 until the weather location is known").arg(clock(window.light)).arg(clock(window.dark));
                 case "schedule":
-                    return Tr.tr("Light from %1 to %2").arg(clock(window.light)).arg(clock(window.dark));
+                    return window.light === window.dark ? Tr.tr("Light all day")
+                        : Tr.tr("Light from %1 to %2").arg(clock(window.light)).arg(clock(window.dark));
                 case "windows":
                     return Tr.tr("Follows the app mode in Windows' colour settings");
                 default:

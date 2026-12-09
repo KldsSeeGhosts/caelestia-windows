@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.utils
 QtObject {
     property bool available: true
+    property string forcedMode: ""
     property var calls: []
     property int runs: 0
     property var pendingWallpaper: null
@@ -20,13 +21,13 @@ QtObject {
         };
         schemeChanged({name, source: image});
     }
-    function applyWallpaper(path, smart): void {
-        calls.push({path, smart});
+    function applyWallpaper(path, smart, mode): void {
+        calls.push({path, smart, mode});
         setScheme("dynamic", path);
     }
     function wallpaperRequest(): var { return pendingWallpaper; }
-    function previewWallpaper(path, smart, request): void {
-        previewCalls = previewCalls.concat([{path, smart, request}]);
+    function previewWallpaper(path, smart, request, mode): void {
+        previewCalls = previewCalls.concat([{path, smart, request, mode}]);
     }
     function cancelPreview(): void {}
 }

@@ -703,6 +703,10 @@ Singleton {
 
     Connections {
         target: SchemeGenerator
+        function onForcedModeChanged(): void {
+            if (root.showPreview)
+                root.schedulePreviewColours();
+        }
         function onSchemeChanged(data): void {
             // Use the acknowledged source even if a FileView read has not
             // caught up yet. In particular, A -> B -> A must not skip A by
