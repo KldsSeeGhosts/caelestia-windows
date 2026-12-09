@@ -9,6 +9,7 @@ QtObject {
     property int runs: 0
     property var pendingWallpaper: null
     property var previewCalls: []
+    property var modeCalls: []
     signal schemeChanged(var data)
     signal schemeListChanged()
     signal previewReady(int request, var data)
@@ -26,6 +27,7 @@ QtObject {
         setScheme("dynamic", path);
     }
     function wallpaperRequest(): var { return pendingWallpaper; }
+    function setMode(mode, image): void { modeCalls.push({mode, image}); }
     function previewWallpaper(path, smart, request, mode): void {
         previewCalls = previewCalls.concat([{path, smart, request, mode}]);
     }
