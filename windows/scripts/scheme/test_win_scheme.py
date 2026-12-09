@@ -284,6 +284,111 @@ class ThumbnailTests(unittest.TestCase):
                 self.assertEqual(json.loads(ws.scheme_path.read_bytes())["windowsSurfaceTint"], {})
 
 
+class FaithfulStyleTests(unittest.TestCase):
+    """The Windows Faithful style sits beside the upstream palette, like the tint."""
+
+    def setUp(self) -> None:
+        self.directory = Path(tempfile.mkdtemp(prefix="caelestia-scheme-faithful-")).resolve()
+        self.addCleanup(shutil.rmtree, self.directory, True)
+
+    @staticmethod
+    def _contrast(a: str, b: str) -> float:
+        def luminance(value: str) -> float:
+            channels = [int(value[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+            linear = [c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4 for c in channels]
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        high, low = sorted((luminance(a), luminance(b)), reverse=True)
+        return (high + 0.05) / (low + 0.05)
+
+    def _two_colour_image(self) -> Path:
+        # Mostly a deep teal, with a smaller orange band: TonalSpot softens
+        # both, Faithful keeps the orange as an accent and teal surfaces.
+        path = self.directory / "two-colour.png"
+        img = Image.new("RGB", (1920, 1080), (12, 74, 82))
+        draw = ImageDraw.Draw(img)
+        draw.rectangle((0, 760, 1920, 1080), fill=(232, 120, 40))
+        draw.ellipse((1300, 120, 1700, 520), fill=(250, 214, 90))
+        img.save(path, "PNG")
+        return path
+
+    def test_faithful_roles_are_saved_beside_the_upstream_palette(self):
+        from caelestia.utils.material import get_colours_for_image
+
+        image = self._two_colour_image()
+        for mode in ("dark", "light"):
+            with self.subTest(mode=mode):
+                scheme = ws.apply_wallpaper(image, None, mode, "tonalspot", False)
+                saved = json.loads(ws.scheme_path.read_bytes())
+                self.assertEqual(saved["colours"], get_colours_for_image(scheme=scheme))
+                faithful = saved["windowsFaithful"]
+                for role in ("primary", "onPrimary", "secondary", "tertiary", "surface",
+                             "surfaceContainer", "onSurface", "outline", "primary_paletteKeyColor"):
+                    self.assertIn(role, faithful)
+                material = ws.Hct.from_int(int(saved["colours"]["primary"], 16))
+                primary = ws.Hct.from_int(int(faithful["primary"], 16))
+                self.assertLess(ws._hue_distance(primary.hue, material.hue), 15)
+                self.assertGreater(primary.chroma, material.chroma)
+                surface = ws.Hct.from_int(int(faithful["surfaceContainer"], 16))
+                self.assertGreater(surface.chroma, ws.Hct.from_int(int(saved["colours"]["surfaceContainer"], 16)).chroma)
+                # The orange band and the teal behind it are both accents.
+                primary_hue, tertiary_hue = (ws.Hct.from_int(int(faithful[r], 16)).hue for r in ("primary", "tertiary"))
+                self.assertGreaterEqual(ws._hue_distance(primary_hue, tertiary_hue), 40)
+                for fg, bg in (("onPrimary", "primary"), ("onSurface", "surface"),
+                               ("onPrimaryContainer", "primaryContainer"), ("onSurfaceVariant", "surfaceContainer")):
+                    self.assertGreaterEqual(self._contrast(faithful[fg], faithful[bg]), 4.5, (fg, bg))
+
+    def test_a_one_colour_picture_gets_no_invented_accent(self):
+        # A pink picture on a near-white background: Material rotates its
+        # tertiary to orange; Faithful keeps every accent in the pink family.
+        path = self.directory / "one-colour.png"
+        img = Image.new("RGB", (1920, 1080), (246, 236, 240))
+        ImageDraw.Draw(img).ellipse((500, 200, 1400, 900), fill=(232, 96, 150))
+        img.save(path, "PNG")
+        scheme = ws.apply_wallpaper(path, None, "dark", "tonalspot", False)
+        faithful = json.loads(ws.scheme_path.read_bytes())["windowsFaithful"]
+        self.assertTrue(faithful)
+        hues = [ws.Hct.from_int(int(faithful[r], 16)).hue for r in ("primary", "secondary", "tertiary")]
+        for hue in hues[1:]:
+            self.assertLessEqual(ws._hue_distance(hues[0], hue), 25, hues)
+        material_tertiary = ws.Hct.from_int(int(scheme.colours["tertiary"], 16)).hue
+        self.assertGreater(ws._hue_distance(hues[0], material_tertiary), 25, "Material rotates tertiary away")
+
+    def test_faithful_is_empty_for_grey_variants_grey_pictures_and_hard(self):
+        image = self._two_colour_image()
+        for variant in ("monochrome", "neutral"):
+            with self.subTest(variant=variant):
+                ws.apply_wallpaper(image, None, "dark", variant, False)
+                self.assertEqual(json.loads(ws.scheme_path.read_bytes())["windowsFaithful"], {})
+        with self.subTest(flavour="hard"):
+            ws.apply_wallpaper(image, "hard", "dark", "tonalspot", False)
+            self.assertEqual(json.loads(ws.scheme_path.read_bytes())["windowsFaithful"], {})
+        grey = self.directory / "grey.png"
+        img = Image.new("RGB", (800, 600), (60, 60, 62))
+        ImageDraw.Draw(img).rectangle((0, 300, 800, 600), fill=(150, 150, 152))
+        img.save(grey, "PNG")
+        ws.apply_wallpaper(grey, "default", "dark", "tonalspot", False)
+        self.assertEqual(json.loads(ws.scheme_path.read_bytes())["windowsFaithful"], {})
+
+    def test_faithful_sources_are_cached_per_image(self):
+        image = self._two_colour_image()
+        ws.apply_wallpaper(image, "default", "dark", "tonalspot", False)
+        first = json.loads(ws.scheme_path.read_bytes())["windowsFaithful"]
+        with patch.object(ws, "_faithful_sources", side_effect=AssertionError("recomputed")):
+            ws.apply_wallpaper(image, "default", "dark", "tonalspot", False)
+        self.assertEqual(json.loads(ws.scheme_path.read_bytes())["windowsFaithful"], first)
+
+    def test_a_given_mode_still_lets_smart_scheme_pick_the_variant(self):
+        image = self._two_colour_image()
+        thumb = ws._thumbnail(image)
+        from caelestia.utils.wallpaper import get_smart_opts
+        smart = get_smart_opts(thumb, thumb.parent)
+        other = "light" if smart["mode"] == "dark" else "dark"
+        scheme = ws.apply_wallpaper(image, None, other, None, True)
+        self.assertEqual((scheme.mode, scheme.variant), (other, smart["variant"]))
+        scheme = ws.apply_wallpaper(image, None, None, None, True)
+        self.assertEqual((scheme.mode, scheme.variant), (smart["mode"], smart["variant"]))
+
+
 class UnicodePathTests(unittest.TestCase):
     """Non-ASCII paths must survive argv, the persisted path file and output."""
 
@@ -471,6 +576,39 @@ class WarmWorkerTests(unittest.TestCase):
         migrated = json.loads(path.read_bytes())
         for key in ("mode", "variant", "flavour", "colours", "windowsSurfaceTint"):
             self.assertEqual(migrated[key], applied[key])
+        self._close(worker)
+
+    def test_preview_takes_the_shell_mode_and_matches_the_faithful_roles(self):
+        image = _image(self.directory, "mode.jpg", (720, 480))
+        worker = self._start()
+        preview = self._request(worker, ["preview-wallpaper", "--image", str(image), "--mode", "light"])
+        self.assertTrue(preview["ok"], preview)
+        self.assertEqual(preview["mode"], "light")
+        self.assertTrue(preview["windowsFaithful"])
+        applied = self._request(worker, ["apply-wallpaper", "--image", str(image), "--mode", "light"])
+        self.assertEqual((applied["mode"], applied["variant"]), (preview["mode"], preview["variant"]))
+        self.assertEqual(applied["windowsFaithful"], preview["windowsFaithful"])
+        self.assertEqual(json.loads((self.profile / "state" / "caelestia" / "scheme.json").read_bytes())["windowsFaithful"],
+                         applied["windowsFaithful"])
+        self._close(worker)
+
+    def test_list_adds_faithful_roles_to_an_older_palette(self):
+        image = _image(self.directory, "older.jpg", (720, 480))
+        worker = self._start()
+        applied = self._request(worker, [
+            "apply-wallpaper", "--image", str(image), "--mode", "dark", "--variant", "content",
+        ])
+        self._close(worker)
+        path = self.profile / "state" / "caelestia" / "scheme.json"
+        older = json.loads(path.read_bytes())
+        older.pop("windowsFaithful")
+        path.write_text(json.dumps(older), encoding="utf-8")
+
+        worker = self._start()
+        self.assertTrue(self._request(worker, ["list"])["ok"])
+        upgraded = json.loads(path.read_bytes())
+        for key in ("mode", "variant", "flavour", "colours", "windowsSurfaceTint", "windowsFaithful"):
+            self.assertEqual(upgraded[key], applied[key])
         self._close(worker)
 
     def test_worker_survives_a_failed_request(self):

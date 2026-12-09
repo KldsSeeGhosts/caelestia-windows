@@ -54,7 +54,7 @@ to every display. There is no automatic retry or rollback of engine selections.
 
 ## Dynamic colours
 
-There is one shell-wide colour scheme, not one per display. Applying a local
+There is one shell-wide colour scheme, not one per display; per-display colours are planned separately. Applying a local
 wallpaper updates dynamic colours without a shell reload, including a pick for
 just one display. Existing profiles also follow wallpaper changes made in Windows.
 At startup or when the selected display disconnects, the shell falls back to
@@ -71,10 +71,44 @@ a wallpaper previews its dynamic colours without changing the saved wallpaper,
 palette, or colours exported to other apps. Closing the picker restores the
 applied colours. Cloud placeholders do not preview until opened.
 
-Dynamic themes use the upstream palette by default. Enable **Tint backgrounds**
-under **Wallpaper & style** to use more wallpaper colour in shell backgrounds
-and containers. This is `windows.wallpaperSurfaceTint` in `shell.json` and
-does not change accent or text colours.
+## Colour style
+
+**Colour style** under **Wallpaper & style** picks how a wallpaper becomes
+colours. It is `windows.colours.style` in `shell.json`.
+
+- **Faithful** (the default) takes up to three distinct accents from the picture
+  and tints backgrounds with its most common hue, so a teal and orange wallpaper
+  gives teal and orange accents, not one pastel. Text keeps at least 4.5:1
+  contrast. Grey or nearly grey wallpapers, the monochrome and neutral variants,
+  and the hard flavour fall back to Material.
+- **Material** is the upstream palette from one seed colour. Picking a variant
+  in the launcher switches to Material, since the variant only shapes Material
+  colours. **Tint backgrounds** (`windows.wallpaperSurfaceTint`) then puts more
+  wallpaper colour in backgrounds and containers without changing accent or
+  text colours.
+
+Both styles are written to the saved palette, so switching style repaints at
+once without regenerating. Palettes saved before this change gain Faithful
+colours the next time the scheme list is read.
+
+## Light, dark and auto
+
+**Theme** under **Wallpaper & style** is Light, Dark or Auto
+(`windows.colours.mode`). Picking Light or Dark there or with `> light` and
+`> dark` in the launcher turns Auto off. Auto switches by
+(`windows.colours.source`):
+
+- **Wallpaper brightness** (`wallpaper`, the default): the smart scheme decides
+  from the picture, as before. This needs **Smart scheme** under Services.
+- **Sunrise and sunset** (`sun`): uses the weather location, or the IP lookup
+  weather uses when none is set. Without a location it uses the set times.
+- **Set times** (`schedule`): light from `windows.colours.light` until
+  `windows.colours.dark`, `"07:00"` and `"19:00"` by default. The page steps
+  whole hours; `shell.json` takes any `HH:MM`, and the window may cross midnight.
+- **Windows setting** (`windows`): follows Windows' app mode.
+
+Auto checks the clock every minute and only changes wallpaper (dynamic)
+colours. Named schemes keep their own mode.
 
 ## Owner acceptance
 

@@ -415,6 +415,8 @@
   "windows/shell/adapters/services/Glazier.qml": "services/Glazier.qml",
   "windows/shell/adapters/services/Recorder.qml": "services/Recorder.qml",
   "windows/shell/adapters/services/SchemeGenerator.qml": "services/SchemeGenerator.qml",
+  "windows/shell/adapters/services/ThemeMode.qml": "services/ThemeMode.qml",
+  "windows/shell/adapters/services/ThemeModeLogic.js": "services/ThemeModeLogic.js",
   "windows/shell/adapters/services/ThemeTokens.qml": "services/ThemeTokens.qml",
   "windows/shell/adapters/services/Time.qml": "services/Time.qml",
   "windows/shell/adapters/services/TransparentPalette.qml": "services/TransparentPalette.qml",

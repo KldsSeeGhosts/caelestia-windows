@@ -23,6 +23,7 @@ import argparse
 import contextlib
 import hashlib
 import json
+import math
 import os
 import shutil
 import sys
@@ -86,6 +87,7 @@ with contextlib.redirect_stdout(sys.stderr):
         wallpaper_thumbnail_path,
         wallpapers_cache_dir,
     )
+    from caelestia.utils.paths import compute_hash, scheme_cache_dir  # noqa: E402
     from caelestia.utils.scheme import (  # noqa: E402
         Scheme,
         get_scheme,
@@ -95,7 +97,12 @@ with contextlib.redirect_stdout(sys.stderr):
         scheme_variants,
     )
     import caelestia.utils.material.score as _score_module  # noqa: E402
+    from caelestia.utils.colourfulness import get_variant as _colourfulness_variant  # noqa: E402
+    from materialyoucolor.dynamiccolor.dynamic_scheme import DynamicScheme  # noqa: E402
+    from materialyoucolor.dynamiccolor.material_dynamic_colors import MaterialDynamicColors  # noqa: E402
+    from materialyoucolor.dynamiccolor.variant import Variant  # noqa: E402
     from materialyoucolor.hct import Hct  # noqa: E402
+    from materialyoucolor.palettes.tonal_palette import TonalPalette  # noqa: E402
     from materialyoucolor.quantize import QuantizeCelebi  # noqa: E402
 
 
@@ -197,7 +204,137 @@ def _surface_tint(colours: dict[str, str], variant: str) -> dict[str, str]:
     return result
 
 
-def _palette_data(scheme: Scheme) -> dict:
+# Bump when the way Faithful picks its sources changes, so cached sources are
+# not reused. Role mapping runs on every generation and needs no bump.
+_FAITHFUL_VERSION = 1
+
+
+def _hue_distance(a: float, b: float) -> float:
+    distance = abs(a - b) % 360
+    return min(distance, 360 - distance)
+
+
+def _faithful_sources(thumb: Path) -> dict | None:
+    """Pick the Faithful palette sources from a wallpaper thumbnail.
+
+    Material's TonalSpot keeps one seed at a fixed low chroma, rotates the
+    tertiary hue away from it and tints the surfaces with that seed. Faithful
+    keeps what the picture shows instead: up to three accents taken from the
+    picture itself, at a chroma close to theirs, and surfaces tinted by the hue
+    that covers most of the picture. Returns None for a near-grey picture,
+    whose Material palette is already faithful to it.
+    """
+    with Image.open(thumb) as img, img.convert("RGB") as rgb:
+        if _colourfulness_variant(rgb) == "neutral":
+            return None
+        get_pixels = getattr(rgb, "get_flattened_data", None) or rgb.getdata
+        pixels = list(get_pixels())
+    quantized = QuantizeCelebi(pixels, 128)
+    total = sum(quantized.values()) or 1
+    candidates = [(Hct.from_int(argb), count / total) for argb, count in quantized.items()]
+
+    # The same ranking Material uses for its seed, on the same pixels, so
+    # primary keeps its hue in both styles.
+    seed = _score_module.Score.score(quantized)
+    accents = [seed]
+    ranked = sorted(
+        candidates,
+        key=lambda item: item[1] * 70 + (item[0].chroma - 48) * (0.3 if item[0].chroma > 48 else 0.1),
+        reverse=True,
+    )
+    for colour, share in ranked:
+        if len(accents) == 3:
+            break
+        if (colour.chroma >= 14 and colour.tone > 15 and share > 0.004
+                and all(_hue_distance(colour.hue, accent.hue) >= 40 for accent in accents)):
+            accents.append(colour)
+
+    # Surfaces follow the hue family that covers the most of the picture,
+    # in 20 degree buckets, averaged on the colour wheel.
+    coverage: dict[int, float] = {}
+    for colour, share in candidates:
+        if colour.chroma >= 4:
+            bucket = int(colour.hue) // 20
+            coverage[bucket] = coverage.get(bucket, 0) + share
+    if coverage:
+        bucket = max(coverage, key=coverage.get)
+        family = [(c, s) for c, s in candidates if c.chroma >= 4 and int(c.hue) // 20 == bucket]
+        weight = sum(s for _, s in family)
+        x = sum(math.cos(math.radians(c.hue)) * s for c, s in family)
+        y = sum(math.sin(math.radians(c.hue)) * s for c, s in family)
+        dominant_hue = math.degrees(math.atan2(y, x)) % 360
+        dominant_chroma = sum(c.chroma * s for c, s in family) / weight
+    else:
+        dominant_hue, dominant_chroma = seed.hue, 0.0
+    return {
+        "accents": [[a.hue, a.chroma] for a in accents],
+        "dominant": [dominant_hue, dominant_chroma],
+    }
+
+
+def _faithful_colours(sources: dict, mode: str) -> dict[str, str]:
+    accents = sources["accents"]
+    primary_hue, primary_chroma = accents[0]
+    dominant_hue, dominant_chroma = sources["dominant"]
+    # Tertiary is the contrasting accent, so it takes the picture's second
+    # colour. Material rotates tertiary 60 degrees from the seed, which shows a
+    # colour the picture does not have; with one accent Faithful falls back to
+    # the background's hue family if it differs, and otherwise stays close to
+    # primary. Secondary is a muted companion: the third colour when there is
+    # one, else primary's own hue, as in Material.
+    if len(accents) > 1:
+        tertiary = accents[1]
+    elif _hue_distance(dominant_hue, primary_hue) >= 40 and dominant_chroma >= 8:
+        tertiary = [dominant_hue, dominant_chroma]
+    else:
+        tertiary = [(primary_hue + 20) % 360, 28]
+    secondary = accents[2] if len(accents) > 2 else [primary_hue, 24]
+    neutral_chroma = min(max(dominant_chroma * 0.3, 6), 18)
+    scheme = DynamicScheme(
+        source_color_hct=Hct.from_hct(primary_hue, primary_chroma, 50),
+        variant=Variant.CONTENT,
+        contrast_level=0.0,
+        is_dark=mode != "light",
+        primary_palette=TonalPalette.from_hue_and_chroma(primary_hue, min(max(primary_chroma, 40), 72)),
+        secondary_palette=TonalPalette.from_hue_and_chroma(secondary[0], min(max(secondary[1] * 0.7, 20), 40)),
+        tertiary_palette=TonalPalette.from_hue_and_chroma(tertiary[0], min(max(tertiary[1], 28), 56)),
+        neutral_palette=TonalPalette.from_hue_and_chroma(dominant_hue, neutral_chroma),
+        neutral_variant_palette=TonalPalette.from_hue_and_chroma(dominant_hue, neutral_chroma + 4),
+    )
+    colours = {}
+    for colour in MaterialDynamicColors().all_colors:
+        colours[colour.name] = colour.get_hct(scheme)
+    for name in ("primary", "secondary", "tertiary", "neutral"):
+        if f"{name}PaletteKeyColor" in colours:
+            colours[f"{name}_paletteKeyColor"] = colours[f"{name}PaletteKeyColor"]
+    if "neutralVariantPaletteKeyColor" in colours:
+        colours["neutral_variant_paletteKeyColor"] = colours["neutralVariantPaletteKeyColor"]
+    return {name: f"{hct.to_int() & 0xffffff:06x}" for name, hct in colours.items()}
+
+
+def _faithful(thumb: Path | None, scheme: Scheme) -> dict[str, str]:
+    """The Faithful style's colour roles for a dynamic scheme.
+
+    Kept beside the upstream palette, like the surface tint, so the shell can
+    switch style without another generation. Empty when the user chose a
+    grey variant, for a near-grey picture, and for the hard flavour, whose
+    darker surfaces are its own look; the shell then shows Material colours.
+    """
+    if thumb is None or scheme.variant in {"neutral", "monochrome"} or scheme.flavour == "hard":
+        return {}
+    cache = scheme_cache_dir / compute_hash(thumb) / f"windows-faithful-v{_FAITHFUL_VERSION}.json"
+    try:
+        sources = json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        sources = _faithful_sources(thumb)
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        cache.write_text(json.dumps(sources), encoding="utf-8")
+    if not sources:
+        return {}
+    return _faithful_colours(sources, scheme.mode)
+
+
+def _palette_data(scheme: Scheme, thumb: Path | None = None) -> dict:
     data = {
         "name": scheme.name,
         "flavour": scheme.flavour,
@@ -207,10 +344,15 @@ def _palette_data(scheme: Scheme) -> dict:
     }
     if scheme.name == "dynamic":
         data["windowsSurfaceTint"] = _surface_tint(scheme.colours, scheme.variant)
+        # Committed palettes come from the seeded thumbnail; a preview names its own.
+        if thumb is None and wallpaper_thumbnail_path.is_file():
+            thumb = wallpaper_thumbnail_path
+        data["windowsFaithful"] = _faithful(thumb, scheme)
     return data
 
 
-def _save_scheme(name: str, flavour: str | None, mode: str | None, variant: str | None) -> Scheme:
+def _save_scheme(name: str, flavour: str | None, mode: str | None, variant: str | None,
+                 thumb: Path | None = None) -> Scheme:
     # Mutate the process-global Scheme rather than constructing a second one:
     # upstream get_colours_for_image() resolves its scheme through get_scheme(),
     # so a throwaway object would generate colours for the stale global fields.
@@ -222,7 +364,7 @@ def _save_scheme(name: str, flavour: str | None, mode: str | None, variant: str 
     scheme._variant = variant
     scheme._update_colours()
     scheme_path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_dump(scheme_path, _palette_data(scheme))
+    atomic_dump(scheme_path, _palette_data(scheme, thumb))
     return scheme
 
 
@@ -273,11 +415,13 @@ def _current_wallpaper() -> Path | None:
 
 
 def _wallpaper_options(thumb: Path, current: Scheme, mode: str | None, variant: str | None, smart: bool) -> tuple[str, str]:
-    if smart and not mode and not variant:
+    # The shell's Light, Dark and Auto setting passes a mode; smart scheme then
+    # still picks the variant. Without one, smart scheme picks both, as upstream.
+    if smart and not variant:
         from caelestia.utils.wallpaper import get_smart_opts
         # The same cached first frame feeds both smart mode and quantization.
         options = get_smart_opts(thumb, thumb.parent)
-        mode = options.get("mode")
+        mode = mode or options.get("mode")
         variant = options.get("variant")
     return mode or current.mode, variant or current.variant
 
@@ -295,7 +439,7 @@ def apply_wallpaper(image: Path, flavour: str | None, mode: str | None, variant:
     _seed_wallpaper(thumb)
     current = get_scheme()
     mode, variant = _wallpaper_options(thumb, current, mode, variant, smart)
-    scheme = _save_scheme("dynamic", flavour or current.flavour, mode, variant)
+    scheme = _save_scheme("dynamic", flavour or current.flavour, mode, variant, thumb)
     # Do not mark an image as the saved palette's source until it generated
     # successfully. Both state files live beside the seeded thumbnail.
     wallpaper_path_path.write_text(str(image), encoding="utf-8")
@@ -310,7 +454,7 @@ def _read_scheme_state() -> dict | None:
         return None
 
 
-def preview_wallpaper(image: Path, smart: bool) -> dict:
+def preview_wallpaper(image: Path, smart: bool, mode: str | None = None) -> dict:
     from caelestia.utils.material import get_colours_for_image
 
     image = _wallpaper_file(image)
@@ -318,11 +462,11 @@ def preview_wallpaper(image: Path, smart: bool) -> dict:
     # get_scheme() can create a default scheme. Preview only reads committed
     # state and uses per-image caches; it never seeds the active thumbnail.
     current = Scheme(_read_scheme_state())
-    mode, variant = _wallpaper_options(thumb, current, None, None, smart)
+    mode, variant = _wallpaper_options(thumb, current, mode, None, smart)
     name, flavour, mode, variant = _validated("dynamic", current.flavour, mode, variant, current.variant)
     scheme = Scheme({"name": name, "flavour": flavour, "mode": mode, "variant": variant, "colours": {}})
     scheme._colours = get_colours_for_image(thumb, scheme)
-    return {"ok": True, **_palette_data(scheme)}
+    return {"ok": True, **_palette_data(scheme, thumb)}
 
 
 def set_properties(
@@ -363,9 +507,11 @@ def set_properties(
 
 def list_schemes() -> dict:
     current = get_scheme()
-    if current.name == "dynamic" and "windowsSurfaceTint" not in (_read_scheme_state() or {}):
-        # Earlier Windows builds saved the tint into the base roles. Recover
-        # the upstream colours without changing the saved variant or mode.
+    state = _read_scheme_state() or {}
+    if current.name == "dynamic" and ("windowsSurfaceTint" not in state or "windowsFaithful" not in state):
+        # Earlier Windows builds saved the tint into the base roles, and
+        # palettes saved before the Faithful style lack its roles. Regenerate
+        # them without changing the saved variant or mode.
         source = _current_wallpaper()
         if source is not None:
             try:
@@ -418,6 +564,7 @@ def _parser() -> argparse.ArgumentParser:
     preview_parser = commands.add_parser("preview-wallpaper")
     preview_parser.add_argument("--image", required=True)
     preview_parser.add_argument("--smart", choices=["0", "1"], default="1")
+    preview_parser.add_argument("--mode", choices=["light", "dark"])
 
     set_parser = commands.add_parser("set")
     set_parser.add_argument("--name")
@@ -447,7 +594,7 @@ def _dispatch(args: argparse.Namespace) -> dict:
             Path(args.image), args.flavour, args.mode, args.variant, args.smart == "1",
         ))
     if args.command == "preview-wallpaper":
-        return preview_wallpaper(Path(args.image), args.smart == "1")
+        return preview_wallpaper(Path(args.image), args.smart == "1", args.mode)
     if args.command == "set":
         return _describe(set_properties(
             args.name, args.flavour, args.mode, args.variant,
