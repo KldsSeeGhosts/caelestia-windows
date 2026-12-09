@@ -1,0 +1,159 @@
+import QtQuick
+import Quickshell
+import Caelestia.Config
+import qs.components
+import qs.services
+import qs.utils
+import "WallpaperPickerLogic.js" as Logic
+
+// One wallpaper in the picker grid: a 16:9 thumbnail, its name, a Wallpaper
+// Engine badge and, when a display already shows it, an "On Display N" chip.
+// Hover only reports the pointer; it never scrolls the grid.
+Item {
+    id: root
+
+    required property var modelData
+    required property bool highlighted
+    property string marker: ""
+
+    signal pointed()
+    signal unpointed()
+    signal clicked()
+    signal activated()
+
+    objectName: "wallpaperPickerTile"
+    Accessible.role: Accessible.ListItem
+    Accessible.selectable: true
+    Accessible.selected: highlighted
+    Accessible.name: Logic.entryTitle(root.modelData) + (root.marker ? ", " + root.marker : "")
+    Accessible.onPressAction: root.clicked()
+
+    StyledRect {
+        id: frame
+
+        anchors.fill: parent
+        anchors.margins: Tokens.spacing.extraSmall
+        radius: Tokens.rounding.large
+        color: root.highlighted ? Colours.tPalette.m3surfaceContainerHighest : "transparent"
+        border.width: root.highlighted ? 2 : 0
+        border.color: Colours.palette.m3primary
+    }
+
+    ClipRect {
+        id: image
+
+        x: frame.x + Tokens.padding.small
+        y: frame.y + Tokens.padding.small
+        width: frame.width - Tokens.padding.small * 2
+        height: Math.max(0, Math.min(width * 9 / 16, frame.height - label.implicitHeight - Tokens.padding.small * 2 - Tokens.spacing.extraSmall))
+        radius: Tokens.rounding.medium
+        color: Colours.tPalette.m3surfaceContainer
+
+        MaterialIcon {
+            anchors.centerIn: parent
+            visible: thumbnail.status !== Image.Ready
+            text: Logic.isEngine(root.modelData) ? "animated_images" : "image"
+            color: Colours.tPalette.m3outline
+            fontStyle: Tokens.font.icon.large
+        }
+
+        Image {
+            id: thumbnail
+
+            objectName: "wallpaperPickerThumbnail"
+            anchors.fill: parent
+            // Paths.absolutePath percent-encodes each segment, so '#' and '%'
+            // in a wallpaper name cannot truncate the file URL. A cloud
+            // placeholder shows no thumbnail, so browsing never downloads it.
+            source: Paths.absolutePath(Logic.thumbnailPath(root.modelData))
+            asynchronous: true
+            cache: true
+            sourceSize: {
+                const dpr = (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1;
+                return Qt.size(width * dpr, height * dpr);
+            }
+            fillMode: Image.PreserveAspectCrop
+        }
+
+        StyledRect {
+            id: engineBadge
+
+            visible: Logic.isEngine(root.modelData)
+            anchors.left: parent.left
+            anchors.top: parent.top
+            anchors.margins: Tokens.spacing.small
+            implicitWidth: badgeLabel.implicitWidth + Tokens.padding.small * 2
+            implicitHeight: badgeLabel.implicitHeight + Tokens.padding.extraSmall
+            radius: Tokens.rounding.small
+            color: Qt.alpha(Colours.palette.m3scrim, 0.62)
+
+            StyledText {
+                id: badgeLabel
+
+                anchors.centerIn: parent
+                text: "WE"
+                color: "white"
+                font: Tokens.font.label.small
+            }
+        }
+
+        StyledRect {
+            id: markerChip
+
+            visible: root.marker !== ""
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: Tokens.spacing.small
+            implicitWidth: markerRow.implicitWidth + Tokens.padding.small * 2
+            implicitHeight: markerRow.implicitHeight + Tokens.padding.extraSmall
+            radius: Tokens.rounding.full
+            color: Colours.palette.m3primary
+
+            Row {
+                id: markerRow
+
+                anchors.centerIn: parent
+                spacing: Tokens.spacing.extraSmall / 2
+
+                MaterialIcon {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "check"
+                    color: Colours.palette.m3onPrimary
+                    fontStyle: Tokens.font.icon.small
+                }
+
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.marker
+                    color: Colours.palette.m3onPrimary
+                    font: Tokens.font.label.small
+                }
+            }
+        }
+    }
+
+    StyledText {
+        id: label
+
+        anchors.top: image.bottom
+        anchors.topMargin: Tokens.spacing.extraSmall
+        anchors.left: image.left
+        anchors.right: image.right
+        elide: Text.ElideRight
+        renderType: Text.QtRendering
+        text: Logic.entryTitle(root.modelData)
+        color: root.highlighted ? Colours.palette.m3onSurface : Colours.palette.m3onSurfaceVariant
+        font: Tokens.font.label.medium
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        onEntered: root.pointed()
+        onPositionChanged: root.pointed()
+        onExited: root.unpointed()
+        onClicked: root.clicked()
+        onDoubleClicked: root.activated()
+    }
+}

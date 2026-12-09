@@ -102,6 +102,7 @@ Available Caelestia global shortcut names:
 | `caelestia:showall` | Toggle launcher, dashboard, OSD, and utilities together | `daemons/Shortcuts.qml` |
 | `caelestia:clearNotifs` | Close all active notifications | `services/Notifs.qml` |
 | `caelestia:clipboard` | Open or close the Windows clipboard history picker | `modules/clipboard/ClipboardOverlay.qml` |
+| `caelestia:wallpaperPicker` | Open or close the full-screen wallpaper picker | `modules/wallpaperpicker/WallpaperPicker.qml` |
 | `caelestia:toggleDnd` | Toggle Do Not Disturb | `services/Notifs.qml` |
 | `caelestia:mediaToggle` | Play/pause active GSMTC media player | `services/Players.qml` |
 | `caelestia:mediaPrev` | Previous track | `services/Players.qml` |
@@ -270,6 +271,22 @@ $runtime = Join-Path $prefix ("versions\" + (Get-Content "$prefix\install.json" 
 
 Calling the prefix root's `qs.exe -p "$prefix\shell"` instead reports "No running
 instances", because the running shell's path is the version directory.
+
+`caelestia:wallpaperPicker` also ships with **no default key**. The launcher's
+Wallpaper action opens the same picker, and the `> wallpaper` strip has a
+**Browse all** button that opens it with the strip's search text. The picker
+lists local images and Wallpaper Engine projects together, previews the
+highlighted wallpaper and its shell colours, and, with more than one display,
+lets you choose which display the next pick applies to (Tab and Shift+Tab step
+through the displays). It applies through the same wallpaper service as the
+launcher and Nexus. Its IPC target works like the clipboard's:
+
+```powershell
+& "$runtime\qs.exe" -p "$runtime\shell" ipc call wallpaperPicker toggle
+& "$runtime\qs.exe" -p "$runtime\shell" ipc call wallpaperPicker open
+& "$runtime\qs.exe" -p "$runtime\shell" ipc call wallpaperPicker close
+& "$runtime\qs.exe" -p "$runtime\shell" ipc call wallpaperPicker state
+```
 
 ## Routing: RegisterHotKey or the keyboard hook
 

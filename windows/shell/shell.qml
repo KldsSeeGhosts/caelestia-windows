@@ -23,6 +23,7 @@ import qs.modules.clipboard
 import qs.modules.launcher.services
 import qs.modules.nexus as Nexus
 import qs.modules.tiling
+import qs.modules.wallpaperpicker
 import qs.modules.windowinfo as WindowInfoModule
 import qs.ipc
 
@@ -75,6 +76,12 @@ ShellRoot {
     // Windows' own clipboard history behind the Caelestia picker. Gated by
     // windows.clipboard.enabled; smoke never opens it or reads the history.
     ClipboardOverlay {
+        interactionEnabled: !root.smoke
+    }
+
+    // The full-screen wallpaper picker. Its content is built on first open,
+    // and smoke never opens it.
+    WallpaperPicker {
         interactionEnabled: !root.smoke
     }
 
