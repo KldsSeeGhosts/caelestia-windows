@@ -415,20 +415,26 @@ if (($attributes -band [IO.FileAttributes]::Hidden) -ne 0) {
         check(source.visible && source.active.text === Tr.tr("Wallpaper brightness"), "Auto shows the wallpaper source");
         check(!light.visible && !dark.visible, "wallpaper brightness has no schedule");
         check(style.visible && style.active.text === Tr.tr("Faithful") && !tint.visible, "Faithful hides Tint backgrounds");
+        check(theme.first && !theme.last && source.last && style.first && style.last,
+            "the last visible row of each group takes the rounded bottom corners");
 
         source.selected(source.menuItems[1]);
         check(light.visible && dark.visible, "Set times shows both schedule controls");
+        check(!source.last && dark.last, "the schedule rows close the theme group");
         light.moved(8);
         dark.moved(8);
+        check(light.subtext !== "" && light.subtext === dark.subtext, "the steppers show the saved time");
         check(light.value === 8 && dark.value === 8 && theme.subtext === Tr.tr("Light all day"),
             "equal times are displayed as an all-day light schedule");
         theme.selected(theme.menuItems[1]);
         check(theme.active.text === Tr.tr("Dark") && !source.visible && !light.visible && !dark.visible,
             "a fixed theme hides the Auto controls");
+        check(theme.last, "a fixed theme is a single rounded row");
         theme.selected(theme.menuItems[2]);
         check(source.visible && light.visible && dark.visible, "Auto restores the chosen schedule");
         style.selected(style.menuItems[1]);
-        check(style.active.text === Tr.tr("Material") && tint.visible, "Material shows Tint backgrounds");
+        check(style.active.text === Tr.tr("Material") && tint.visible && !style.last && tint.last,
+            "Material shows Tint backgrounds as the last row");
         style.selected(style.menuItems[0]);
         check(!tint.visible, "switching back to Faithful hides Tint backgrounds");
         GlobalConfig.windows = previous;

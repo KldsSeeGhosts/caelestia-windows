@@ -130,15 +130,15 @@ PageBase {
             }
         }
 
-        // Light, Dark and Auto, and how much of the wallpaper the colours keep.
-        // Settings: GlobalConfig.windows.colours (ThemeModeLogic.js).
+        // Light, Dark and Auto. Settings: GlobalConfig.windows.colours
+        // (ThemeModeLogic.js). The Auto rows join the group only when they
+        // apply, so the last visible row takes the rounded bottom corners.
         ColumnLayout {
             id: theme
 
             readonly property var settings: Colours.themeSettings
             readonly property bool auto: settings.mode === "auto"
             readonly property bool schedule: auto && settings.source === "schedule"
-            readonly property bool material: settings.style === "material"
             readonly property list<MenuItem> modeItems: [
                 MenuItem { text: Tr.tr("Light") },
                 MenuItem { text: Tr.tr("Dark") },
@@ -148,14 +148,10 @@ PageBase {
             readonly property list<MenuItem> sourceItems: [
                 MenuItem { text: Tr.tr("Sunrise and sunset") },
                 MenuItem { text: Tr.tr("Set times") },
-                MenuItem { text: Tr.tr("Windows setting") },
+                MenuItem { text: Tr.tr("Windows app mode") },
                 MenuItem { text: Tr.tr("Wallpaper brightness") }
             ]
             readonly property var sources: ["sun", "schedule", "windows", "wallpaper"]
-            readonly property list<MenuItem> styleItems: [
-                MenuItem { text: Tr.tr("Faithful") },
-                MenuItem { text: Tr.tr("Material") }
-            ]
 
             function clock(minutes: real): string {
                 const date = new Date(2000, 0, 1, 0, Math.round(minutes));
@@ -167,28 +163,30 @@ PageBase {
             }
 
             function modeSubtext(): string {
+                const named = Colours.scheme !== "" && Colours.scheme !== "dynamic";
                 if (!auto)
-                    return Colours.scheme === "dynamic" || Colours.scheme === ""
-                        ? "" : Tr.tr("Named schemes keep the mode you pick");
-                if (Colours.scheme !== "" && Colours.scheme !== "dynamic")
-                    return Tr.tr("Auto follows wallpaper colours only");
+                    return named ? Tr.tr("Named schemes keep the mode you pick") : "";
+                if (named)
+                    return Tr.tr("Only wallpaper colours switch automatically");
                 const window = ThemeMode.lightWindow;
                 switch (settings.source) {
                 case "sun":
                     if (window.polar)
-                        return window.polar === "light" ? Tr.tr("The sun stays up today") : Tr.tr("The sun stays down today");
+                        return window.polar === "light"
+                            ? Tr.tr("Light all day while the sun stays up")
+                            : Tr.tr("Dark all day while the sun stays down");
                     return window.fromSun
-                        ? Tr.tr("Light from sunrise at %1 to sunset at %2").arg(clock(window.light)).arg(clock(window.dark))
-                        : Tr.tr("Light from %1 to %2 until the weather location is known").arg(clock(window.light)).arg(clock(window.dark));
+                        ? Tr.tr("Sunrise %1, sunset %2").arg(clock(window.light)).arg(clock(window.dark))
+                        : Tr.tr("No location yet, light from %1 to %2").arg(clock(window.light)).arg(clock(window.dark));
                 case "schedule":
                     return window.light === window.dark ? Tr.tr("Light all day")
                         : Tr.tr("Light from %1 to %2").arg(clock(window.light)).arg(clock(window.dark));
                 case "windows":
-                    return Tr.tr("Follows the app mode in Windows' colour settings");
+                    return Tr.tr("Follows the app mode in Windows Settings");
                 default:
                     return GlobalConfig.services.smartScheme
                         ? Tr.tr("Light for bright wallpapers, dark for dim ones")
-                        : Tr.tr("Turn on Smart scheme in Services to choose by brightness");
+                        : Tr.tr("Needs Smart colour scheme in Services");
                 }
             }
 
@@ -197,6 +195,7 @@ PageBase {
 
             SelectRow {
                 first: true
+                last: !theme.auto
                 label: Tr.tr("Theme")
                 subtext: theme.modeSubtext()
                 menuItems: theme.modeItems
@@ -211,15 +210,18 @@ PageBase {
             }
             SelectRow {
                 visible: theme.auto
+                last: !theme.schedule
                 label: Tr.tr("Switch by")
                 menuItems: theme.sourceItems
                 active: theme.sourceItems[theme.sources.indexOf(theme.settings.source)]
                 onSelected: item => Colours.setThemeSetting("source", theme.sources[theme.sourceItems.indexOf(item)])
             }
+            // The steppers move whole hours; the subtext shows the saved time,
+            // which shell.json may set to any minute.
             StepperRow {
                 visible: theme.schedule
                 label: Tr.tr("Light from")
-                subtext: Tr.tr("Hour of the day")
+                subtext: theme.clock(theme.settings.light)
                 value: Math.floor(theme.settings.light / 60)
                 from: 0
                 to: 23
@@ -228,29 +230,46 @@ PageBase {
             }
             StepperRow {
                 visible: theme.schedule
+                last: true
                 label: Tr.tr("Dark from")
-                subtext: Tr.tr("Hour of the day")
+                subtext: theme.clock(theme.settings.dark)
                 value: Math.floor(theme.settings.dark / 60)
                 from: 0
                 to: 23
                 stepSize: 1
                 onMoved: v => Colours.setThemeSetting("dark", theme.hour(v))
             }
+        }
+
+        // How much of the wallpaper the colours keep.
+        ColumnLayout {
+            id: colourStyle
+
+            readonly property bool material: Colours.themeSettings.style === "material"
+            readonly property list<MenuItem> styleItems: [
+                MenuItem { text: Tr.tr("Faithful") },
+                MenuItem { text: Tr.tr("Material") }
+            ]
+
+            Layout.fillWidth: true
+            spacing: Tokens.spacing.extraSmall / 2
+
             SelectRow {
-                last: !theme.material
+                first: true
+                last: !colourStyle.material
                 label: Tr.tr("Colour style")
-                subtext: theme.material
+                subtext: colourStyle.material
                     ? Tr.tr("Material You colours from one wallpaper colour")
                     : Tr.tr("Accents and backgrounds from the wallpaper itself")
-                menuItems: theme.styleItems
-                active: theme.material ? theme.styleItems[1] : theme.styleItems[0]
-                onSelected: item => Colours.setColourStyle(item === theme.styleItems[1] ? "material" : "faithful")
+                menuItems: colourStyle.styleItems
+                active: colourStyle.styleItems[colourStyle.material ? 1 : 0]
+                onSelected: item => Colours.setColourStyle(item === colourStyle.styleItems[1] ? "material" : "faithful")
             }
             ToggleRow {
-                visible: theme.material
+                visible: colourStyle.material
                 last: true
                 text: Tr.tr("Tint backgrounds")
-                subtext: Tr.tr("Use more of the wallpaper colour in dynamic themes")
+                subtext: Tr.tr("More wallpaper colour in backgrounds and containers")
                 checked: Colours.tintWallpaperSurfaces
                 onToggled: Colours.setWallpaperSurfaceTint(checked)
             }

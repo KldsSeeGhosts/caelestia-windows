@@ -148,6 +148,12 @@ test("the shell wires the setting into colours, the generator and settings", () 
     for (const label of ["Theme", "Switch by", "Light from", "Dark from", "Colour style", "Tint backgrounds"])
         assert.ok(page.includes(`Tr.tr("${label}")`), label);
     assert.doesNotMatch(page, /Tr\.tr\("Dark theme"\)/, "the old toggle is replaced");
+
+    const guide = read("windows/docs/wallpaper-displays.md");
+    for (const source of ["Sunrise and sunset", "Set times", "Windows app mode", "Wallpaper brightness"]) {
+        assert.ok(page.includes(`Tr.tr("${source}")`), source);
+        assert.ok(guide.includes(`**${source}**`), `the guide names ${source}`);
+    }
 });
 
 test("the scheme bridge saves Faithful roles beside the upstream palette", () => {

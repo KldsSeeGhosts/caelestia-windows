@@ -99,13 +99,14 @@ colours the next time the scheme list is read.
 (`windows.colours.source`):
 
 - **Wallpaper brightness** (`wallpaper`, the default): the smart scheme decides
-  from the picture, as before. This needs **Smart scheme** under Services.
+  from the picture, as before. This needs **Smart colour scheme** under Services.
 - **Sunrise and sunset** (`sun`): uses the weather location, or the IP lookup
   weather uses when none is set. Without a location it uses the set times.
 - **Set times** (`schedule`): light from `windows.colours.light` until
   `windows.colours.dark`, `"07:00"` and `"19:00"` by default. The page steps
-  whole hours; `shell.json` takes any `HH:MM`, and the window may cross midnight.
-- **Windows setting** (`windows`): follows Windows' app mode.
+  whole hours and shows the saved time; `shell.json` takes any `HH:MM`. The
+  window may cross midnight, and equal times mean light all day.
+- **Windows app mode** (`windows`): follows the app mode in Windows Settings.
 
 Auto checks the clock every minute and only changes wallpaper (dynamic)
 colours. Named schemes keep their own mode.
