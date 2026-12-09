@@ -158,22 +158,22 @@ test("the shell hosts one picker, disabled during smoke", () => {
     assert.match(shell, /WallpaperPicker \{\s*interactionEnabled: !root\.smoke\s*\}/);
 });
 
-test("the launcher's Wallpaper action and Browse all open the picker through the wallpaper service", () => {
+test("the launcher opens the picker through the service and closes on activation", () => {
     const service = read("windows/shell/adapters/services/Wallpapers.qml");
-    assert.match(service, /signal pickerRequested\(var screen, string search\)/);
-    assert.match(service, /function openPicker\(screen, search\): void \{\s*root\.pickerRequested\(screen \?\? null, String\(search \?\? ""\)\);/);
+    assert.match(service, /signal pickerRequested\(var screen, string search, var afterActivation\)/);
+    assert.match(service, /function openPicker\(screen, search, afterActivation\): void \{\s*root\.pickerRequested\(screen \?\? null, String\(search \?\? ""\), afterActivation\);/);
 
     const actions = read("windows/shell/adapters/modules/launcher/services/Actions.qml");
-    assert.match(actions, /command\[0\] === "autocomplete" && command\[1\] === "wallpaper"\) \{[^}]*list\.screenState\.launcher = false;\s*Wallpapers\.openPicker\(screen, ""\);/);
+    assert.match(actions, /command\[0\] === "autocomplete" && command\[1\] === "wallpaper"\) \{[^}]*Wallpapers\.openPicker\(screen, "", \(\) => \{\s*if \(screenState\)\s*screenState\.launcher = false;/);
     // Other autocomplete actions still fill the launcher prefix.
     assert.match(actions, /\} else if \(command\[0\] === "autocomplete" && command\.length > 1\) \{/);
 
     const strip = read("windows/shell/adapters/modules/launcher/WallpaperList.qml");
     assert.match(strip, /objectName: "launcherWallpaperBrowseAll"/);
-    assert.match(strip, /function openPicker\(\): void \{[^}]*Wallpapers\.openPicker\(screen, search\);/);
+    assert.match(strip, /function openPicker\(\): void \{[^}]*Wallpapers\.openPicker\(screen, search, \(\) => \{\s*if \(state\)\s*state\.launcher = false;/);
 
     const picker = read(`${pickerDir}/WallpaperPicker.qml`);
-    assert.match(picker, /function onPickerRequested\(screen, search\): void \{\s*root\.open\(screen, search\);/);
+    assert.match(picker, /function onPickerRequested\(screen, search, afterActivation\): void \{\s*root\.open\(screen, search, afterActivation\);/);
 });
 
 test("the picker opens by IPC or a shortcut with no default key, and applies through setWallpaper only", () => {
@@ -193,6 +193,14 @@ test("the picker opens by IPC or a shortcut with no default key, and applies thr
     const tile = read(`${pickerDir}/WallpaperPickerTile.qml`);
     assert.equal(picker.match(/Wallpapers\.setWallpaper\(/g)?.length, 1);
     assert.doesNotMatch(content + tile, /Wallpapers\.setWallpaper\(/);
-    assert.match(picker, /Wallpapers\.requestPreview\(root\.highlightedEntry, root\.previewScreen\(\), root\)/);
+    assert.match(picker, /Wallpapers\.requestPreview\(root\.highlightedEntry, root\.previewScreen, root\)/);
     assert.match(picker, /Wallpapers\.stopPreview\(root\)/);
+});
+
+test("the picker supplies a real preview screen for both target modes", () => {
+    const picker = read(`${pickerDir}/WallpaperPicker.qml`);
+    const service = read("windows/shell/adapters/services/Wallpapers.qml");
+    assert.match(service, /function requestPreview\(entry, screen, owner\): void \{\s*if \(!screen \|\| !previewImage\(entry\)\) \{\s*stopPreview\(owner\);/);
+    assert.match(picker, /readonly property var previewScreen: applyDisplay\?\.screen \?\? window\.screenTarget/);
+    assert.match(picker, /onPreviewScreenChanged: updatePreview\(\)/);
 });

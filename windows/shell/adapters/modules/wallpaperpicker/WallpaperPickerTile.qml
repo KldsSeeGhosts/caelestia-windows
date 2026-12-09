@@ -70,7 +70,7 @@ Item {
             cache: true
             sourceSize: {
                 const dpr = (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1;
-                return Qt.size(width * dpr, height * dpr);
+                return Qt.size(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)));
             }
             fillMode: Image.PreserveAspectCrop
         }

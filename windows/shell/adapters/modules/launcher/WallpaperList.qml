@@ -99,8 +99,11 @@ Item {
     function openPicker(): void {
         const screen = pickerScreen;
         const search = scriptModel.search;
-        screenState.launcher = false;
-        Wallpapers.openPicker(screen, search);
+        const state = screenState;
+        Wallpapers.openPicker(screen, search, () => {
+            if (state)
+                state.launcher = false;
+        });
     }
     function updatePreview(): void {
         if (browsing && pickerScreen && highlightedEntry)

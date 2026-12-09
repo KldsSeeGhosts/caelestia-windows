@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
+import Quickshell
 import Caelestia.Config
 import qs.components
 import qs.components.controls
@@ -14,7 +15,7 @@ import "WallpaperPickerLogic.js" as Logic
 // The scrim and the picker card. State and actions live on `picker`
 // (WallpaperPicker.qml); this file only lays them out, so the card can also be
 // rendered on its own by the offscreen preview fixture.
-Item {
+FocusScope {
     id: root
 
     required property var picker
@@ -22,6 +23,53 @@ Item {
 
     readonly property Item searchBar: search
     readonly property GridView grid: tiles
+    readonly property bool windowActive: Window.active
+
+    function handleKey(event): void {
+        if (!root.picker.opened)
+            return;
+        const horizontal = event.key === Qt.Key_Left || event.key === Qt.Key_Right;
+        const editing = search.activeFocus && search.text.length > 0;
+        const plain = !(event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier));
+        let key = "";
+        if (horizontal && plain && !editing)
+            key = event.key === Qt.Key_Left ? "left" : "right";
+        else if (event.key === Qt.Key_Up)
+            key = "up";
+        else if (event.key === Qt.Key_Down)
+            key = "down";
+        else if (event.key === Qt.Key_PageUp)
+            key = "pageUp";
+        else if (event.key === Qt.Key_PageDown)
+            key = "pageDown";
+        else if (event.key === Qt.Key_Home && (event.modifiers & Qt.ControlModifier))
+            key = "home";
+        else if (event.key === Qt.Key_End && (event.modifiers & Qt.ControlModifier))
+            key = "end";
+        if (key) {
+            root.picker.move(key);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            root.picker.apply(root.picker.highlightedEntry);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+            root.picker.cycleTarget(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) ? -1 : 1);
+            event.accepted = true;
+        } else if (event.key === Qt.Key_Escape) {
+            if (search.text)
+                search.clear();
+            else
+                root.picker.close();
+            event.accepted = true;
+        }
+    }
+
+    function chooseDisplay(target): void {
+        card.forceActiveFocus(Qt.MouseFocusReason);
+        root.picker.setTarget(target);
+    }
+
+    Keys.onPressed: event => root.handleKey(event)
 
     Component.onCompleted: search.text = root.initialSearch
 
@@ -56,11 +104,12 @@ Item {
         // Only the static silhouette gets an offscreen shadow texture, not the
         // changing grid on every frame.
         Rectangle {
+            objectName: "wallpaperPickerShadow"
             anchors.fill: parent
             radius: card.radius
             color: card.color
             z: -1
-            layer.enabled: true
+            layer.enabled: root.picker.opened || root.picker.openAnimProg > 0.001
             layer.effect: MultiEffect {
                 shadowEnabled: true
                 blurMax: 32
@@ -119,42 +168,9 @@ Item {
                     Layout.maximumWidth: 460
                     placeholderText: "Search wallpapers…"
 
-                    Keys.onPressed: event => {
-                        const plain = !(event.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.AltModifier));
-                        let key = "";
-                        if (event.key === Qt.Key_Left && plain)
-                            key = "left";
-                        else if (event.key === Qt.Key_Right && plain)
-                            key = "right";
-                        else if (event.key === Qt.Key_Up)
-                            key = "up";
-                        else if (event.key === Qt.Key_Down)
-                            key = "down";
-                        else if (event.key === Qt.Key_PageUp)
-                            key = "pageUp";
-                        else if (event.key === Qt.Key_PageDown)
-                            key = "pageDown";
-                        else if (event.key === Qt.Key_Home && (event.modifiers & Qt.ControlModifier))
-                            key = "home";
-                        else if (event.key === Qt.Key_End && (event.modifiers & Qt.ControlModifier))
-                            key = "end";
-                        if (key) {
-                            root.picker.move(key);
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                            root.picker.apply(root.picker.highlightedEntry);
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
-                            root.picker.cycleTarget(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) ? -1 : 1);
-                            event.accepted = true;
-                        } else if (event.key === Qt.Key_Escape) {
-                            if (text)
-                                text = "";
-                            else
-                                root.picker.close();
-                            event.accepted = true;
-                        }
-                    }
+                    // Let the overlay handle shortcuts before TextField does.
+                    // Unhandled keys still go to the editor, including Left/Right.
+                    Keys.onPressed: event => root.handleKey(event)
                 }
 
                 Item {
@@ -219,7 +235,7 @@ Item {
                     detail: `${root.picker.displays.length} screens`
                     allDisplays: true
                     selected: root.picker.applyTarget === undefined
-                    onClicked: root.picker.setTarget(undefined)
+                    onClicked: root.chooseDisplay(undefined)
                 }
 
                 Repeater {
@@ -237,7 +253,7 @@ Item {
                             && root.picker.highlightedEntry
                             && !Paths.samePath(root.picker.highlightedEntry.path, modelData.path)
                             ? Logic.thumbnailPath(root.picker.highlightedEntry) : ""
-                        onClicked: root.picker.setTarget(modelData.target)
+                        onClicked: root.chooseDisplay(modelData.target)
                     }
                 }
 
@@ -318,7 +334,10 @@ Item {
                                     if (root.picker.hoveredIndex === index)
                                         root.picker.hoveredIndex = -1;
                                 }
-                                onClicked: root.picker.selectIndex(index)
+                                onClicked: {
+                                    card.forceActiveFocus(Qt.MouseFocusReason);
+                                    root.picker.selectIndex(index);
+                                }
                                 onActivated: root.picker.apply(tile.modelData)
                                 GridView.onPooled: {
                                     if (root.picker.hoveredIndex === index)
@@ -395,11 +414,15 @@ Item {
                         Image {
                             id: stillPreview
 
+                            objectName: "wallpaperPickerStillPreview"
                             anchors.fill: parent
                             visible: !Logic.isAnimated(previewFrame.image)
                             source: visible ? Paths.absolutePath(previewFrame.image) : ""
                             asynchronous: true
-                            sourceSize: Qt.size(width * 2, height * 2)
+                            sourceSize: {
+                                const dpr = (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1;
+                                return Qt.size(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)));
+                            }
                             fillMode: Image.PreserveAspectCrop
                         }
 
@@ -513,7 +536,11 @@ Item {
                             objectName: "wallpaperPickerRandom"
                             icon: "shuffle"
                             type: IconButton.Tonal
-                            onClicked: root.picker.applyRandom()
+                            disabled: root.picker.counts.all === 0
+                            onClicked: {
+                                card.forceActiveFocus(Qt.MouseFocusReason);
+                                root.picker.applyRandom();
+                            }
                             Accessible.name: "Set a random wallpaper"
                         }
                     }
@@ -558,7 +585,10 @@ Item {
         StateLayer {
             radius: chip.radius
             color: chip.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
-            onClicked: chip.clicked()
+            onClicked: {
+                card.forceActiveFocus(Qt.MouseFocusReason);
+                chip.clicked();
+            }
         }
 
         Row {

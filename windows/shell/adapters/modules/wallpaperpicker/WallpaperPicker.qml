@@ -40,9 +40,8 @@ Scope {
     property bool opened
     property bool pickerBuilt: false
     property var targetScreen: null
-    // The display the next pick applies to, as Wallpapers.captureScreen
-    // returns it ({name, targetId}), or undefined for every display.
-    property var applyTarget: undefined
+    property string requestedTargetId: ""
+    property var openCallback: null
     property string source: "all"
     property string kind: "any"
     property int currentIndex: -1
@@ -86,8 +85,16 @@ Scope {
         return rows;
     }
     readonly property bool singleDisplay: displays.length <= 1
-    readonly property var applyDisplay: applyTarget ? displays.find(row => row.target.targetId === applyTarget.targetId) ?? null : null
+    readonly property var applyDisplay: !singleDisplay && requestedTargetId
+        ? displays.find(row => row.target.targetId === requestedTargetId) ?? null : null
+    // Resolve against the current displays. A stale selection means All
+    // displays for both the label and the service call.
+    readonly property var applyTarget: applyDisplay?.target
     readonly property string applyLabel: Logic.applyText(applyDisplay?.label ?? "", singleDisplay)
+    // The service needs a screen for a hover preview. When applying to all
+    // displays, only preview on the host screen, like the launcher strip.
+    readonly property var previewScreen: applyDisplay?.screen ?? window.screenTarget
+    readonly property bool windowActive: pickerLoader.item?.windowActive ?? false
 
     Behavior on openAnimProg {
         NumberAnimation {
@@ -123,19 +130,34 @@ Scope {
         return Quickshell.screens[0] ?? null;
     }
 
-    function open(screen, search): void {
-        if (!root.interactionEnabled)
+    function open(screen, search, afterActivation): void {
+        const hostScreen = screen ?? chooseActiveScreen();
+        if (!root.interactionEnabled || !hostScreen)
             return;
-        root.targetScreen = screen ?? chooseActiveScreen();
-        root.applyTarget = Wallpapers.defaultPickerTarget(root.targetScreen);
+        root.targetScreen = hostScreen;
+        root.requestedTargetId = Wallpapers.defaultPickerTarget(hostScreen)?.targetId ?? "";
         root.hoveredIndex = -1;
         root.keyboardPath = "";
+        pendingSearch.text = String(search ?? "");
+        root.openCallback = afterActivation ?? null;
         root.pickerBuilt = true;
-        if (root.searchBar)
-            root.searchBar.text = String(search ?? "");
-        else
-            pendingSearch.text = String(search ?? "");
+        if (root.searchBar) {
+            root.searchBar.text = pendingSearch.text;
+            root.searchBar.forceActiveFocus();
+        }
         root.opened = true;
+        Qt.callLater(root.restoreSelection);
+        root.finishHandoff();
+    }
+
+    function finishHandoff(): void {
+        // Showing a panel may activate it now or on its expose event. Do not
+        // close the launcher while its backend can still restore foreground.
+        if (!root.opened || !root.windowActive || !root.openCallback)
+            return;
+        const callback = root.openCallback;
+        root.openCallback = null;
+        callback();
     }
 
     function close(): void {
@@ -150,8 +172,7 @@ Scope {
     }
 
     function setTarget(target): void {
-        root.applyTarget = target ?? undefined;
-        root.updatePreview();
+        root.requestedTargetId = target?.targetId ?? "";
     }
 
     // Tab and Shift+Tab step through All displays, Display 1, Display 2 ...
@@ -181,6 +202,8 @@ Scope {
     // Keep the highlighted wallpaper across a filter change when it is still
     // listed; otherwise start from the one the target display shows.
     function restoreSelection(): void {
+        if (!root.opened)
+            return;
         const entries = root.entries;
         let path = root.keyboardPath;
         if (!path || !entries.some(entry => Paths.samePath(entry.path, path)))
@@ -192,13 +215,9 @@ Scope {
             root.grid.positionViewAtIndex(root.currentIndex, GridView.Contain);
     }
 
-    function previewScreen(): var {
-        return root.applyDisplay?.screen ?? root.targetScreen;
-    }
-
     function updatePreview(): void {
-        if (root.opened && root.highlightedEntry && root.previewScreen())
-            Wallpapers.requestPreview(root.highlightedEntry, root.previewScreen(), root);
+        if (root.opened && root.highlightedEntry && root.previewScreen)
+            Wallpapers.requestPreview(root.highlightedEntry, root.previewScreen, root);
         else
             Wallpapers.stopPreview(root);
     }
@@ -206,27 +225,39 @@ Scope {
     function apply(entry): void {
         if (!root.opened || !entry)
             return;
-        const target = root.singleDisplay ? undefined : root.applyTarget;
+        const target = root.applyTarget;
         if (!Wallpapers.setWallpaper(entry.path, target))
             return;
         root.keyboardPath = entry.path;
-        if (Logic.closeAfterApply(target === undefined, root.displays.length))
+        if (Logic.closeAfterApply(target === undefined, root.displays.length)) {
             root.close();
+            return;
+        }
+        // Random draws from the whole library. If the applied wallpaper was
+        // filtered out, clear the filters so it can be selected and shown.
+        if (!root.entries.some(candidate => Paths.samePath(candidate.path, entry.path))) {
+            root.source = "all";
+            root.kind = "any";
+            root.searchBar?.clear();
+        }
+        root.restoreSelection();
     }
 
     function applyRandom(): void {
-        if (Wallpapers.setRandom(root.singleDisplay ? undefined : root.applyTarget)
-                && Logic.closeAfterApply(root.applyTarget === undefined, root.displays.length))
-            root.close();
+        const list = Wallpapers.list;
+        if (root.opened && list.length)
+            root.apply(list[Math.floor(Math.random() * list.length)]);
     }
 
     onHighlightedEntryChanged: updatePreview()
+    onPreviewScreenChanged: updatePreview()
+    onWindowActiveChanged: finishHandoff()
     onEntriesChanged: if (opened) Qt.callLater(root.restoreSelection)
     onOpenedChanged: {
-        if (opened) {
-            Qt.callLater(root.restoreSelection);
-            focusTimer.restart();
-        } else {
+        if (opened)
+            root.updatePreview();
+        else {
+            root.openCallback = null;
             root.hoveredIndex = -1;
             Wallpapers.stopPreview(root);
         }
@@ -237,8 +268,8 @@ Scope {
     Connections {
         target: Wallpapers
 
-        function onPickerRequested(screen, search): void {
-            root.open(screen, search);
+        function onPickerRequested(screen, search, afterActivation): void {
+            root.open(screen, search, afterActivation);
         }
     }
 
@@ -246,16 +277,6 @@ Scope {
         id: pendingSearch
 
         property string text: ""
-    }
-
-    Timer {
-        id: focusTimer
-
-        interval: 80
-        onTriggered: {
-            if (root.opened)
-                root.searchBar?.forceActiveFocus();
-        }
     }
 
     StyledWindow {
@@ -289,6 +310,7 @@ Scope {
 
             anchors.fill: parent
             active: root.pickerBuilt
+            onLoaded: item.searchBar.forceActiveFocus()
 
             sourceComponent: WallpaperPickerContent {
                 picker: root

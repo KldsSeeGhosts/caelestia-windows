@@ -74,7 +74,10 @@ Item {
                 visible: !root.allDisplays && root.previewImage === ""
                 source: root.allDisplays ? "" : Paths.absolutePath(root.image)
                 asynchronous: true
-                sourceSize: Qt.size(width * 2, height * 2)
+                sourceSize: {
+                    const dpr = (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1;
+                    return Qt.size(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)));
+                }
                 fillMode: Image.PreserveAspectCrop
             }
 
@@ -86,7 +89,10 @@ Item {
                 opacity: 0.85
                 source: Paths.absolutePath(root.previewImage)
                 asynchronous: true
-                sourceSize: Qt.size(width * 2, height * 2)
+                sourceSize: {
+                    const dpr = (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1;
+                    return Qt.size(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)));
+                }
                 fillMode: Image.PreserveAspectCrop
             }
 
