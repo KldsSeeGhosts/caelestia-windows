@@ -527,7 +527,10 @@ FocusScope {
                             disabled: !root.picker.highlightedEntry
                             verticalPadding: Tokens.padding.medium
                             font: Tokens.font.label.large
-                            onClicked: root.picker.apply(root.picker.highlightedEntry)
+                            onClicked: {
+                                card.forceActiveFocus(Qt.MouseFocusReason);
+                                root.picker.apply(root.picker.highlightedEntry);
+                            }
                             Accessible.role: Accessible.Button
                             Accessible.name: root.picker.applyLabel
                         }

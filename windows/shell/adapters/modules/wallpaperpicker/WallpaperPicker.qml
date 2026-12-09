@@ -131,20 +131,23 @@ Scope {
     }
 
     function open(screen, search, afterActivation): void {
-        const hostScreen = screen ?? chooseActiveScreen();
-        if (!root.interactionEnabled || !hostScreen)
+        if (!root.interactionEnabled)
             return;
+        const hostScreen = screen ?? chooseActiveScreen();
+        if (!hostScreen)
+            return;
+        root.openCallback = null;
         root.targetScreen = hostScreen;
         root.requestedTargetId = Wallpapers.defaultPickerTarget(hostScreen)?.targetId ?? "";
         root.hoveredIndex = -1;
         root.keyboardPath = "";
         pendingSearch.text = String(search ?? "");
-        root.openCallback = afterActivation ?? null;
         root.pickerBuilt = true;
         if (root.searchBar) {
             root.searchBar.text = pendingSearch.text;
             root.searchBar.forceActiveFocus();
         }
+        root.openCallback = afterActivation ?? null;
         root.opened = true;
         Qt.callLater(root.restoreSelection);
         root.finishHandoff();
