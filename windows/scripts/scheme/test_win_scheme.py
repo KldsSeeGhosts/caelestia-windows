@@ -368,6 +368,9 @@ class FaithfulStyleTests(unittest.TestCase):
         img.save(grey, "PNG")
         ws.apply_wallpaper(grey, "default", "dark", "tonalspot", False)
         self.assertEqual(json.loads(ws.scheme_path.read_bytes())["windowsFaithful"], {})
+        with patch.object(ws, "_faithful_sources", side_effect=AssertionError("recomputed grey image")):
+            ws.apply_wallpaper(grey, "default", "light", "tonalspot", False)
+        self.assertEqual(json.loads(ws.scheme_path.read_bytes())["windowsFaithful"], {})
 
     def test_faithful_sources_are_cached_per_image(self):
         image = self._two_colour_image()
@@ -376,6 +379,68 @@ class FaithfulStyleTests(unittest.TestCase):
         with patch.object(ws, "_faithful_sources", side_effect=AssertionError("recomputed")):
             ws.apply_wallpaper(image, "default", "dark", "tonalspot", False)
         self.assertEqual(json.loads(ws.scheme_path.read_bytes())["windowsFaithful"], first)
+
+    def _faithful_cache_fixture(self):
+        image = self._two_colour_image()
+        scheme = ws.apply_wallpaper(image, "default", "dark", "tonalspot", False)
+        thumb = ws._thumbnail(image)
+        cache = ws.scheme_cache_dir / ws.compute_hash(thumb) / f"windows-faithful-v{ws._FAITHFUL_VERSION}.json"
+        return scheme, thumb, cache
+
+    def test_corrupted_faithful_cache_regenerates(self):
+        scheme, thumb, cache = self._faithful_cache_fixture()
+        good = json.loads(cache.read_bytes())
+        expected = ws._faithful(thumb, scheme)
+        bad_entries = [
+            b"{", b"\xff", b"[]", b"false", b"{}",
+            b'{"accents": [], "dominant": [0, 0]}',
+            b'{"accents": [[20]], "dominant": [0, 0]}',
+            b'{"accents": [[true, 20]], "dominant": [0, 0]}',
+            b'{"accents": [[10, 20]], "dominant": [0, "bad"]}',
+            b'{"accents": [[10, 20]], "dominant": [NaN, Infinity]}',
+            b'{"accents": [[10, -5]], "dominant": [0, 0]}',
+        ]
+        for invalid in bad_entries:
+            with self.subTest(invalid=invalid):
+                cache.write_bytes(invalid)
+                self.assertEqual(ws._faithful(thumb, scheme), expected)
+                self.assertEqual(json.loads(cache.read_bytes()), good)
+
+    def test_faithful_cache_publishes_by_atomic_replacement(self):
+        scheme, thumb, cache = self._faithful_cache_fixture()
+        good = json.loads(cache.read_bytes())
+        expected = ws._faithful(thumb, scheme)
+        cache.write_bytes(b"{}")
+        existing_files = set(cache.parent.iterdir())
+        replace = os.replace
+
+        def inspect_replacement(source, target):
+            temporary = Path(source)
+            self.assertEqual(Path(target), cache)
+            self.assertEqual(temporary.parent, cache.parent)
+            self.assertNotEqual(temporary, cache)
+            self.assertEqual(json.loads(temporary.read_bytes()), good)
+            self.assertEqual(cache.read_bytes(), b"{}", "the destination was written before replacement")
+            if replace_attempt.call_count == 1:
+                raise PermissionError("simulate a concurrent Windows reader")
+            replace(source, target)
+
+        with patch.object(os, "replace", side_effect=inspect_replacement) as replace_attempt:
+            self.assertEqual(ws._faithful(thumb, scheme), expected)
+            self.assertEqual(cache.read_bytes(), b"{}")
+            self.assertEqual(set(cache.parent.iterdir()), existing_files, "temporary file left after failure")
+            self.assertEqual(ws._faithful(thumb, scheme), expected)
+            self.assertEqual(replace_attempt.call_count, 2)
+        self.assertEqual(json.loads(cache.read_bytes()), good)
+        self.assertEqual(set(cache.parent.iterdir()), existing_files)
+
+    def test_faithful_ignores_a_zero_weight_dominant_hue(self):
+        thumb = ws._thumbnail(self._two_colour_image())
+        seed = ws.Hct.from_int(0xff20a0b0)
+        with (patch.object(ws, "QuantizeCelebi", return_value={0xffff0000: 0}),
+              patch.object(ws._score_module.Score, "score", return_value=seed)):
+            sources = ws._faithful_sources(thumb)
+        self.assertEqual(sources["dominant"], [seed.hue, 0])
 
     def test_a_given_mode_still_lets_smart_scheme_pick_the_variant(self):
         image = self._two_colour_image()

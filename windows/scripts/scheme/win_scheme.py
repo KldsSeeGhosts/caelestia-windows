@@ -256,20 +256,37 @@ def _faithful_sources(thumb: Path) -> dict | None:
         if colour.chroma >= 4:
             bucket = int(colour.hue) // 20
             coverage[bucket] = coverage.get(bucket, 0) + share
+    dominant_hue, dominant_chroma = seed.hue, 0.0
     if coverage:
         bucket = max(coverage, key=coverage.get)
         family = [(c, s) for c, s in candidates if c.chroma >= 4 and int(c.hue) // 20 == bucket]
         weight = sum(s for _, s in family)
-        x = sum(math.cos(math.radians(c.hue)) * s for c, s in family)
-        y = sum(math.sin(math.radians(c.hue)) * s for c, s in family)
-        dominant_hue = math.degrees(math.atan2(y, x)) % 360
-        dominant_chroma = sum(c.chroma * s for c, s in family) / weight
-    else:
-        dominant_hue, dominant_chroma = seed.hue, 0.0
+        if weight > 0:
+            x = sum(math.cos(math.radians(c.hue)) * s for c, s in family)
+            y = sum(math.sin(math.radians(c.hue)) * s for c, s in family)
+            dominant_hue = math.degrees(math.atan2(y, x)) % 360
+            dominant_chroma = sum(c.chroma * s for c, s in family) / weight
     return {
         "accents": [[a.hue, a.chroma] for a in accents],
         "dominant": [dominant_hue, dominant_chroma],
     }
+
+
+def _valid_faithful_sources(sources: object) -> bool:
+    def valid_pair(pair: object) -> bool:
+        if not isinstance(pair, list) or len(pair) != 2:
+            return False
+        hue, chroma = pair
+        return (type(hue) in (int, float) and 0 <= hue <= 360
+                and type(chroma) in (int, float) and 0 <= chroma < math.inf)
+
+    if sources is None:
+        return True  # A cached near-grey image has no Faithful sources.
+    if not isinstance(sources, dict):
+        return False
+    accents = sources.get("accents")
+    return (isinstance(accents, list) and 1 <= len(accents) <= 3
+            and all(valid_pair(pair) for pair in accents) and valid_pair(sources.get("dominant")))
 
 
 def _faithful_colours(sources: dict, mode: str) -> dict[str, str]:
@@ -325,13 +342,17 @@ def _faithful(thumb: Path | None, scheme: Scheme) -> dict[str, str]:
     cache = scheme_cache_dir / compute_hash(thumb) / f"windows-faithful-v{_FAITHFUL_VERSION}.json"
     try:
         sources = json.loads(cache.read_text(encoding="utf-8"))
+        if not _valid_faithful_sources(sources):
+            raise ValueError("invalid Faithful cache")
     except (OSError, ValueError):
         sources = _faithful_sources(thumb)
-        cache.parent.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps(sources), encoding="utf-8")
-    if not sources:
-        return {}
-    return _faithful_colours(sources, scheme.mode)
+        try:
+            atomic_dump(cache, sources)
+        except OSError:
+            # A concurrent reader can deny replacement on Windows. The
+            # generated palette is still usable without updating the cache.
+            pass
+    return {} if sources is None else _faithful_colours(sources, scheme.mode)
 
 
 def _palette_data(scheme: Scheme, thumb: Path | None = None) -> dict:
