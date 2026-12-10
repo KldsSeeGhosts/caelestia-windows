@@ -151,7 +151,7 @@ BlobInvertedRect* BlobGroup::invertedRect() const {
 }
 
 void BlobGroup::markDirty() {
-    m_physicsUpdated = false;
+    invalidatePhysics();
     for (auto* shape : std::as_const(m_shapes)) {
         shape->polish();
         shape->update();
@@ -163,10 +163,24 @@ void BlobGroup::markDirty() {
 }
 
 void BlobGroup::markShapeDirty(BlobShape* source) {
-    m_physicsUpdated = false;
+    invalidatePhysics();
+    scheduleShapePolish(source, nullptr);
+}
 
-    source->polish();
-    source->update();
+void BlobGroup::invalidatePhysics() {
+    // A deformation notification can change bound geometry during the pass.
+    // Repaint that geometry without stepping the spring again during polish.
+    if (m_physicsState != PhysicsState::Updating)
+        m_physicsState = PhysicsState::Dirty;
+}
+
+void BlobGroup::scheduleShapePolish(BlobShape* source, const BlobShape* polishing) {
+    const auto schedule = [polishing](BlobShape* shape) {
+        if (shape != polishing)
+            shape->polish();
+        shape->update();
+    };
+    schedule(source);
 
     // Use cached padded rects to find spatial neighbors. The cache still holds
     // the mover's previous bounds, so compare the current bounds separately: a
@@ -183,24 +197,28 @@ void BlobGroup::markShapeDirty(BlobShape* source) {
             continue;
         const QRectF otherRect(static_cast<double>(shape->m_cachedPaddedX), static_cast<double>(shape->m_cachedPaddedY),
             static_cast<double>(shape->m_cachedPaddedW), static_cast<double>(shape->m_cachedPaddedH));
-        if (oldSearch.intersects(otherRect) || newSearch.intersects(otherRect)) {
-            shape->polish();
-            shape->update();
-        }
+        if (oldSearch.intersects(otherRect) || newSearch.intersects(otherRect))
+            schedule(shape);
     }
 
-    if (m_invertedRect && static_cast<BlobShape*>(m_invertedRect) != source) {
-        static_cast<BlobShape*>(m_invertedRect)->polish();
-        static_cast<BlobShape*>(m_invertedRect)->update();
-    }
+    if (m_invertedRect && m_invertedRect != source)
+        schedule(m_invertedRect);
 }
 
-void BlobGroup::ensurePhysicsUpdated() {
-    if (m_physicsUpdated)
+void BlobGroup::ensurePhysicsUpdated(const BlobShape* polishing) {
+    if (m_physicsState != PhysicsState::Dirty)
         return;
-    m_physicsUpdated = true;
-    for (auto* shape : std::as_const(m_shapes))
+    m_physicsState = PhysicsState::Updating;
+    for (auto* shape : std::as_const(m_shapes)) {
+        const auto previousDeform = shape->m_deformMatrix;
+        const bool wasActive = shape->m_physicsActive;
         shape->updatePhysics();
+        // A different shape can trigger this pass. Repaint the shapes whose
+        // data changed even if they just settled and won't request a turn.
+        if (previousDeform != shape->m_deformMatrix || (wasActive && !shape->m_physicsActive))
+            scheduleShapePolish(shape, polishing);
+    }
+    m_physicsState = PhysicsState::Current;
 }
 
 void BlobGroup::requestAnimationTurn() {

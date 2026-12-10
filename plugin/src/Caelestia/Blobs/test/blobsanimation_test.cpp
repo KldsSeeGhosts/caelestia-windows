@@ -1,8 +1,10 @@
 #include "blobgroup.hpp"
+#include "blobinvertedrect.hpp"
 #include "blobrect.hpp"
 
 #include <qcoreapplication.h>
 #include <qfile.h>
+#include <qquickrendercontrol.h>
 #include <qquickwindow.h>
 #include <qtest.h>
 
@@ -16,6 +18,7 @@ class Shape : public BlobRect {
 public:
     int physicsPasses = 0;
     int polishPasses = 0;
+    bool settleOnNextPhysicsPass = false;
     const BlobShape* excludedShape = nullptr;
 
     void request() {
@@ -23,7 +26,14 @@ public:
         group()->requestAnimationTurn();
     }
     void settle() { m_physicsActive = false; }
-    void updatePhysics() override { ++physicsPasses; }
+    void updatePhysics() override {
+        ++physicsPasses;
+        if (settleOnNextPhysicsPass) {
+            settleOnNextPhysicsPass = false;
+            setDeformMatrixForTest(QMatrix4x4());
+            settle();
+        }
+    }
 
     void polishNow() { updatePolish(); }
     void setDeformMatrixForTest(const QMatrix4x4& matrix) {
@@ -54,6 +64,12 @@ public:
             ++deliveries;
         return BlobGroup::event(event);
     }
+};
+
+class Frame : public BlobInvertedRect {
+public:
+    void polishNow() { updatePolish(); }
+    [[nodiscard]] const QVector<BlobRectData>& cachedRectData() const { return m_cachedRects; }
 };
 
 qsizetype localIndexForOwner(const QVector<BlobRectData>& rects, int owner) {
@@ -297,6 +313,109 @@ private slots:
             "zero-width ownership loss did not polish the overlapping neighbour");
         QCOMPARE(shown.cachedRectData().size(), qsizetype(1));
         QCOMPARE(shown.cachedRectData().constFirst().ownershipIndex, group.indexOfShape(&shown));
+    }
+
+    void distantDrawerRefreshKeepsFrameAndDashboardInAgreement() {
+        BlobGroup group;
+        group.setSmoothing(20);
+        Frame frame;
+        frame.setPosition({ -50, -50 });
+        frame.setSize({ 2660, 1540 });
+        frame.setBorderTop(60);
+        frame.setGroup(&group);
+
+        Shape dashboard, quota;
+        // The closed dashboard still has the Loader's height. Its bottom edge
+        // reaches into the top border, where either mesh can own a pixel.
+        dashboard.setPosition({ 878, -425 });
+        dashboard.setSize({ 854, 430 });
+        dashboard.setGroup(&group);
+        quota.setPosition({ 2166, -195 });
+        quota.setSize({ 384, 200 });
+        quota.setGroup(&group);
+
+        // Inject the last compressed sample from the fake physics solver.
+        // All renderers must read it unchanged until the next physics update.
+        QMatrix4x4 compressed;
+        compressed.scale(1.0f, 0.998f, 1.0f);
+        dashboard.setDeformMatrixForTest(compressed);
+        dashboard.request();
+        frame.polishNow();
+        dashboard.polishNow();
+
+        // Quota is too far away to invalidate the dashboard mesh, but its
+        // movement always repolishes the frame.
+        quota.setY(10);
+        frame.polishNow();
+
+        const auto frameIndex = localIndexForOwner(frame.cachedRectData(), group.indexOfShape(&dashboard));
+        QVERIFY(frameIndex >= 0);
+        QCOMPARE(dashboard.cachedRectData().size(), qsizetype(1));
+        QCOMPARE(frame.cachedRectData().at(frameIndex).screenHalfY,
+            dashboard.cachedRectData().constFirst().screenHalfY);
+    }
+
+    void crossShapeSettleRefreshesDashboardAndItsNeighbours() {
+        QQuickWindow::setGraphicsApi(QSGRendererInterface::Software);
+        QQuickRenderControl control;
+        QQuickWindow window(&control);
+        window.resize(2560, 1440);
+
+        Group group;
+        group.setSmoothing(20);
+        Frame frame;
+        frame.setParentItem(window.contentItem());
+        frame.setPosition({ -50, -50 });
+        frame.setSize({ 2660, 1540 });
+        frame.setBorderTop(60);
+        frame.setGroup(&group);
+
+        Shape dashboard, neighbour, quota;
+        prepareWindowShape(dashboard, window, 878);
+        dashboard.setY(-425);
+        dashboard.setSize({ 854, 430 });
+        QMatrix4x4 compressed;
+        compressed.scale(1.0f, 0.998f, 1.0f);
+        dashboard.setDeformMatrixForTest(compressed);
+        dashboard.setGroup(&group);
+        prepareWindowShape(neighbour, window, 835);
+        neighbour.setGroup(&group);
+        prepareWindowShape(quota, window, 2166);
+        quota.setGroup(&group);
+        control.polishItems();
+        const int dashboardBaseline = dashboard.polishPasses;
+        const int neighbourBaseline = neighbour.polishPasses;
+        const int physicsBaseline = dashboard.physicsPasses;
+        QVERIFY(dashboardBaseline > 0);
+
+        // Let quota flush the frame's polish before the dashboard's queued
+        // animation turn runs. The group still steps the dashboard's spring.
+        dashboard.request();
+        dashboard.settleOnNextPhysicsPass = true;
+        quota.setY(20);
+        control.polishItems();
+        QCOMPARE(group.deliveries, 0);
+        QVERIFY(dashboard.rawDeformMatrix().isIdentity());
+        const int dashboardOwner = group.indexOfShape(&dashboard);
+        const auto frameIndex = localIndexForOwner(frame.cachedRectData(), dashboardOwner);
+        QVERIFY(frameIndex >= 0);
+        QCOMPARE(frame.cachedRectData().at(frameIndex).screenHalfY, 215.0f);
+
+        QCOMPARE(dashboard.polishPasses, dashboardBaseline + 1);
+        QCOMPARE(neighbour.polishPasses, neighbourBaseline + 1);
+        const auto dashboardIndex = localIndexForOwner(dashboard.cachedRectData(), dashboardOwner);
+        const auto neighbourIndex = localIndexForOwner(neighbour.cachedRectData(), dashboardOwner);
+        QVERIFY(dashboardIndex >= 0);
+        QVERIFY(neighbourIndex >= 0);
+        QCOMPARE(dashboard.cachedRectData().at(dashboardIndex).screenHalfY, 215.0f);
+        QCOMPARE(neighbour.cachedRectData().at(neighbourIndex).screenHalfY, 215.0f);
+        QCOMPARE(dashboard.physicsPasses, physicsBaseline + 1);
+
+        group.flush();
+        QCOMPARE(group.deliveries, 1);
+        control.polishItems();
+        QCOMPARE(dashboard.polishPasses, dashboardBaseline + 1);
+        QCOMPARE(dashboard.physicsPasses, physicsBaseline + 1);
     }
 
     void hiddenShapesAreNotOwnershipCandidates() {
