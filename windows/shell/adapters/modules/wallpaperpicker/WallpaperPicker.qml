@@ -192,8 +192,8 @@ Scope {
         root.hoveredIndex = -1;
         root.currentIndex = index;
         root.keyboardPath = root.entries[index]?.path ?? "";
-        if (index >= 0 && root.grid)
-            root.grid.positionViewAtIndex(index, GridView.Contain);
+        if (index >= 0)
+            pickerLoader.item?.reveal(index);
     }
 
     function move(key: string): void {
@@ -214,8 +214,8 @@ Scope {
         const index = path ? entries.findIndex(entry => Paths.samePath(entry.path, path)) : -1;
         root.hoveredIndex = -1;
         root.currentIndex = entries.length ? Math.max(0, index) : -1;
-        if (root.currentIndex >= 0 && root.grid)
-            root.grid.positionViewAtIndex(root.currentIndex, GridView.Contain);
+        if (root.currentIndex >= 0)
+            pickerLoader.item?.reveal(root.currentIndex);
     }
 
     function updatePreview(): void {

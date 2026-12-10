@@ -25,6 +25,17 @@ QtObject {
         };
         Wallpapers.reloadSchemeState();
     }
+    // The fake helper Process never exits on its own; a successful exit lets
+    // the next engine pick start.
+    function finishEngineAction(): void {
+        let action = null;
+        for (const child of WallpaperEngine.data)
+            if (child.objectName === "wallpaperEngineAction")
+                action = child;
+        check(action?.running === true, "an accepted engine pick starts the helper");
+        action.exited(0);
+        action.running = false;
+    }
     Component.onCompleted: Qt.callLater(run)
     function run(): void {
         try {
@@ -158,6 +169,31 @@ QtObject {
             check(last().path === "C:/walls/idle-engine-settings.jpg", "Windows display change supplies the palette");
             check(Wallpapers.currentForScreen(secondary) === "C:/walls/second-pick.jpg",
                 "reading colours does not replace the retained desktop image");
+
+            // Setting a Wallpaper Engine scene regenerates the scheme from its
+            // preview once the engine reports the new selection: for all
+            // displays through the configured monitor, and for one display
+            // through that display's project.
+            SchemeGenerator.pendingWallpaper = null;
+            WallpaperEngine.options = {enabled: true};
+            WallpaperEngine.detected = true;
+            WallpaperEngine.items = [{path: "C:/we/omori/project.json", preview: "C:/we/omori/preview.jpg", engine: true},
+                {path: "C:/we/train/project.json", preview: "C:/we/train/preview.jpg", engine: true}];
+            const engineStart = SchemeGenerator.calls.length;
+            check(Wallpapers.setWallpaper("C:/we/omori/project.json"), "an engine pick for all displays is accepted");
+            select("C:/we/omori/preview.jpg");
+            count(engineStart + 1, "an engine pick for all displays generates once");
+            check(last().path === "C:/we/omori/preview.jpg", "the scheme comes from the engine project's preview");
+            finishEngineAction();
+            WallpaperEngine.displays = {"primary-id": {path: "C:/we/omori/project.json", preview: "C:/we/omori/preview.jpg"}};
+            const displayStart = SchemeGenerator.calls.length;
+            check(Wallpapers.setWallpaper("C:/we/train/project.json", secondary), "an engine pick for one display is accepted");
+            WallpaperEngine.displays = Object.assign({}, WallpaperEngine.displays,
+                {"secondary-id": {path: "C:/we/train/project.json", preview: "C:/we/train/preview.jpg"}});
+            count(displayStart + 1, "an engine pick for one display generates once");
+            check(last().path === "C:/we/train/preview.jpg", "the scheme comes from the picked display's project");
+            WallpaperEngine.options = {enabled: false};
+            WallpaperEngine.running = false;
 
             const previousPrimary = Colours.palette.m3primary.toString();
             const reply = {name: "dynamic", mode: "dark", source: Wallpapers.paletteImage,

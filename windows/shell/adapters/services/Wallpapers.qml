@@ -82,8 +82,13 @@ Singleton {
         && (WallpaperEngine.enabled || WallpaperEngine.underlayActive)
     property var guardedPaletteFiles: ({})
     readonly property string paletteImage: {
-        if (engineSuppliesPalette)
-            return currentImage;
+        if (engineSuppliesPalette) {
+            // After a Wallpaper Engine pick on one display, that display's
+            // project supplies the colours, as a local pick on one display
+            // does. Otherwise the configured engine monitor does.
+            const picked = WallpaperEngine.desktopHandedBack ? null : WallpaperEngine.displays[paletteScreenId];
+            return picked?.preview || currentImage;
+        }
         if (!WallpaperEngine.desktopHandedBack) {
             const files = externalWallpaperActive ? guardedPaletteFiles : screenFiles;
             const image = files[paletteScreenId];
@@ -893,6 +898,7 @@ Singleton {
             if (accepted) {
                 stopPreview();
                 completion.release(target);
+                paletteScreenId = target ? target.targetId : "";
             }
             return accepted;
         }

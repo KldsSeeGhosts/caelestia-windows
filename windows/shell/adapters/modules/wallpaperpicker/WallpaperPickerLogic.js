@@ -131,6 +131,15 @@ function moveIndex(index, count, columns, key, rows) {
     return current;
 }
 
+// Where one wheel event scrolls the grid. A mouse notch (120 angle units)
+// moves one row; finer angle steps from smooth wheels move that fraction of a
+// row. A touchpad's pixel delta moves exactly that many pixels. The result is
+// clamped to the grid's content.
+function wheelTarget(from, angleY, pixelY, rowHeight, minY, maxY) {
+    var delta = pixelY ? -pixelY : -(angleY || 0) / 120 * Math.max(1, rowHeight || 0);
+    return Math.max(minY, Math.min(Math.max(minY, maxY), from + delta));
+}
+
 // Which display labels currently show this entry. `applied` is a list of
 // {label, path} for each display; `same(a, b)` compares two paths.
 function displaysShowing(entry, applied, same) {

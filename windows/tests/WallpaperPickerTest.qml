@@ -176,6 +176,36 @@ ShellRoot {
         root.check(root.lastWrite()?.target === undefined && root.lastWrite()?.accepted && !picker.opened,
             "Enter after target removal applies to all and closes the picker");
 
+        // A wheel notch scrolls one row with a short ease, quick notches add
+        // up, pixel deltas scroll at once, and keyboard selection still
+        // brings its tile into view afterwards.
+        Wallpapers.list = Array.from({length: 120}, (_, index) => ({
+            path: "C:/fixture/wheel-" + index + ".webp", relativePath: "Wheel " + index, onDisk: false
+        }));
+        picker.open(primary);
+        root.eventually(() => picker.openAnimProg === 1 && picker.entries.length === 120 && picker.currentIndex === 0,
+            "a long grid opens at its first tile");
+        const grid = picker.grid;
+        const top = grid.originY;
+        const scrolled = rows => Math.abs(grid.contentY - top - rows * grid.cellHeight) < 0.5;
+        root.check(grid.contentHeight > grid.height + grid.cellHeight * 4 && scrolled(0),
+            "the long grid starts at the top and can scroll several rows");
+        root.input.mouseWheel(grid, grid.width / 2, grid.height / 2, 0, -120);
+        root.eventually(() => scrolled(1) && !grid.moving, "one wheel notch scrolls exactly one row");
+        root.input.mouseWheel(grid, grid.width / 2, grid.height / 2, 0, -120);
+        root.input.mouseWheel(grid, grid.width / 2, grid.height / 2, 0, -120);
+        root.eventually(() => scrolled(3), "quick wheel notches add up");
+        grid.wheelScroll(0, 40);
+        root.check(Math.abs(grid.contentY - top - (grid.cellHeight * 3 - 40)) < 0.5,
+            "a touchpad pixel delta scrolls that far at once");
+        root.input.mouseWheel(grid, grid.width / 2, grid.height / 2, 0, 120 * 10);
+        root.eventually(() => scrolled(0), "wheel scrolling stops at the top");
+        root.input.keyClick(Qt.Key_End, Qt.ControlModifier);
+        root.eventually(() => picker.currentIndex === 119 && Math.abs(grid.contentY - (top + grid.contentHeight - grid.height)) < 0.5,
+            "keyboard selection still scrolls its tile into view");
+        root.input.keyClick(Qt.Key_Escape);
+        root.check(!picker.opened, "Escape closes the wheel grid");
+
         Wallpapers.preferredTarget = Wallpapers.captureScreen(secondary);
         Wallpapers.list = [root.local];
         picker.open(primary, "nothing matches");
