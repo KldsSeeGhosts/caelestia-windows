@@ -64,6 +64,10 @@ FocusScope {
         }
     }
 
+    function reveal(index: int): void {
+        tiles.reveal(index);
+    }
+
     function chooseDisplay(target): void {
         card.forceActiveFocus(Qt.MouseFocusReason);
         root.picker.setTarget(target);
@@ -356,6 +360,48 @@ FocusScope {
                             StyledScrollBar.vertical: StyledScrollBar {
                                 flickable: tiles
                             }
+
+                            // Flickable's own wheel step is a few logical
+                            // pixels, so 250 wallpapers took dozens of notches.
+                            // One notch moves one row, eased like the shell's
+                            // other short motions; quick notches add up.
+                            function wheelScroll(angleY: real, pixelY: real): void {
+                                const from = wheelAnim.running ? wheelAnim.to : contentY;
+                                const to = Logic.wheelTarget(from, angleY, pixelY, cellHeight,
+                                    originY, originY + contentHeight - height);
+                                wheelAnim.stop();
+                                if (pixelY) {
+                                    contentY = to;
+                                    return;
+                                }
+                                wheelAnim.from = contentY;
+                                wheelAnim.to = to;
+                                wheelAnim.start();
+                            }
+
+                            // Keyboard selection takes over from a wheel scroll
+                            // that is still easing.
+                            function reveal(index: int): void {
+                                wheelAnim.stop();
+                                positionViewAtIndex(index, GridView.Contain);
+                            }
+
+                            NumberAnimation {
+                                id: wheelAnim
+
+                                target: tiles
+                                property: "contentY"
+                                duration: Tokens.anim.durations.small
+                                easing.type: Easing.OutCubic
+                            }
+
+                            WheelHandler {
+                                target: null
+                                onWheel: event => {
+                                    tiles.wheelScroll(event.angleDelta.y, event.pixelDelta.y);
+                                    event.accepted = true;
+                                }
+                            }
                         }
 
                         Column {
@@ -498,7 +544,12 @@ FocusScope {
                             spacing: Tokens.spacing.small
 
                             StyledText {
-                                text: Colours.showPreview ? "Shell colours (preview)" : "Shell colours"
+                                objectName: "wallpaperPickerPaletteLabel"
+                                // Without the scheme runtime neither the preview
+                                // nor a pick can recolour the shell. Say so
+                                // instead of showing swatches that never change.
+                                text: !SchemeGenerator.available ? "Shell colours (dynamic colours unavailable)"
+                                    : Colours.showPreview ? "Shell colours (preview)" : "Shell colours"
                                 color: Colours.palette.m3onSurfaceVariant
                                 font: Tokens.font.label.medium
                             }

@@ -71,6 +71,10 @@ QtObject {
     function answerPreview(): void {
         try {
             const calls = SchemeGenerator.previewCalls;
+            if (calls.length === 5) {
+                answerEnginePreview(calls[4]);
+                return;
+            }
             if (calls.length === 1) {
                 check(calls[0].path === "C:/walls/local.jpg" && calls[0].smart,
                     "only the latest eligible highlight requests a preview");
@@ -164,6 +168,33 @@ QtObject {
                 "the named palette keeps its mode despite the Auto schedule");
             check(SchemeGenerator.modeCalls.length === 1 && SchemeGenerator.calls.length === previousApplies + 1,
                 "Auto does not request a named scheme change");
+
+            // A highlighted Wallpaper Engine scene previews colours from its
+            // project preview image, as a local image does.
+            GlobalConfig.windows = {};
+            savePalette(savedPalette);
+            Native.FsUtils.existingFiles.push("C:/we/omori/preview.jpg");
+            Wallpapers.previewEntry({path: "C:/we/omori/project.json", preview: "C:/we/omori/preview.jpg",
+                engine: true, type: "scene"});
+        } catch (error) {
+            console.error("CAELESTIA_WALLPAPER_PREVIEW_FAIL " + error);
+            Qt.exit(1);
+        }
+    }
+
+    function answerEnginePreview(call): void {
+        try {
+            check(call.path === "C:/we/omori/preview.jpg" && Wallpapers.showPreview,
+                "a Wallpaper Engine highlight asks for colours from its preview image");
+            check(!Colours.showPreview && Colours.palette.m3primary.toString() === "#81e2c4",
+                "the shell keeps its saved colours until the engine preview is ready");
+            SchemeGenerator.previewReady(call.request, highlightedPalette);
+            check(Colours.showPreview && Colours.palette.m3primary.toString() === "#bd4580"
+                && Colours.current.m3primary.toString() === "#81e2c4",
+                "the engine preview recolours the shell without saving");
+            Wallpapers.stopPreview();
+            check(!Colours.showPreview && Colours.palette.m3primary.toString() === "#81e2c4",
+                "ending the engine preview restores the saved colours");
             console.log("CAELESTIA_WALLPAPER_PREVIEW_PASS " + assertions);
             Qt.quit();
         } catch (error) {

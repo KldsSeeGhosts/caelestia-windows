@@ -71,8 +71,9 @@ changes it. `picker` accepts `"engine"`, `"files"` or `"both"`; its default is
 engine while WE is running, files otherwise. `monitor` defaults to `Monitor0`,
 WE's primary monitor; set e.g. `Monitor1` to match a bar on another monitor. An
 unknown monitor yields no palette rather than silently sampling another
-display. `services.smartScheme` still controls smart light/dark/variant
-selection.
+display. A pick made in Caelestia for one display takes the palette from that
+display's project instead, until the next pick for all displays.
+`services.smartScheme` still controls smart light/dark/variant selection.
 
 Put these settings in the profile's `config/windows.json` sidecar. Runtime
 edits to that file are watched. The pinned C++

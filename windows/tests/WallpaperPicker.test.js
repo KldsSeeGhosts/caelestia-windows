@@ -102,6 +102,23 @@ test("moving with nothing highlighted starts at the first tile, and an empty gri
     assert.equal(call("moveIndex", 0, 3, 0, "down", 1), 1);
 });
 
+test("a wheel notch scrolls one row and touchpad pixels scroll proportionally", () => {
+    const wheel = (from, angle, pixel) => call("wheelTarget", from, angle, pixel, 180, 0, 4000);
+    // One notch down or up is one row.
+    assert.equal(wheel(0, -120, 0), 180);
+    assert.equal(wheel(900, 120, 0), 720);
+    // A smooth wheel's finer steps move that fraction of a row.
+    assert.equal(wheel(0, -30, 0), 45);
+    // A pixel delta wins over its angle and moves exactly that far.
+    assert.equal(wheel(500, -120, -37), 537);
+    assert.equal(wheel(500, 0, 64), 436);
+    // Scrolling stops at either end of the content.
+    assert.equal(wheel(3950, -120, 0), 4000);
+    assert.equal(wheel(60, 240, 0), 0);
+    // Content shorter than the view cannot scroll.
+    assert.equal(call("wheelTarget", 0, -120, 0, 180, 0, -200), 0);
+});
+
 test("tile markers name the displays a wallpaper is on", () => {
     const same = (a, b) => a.toLowerCase() === b.toLowerCase();
     const applied = [
