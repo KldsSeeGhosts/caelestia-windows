@@ -4,6 +4,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Windows as Native
 import Caelestia.Config
+import Caelestia.I18n
 import qs.components
 import qs.components.controls
 import qs.components.wallpaper
@@ -383,16 +384,60 @@ if (($attributes -band [IO.FileAttributes]::Hidden) -ne 0) {
     }
 
     function find(item, name): var {
+        return findMatching(item, child => child.objectName === name);
+    }
+
+    function findMatching(item, matches): var {
         if (!item)
             return null;
-        if (item.objectName === name)
+        if (matches(item))
             return item;
         for (const child of item.children ?? []) {
-            const found = root.find(child, name);
+            const found = root.findMatching(child, matches);
             if (found)
                 return found;
         }
         return null;
+    }
+
+    function checkThemeControls(page): void {
+        const previous = GlobalConfig.windows;
+        const theme = findMatching(page, item => item.label === Tr.tr("Theme"));
+        const source = findMatching(page, item => item.label === Tr.tr("Switch by"));
+        const light = findMatching(page, item => item.label === Tr.tr("Light from"));
+        const dark = findMatching(page, item => item.label === Tr.tr("Dark from"));
+        const style = findMatching(page, item => item.label === Tr.tr("Colour style"));
+        const tint = findMatching(page, item => item.text === Tr.tr("Tint backgrounds") && item.toggled !== undefined);
+        check(theme && source && light && dark && style && tint, "all six theme controls load");
+        check(!SchemeGenerator.available, "theme controls must not start a scheme worker in the folder fixture");
+        GlobalConfig.windows = {};
+        check(theme.visible && theme.active.text === Tr.tr("Auto"), "Theme is visible and defaults to Auto");
+        check(source.visible && source.active.text === Tr.tr("Wallpaper brightness"), "Auto shows the wallpaper source");
+        check(!light.visible && !dark.visible, "wallpaper brightness has no schedule");
+        check(style.visible && style.active.text === Tr.tr("Faithful") && !tint.visible, "Faithful hides Tint backgrounds");
+        check(theme.first && !theme.last && source.last && style.first && style.last,
+            "the last visible row of each group takes the rounded bottom corners");
+
+        source.selected(source.menuItems[1]);
+        check(light.visible && dark.visible, "Set times shows both schedule controls");
+        check(!source.last && dark.last, "the schedule rows close the theme group");
+        light.moved(8);
+        dark.moved(8);
+        check(light.subtext !== "" && light.subtext === dark.subtext, "the steppers show the saved time");
+        check(light.value === 8 && dark.value === 8 && theme.subtext === Tr.tr("Light all day"),
+            "equal times are displayed as an all-day light schedule");
+        theme.selected(theme.menuItems[1]);
+        check(theme.active.text === Tr.tr("Dark") && !source.visible && !light.visible && !dark.visible,
+            "a fixed theme hides the Auto controls");
+        check(theme.last, "a fixed theme is a single rounded row");
+        theme.selected(theme.menuItems[2]);
+        check(source.visible && light.visible && dark.visible, "Auto restores the chosen schedule");
+        style.selected(style.menuItems[1]);
+        check(style.active.text === Tr.tr("Material") && tint.visible && !style.last && tint.last,
+            "Material shows Tint backgrounds as the last row");
+        style.selected(style.menuItems[0]);
+        check(!tint.visible, "switching back to Faithful hides Tint backgrounds");
+        GlobalConfig.windows = previous;
     }
 
     function waitFor(predicate, timeout, message): void {
@@ -893,6 +938,7 @@ if (($attributes -band [IO.FileAttributes]::Hidden) -ne 0) {
                 "the main wallpaper page does not expose display targeting");
             root.check(root.find(stylePage, "wallpaperEngineToggle") !== null,
                 "Wallpaper Engine is not on Wallpaper & style");
+            root.checkThemeControls(stylePage);
             const servicesPage = root.servicesComponent.createObject(host);
             root.check(servicesPage !== null, "the Services page did not load");
             root.check(root.find(servicesPage, "wallpaperEngineToggle") === null,

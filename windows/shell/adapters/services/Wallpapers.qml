@@ -612,11 +612,13 @@ Singleton {
             return;
         const requested = SchemeGenerator.wallpaperRequest();
         const smart = GlobalConfig.services.smartScheme;
+        const mode = SchemeGenerator.forcedMode ?? "";
         if (requested ? Paths.samePath(paletteImage, requested.path) && smart === requested.smart
+                    && mode === (requested.mode ?? "")
                 : !force && Paths.samePath(paletteImage, schemeSource))
             return;
         console.debug("CAELESTIA_PALETTE_TIMING stage=palette_request ts=" + Date.now() + (force ? " force=1" : ""));
-        SchemeGenerator.applyWallpaper(paletteImage, smart);
+        SchemeGenerator.applyWallpaper(paletteImage, smart, mode);
     }
 
     // Loading scheme state never regenerates: only a paletteImage change, the
@@ -701,6 +703,10 @@ Singleton {
 
     Connections {
         target: SchemeGenerator
+        function onForcedModeChanged(): void {
+            if (root.showPreview)
+                root.schedulePreviewColours();
+        }
         function onSchemeChanged(data): void {
             // Use the acknowledged source even if a FileView read has not
             // caught up yet. In particular, A -> B -> A must not skip A by
@@ -865,7 +871,7 @@ Singleton {
         id: previewColoursDelay
         interval: 75
         onTriggered: SchemeGenerator.previewWallpaper(String(root.previewPath).replace(/^file:\/\/\//, ""),
-            GlobalConfig.services.smartScheme, root.previewRevision)
+            GlobalConfig.services.smartScheme, root.previewRevision, SchemeGenerator.forcedMode ?? "")
     }
     function setWallpaper(path, screen): bool {
         if (!controlsEnabled) {

@@ -25,6 +25,10 @@ Singleton {
     readonly property string helper: String(Quickshell.env("CAELESTIA_SCHEME_HELPER") ?? "")
     readonly property bool available: python !== "" && helper !== ""
 
+    // "light" or "dark" when the Light, Dark and Auto setting decides the
+    // mode, "" when the wallpaper does. ThemeMode keeps it current, and every
+    // wallpaper palette request and preview carries it.
+    property string forcedMode: ""
     property var schemes: ({})
     property string currentName: ""
     property string currentFlavour: ""
@@ -222,16 +226,23 @@ Singleton {
         }
     }
 
-    // Generate a dynamic scheme from an image (the wallpaper picker path).
-    function applyWallpaper(path: string, smart: bool): void {
-        enqueue("apply", ["apply-wallpaper", "--image", String(path), "--smart", smart ? "1" : "0"]);
+    // The Light, Dark and Auto setting's mode ("" lets the wallpaper decide).
+    function withMode(args: var, mode: string): var {
+        if (mode === "light" || mode === "dark")
+            args.push("--mode", mode);
+        return args;
     }
 
-    function previewWallpaper(path: string, smart: bool, request: int): void {
+    // Generate a dynamic scheme from an image (the wallpaper picker path).
+    function applyWallpaper(path: string, smart: bool, mode: string): void {
+        enqueue("apply", withMode(["apply-wallpaper", "--image", String(path), "--smart", smart ? "1" : "0"], mode ?? ""));
+    }
+
+    function previewWallpaper(path: string, smart: bool, request: int, mode: string): void {
         if (!available)
             return;
         queuedPreview = {kind: "preview", request,
-            args: ["preview-wallpaper", "--image", path, "--smart", smart ? "1" : "0"]};
+            args: withMode(["preview-wallpaper", "--image", path, "--smart", smart ? "1" : "0"], mode ?? "")};
         pump();
     }
 
@@ -248,7 +259,10 @@ Singleton {
                 break;
             }
         }
-        return args[0] === "apply-wallpaper" ? {path: args[2], smart: args[4] === "1"} : null;
+        if (args[0] !== "apply-wallpaper")
+            return null;
+        const modeIndex = args.indexOf("--mode");
+        return {path: args[2], smart: args[4] === "1", mode: modeIndex > 0 ? String(args[modeIndex + 1]) : ""};
     }
 
     function withImage(args: var, image: string): var {

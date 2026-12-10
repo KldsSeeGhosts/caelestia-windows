@@ -73,6 +73,14 @@ ShellRoot {
     IdleMonitors { active: root.parityEnabled }
     Shortcuts {}
 
+    // Light, Dark and Auto theme. Smoke keeps the saved mode and never looks
+    // up a location for sunrise and sunset.
+    Binding {
+        target: ThemeMode
+        property: "active"
+        value: !root.smoke
+    }
+
     // Windows' own clipboard history behind the Caelestia picker. Gated by
     // windows.clipboard.enabled; smoke never opens it or reads the history.
     ClipboardOverlay {

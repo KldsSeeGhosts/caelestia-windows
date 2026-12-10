@@ -6,6 +6,7 @@ import Quickshell.Io
 import Caelestia.Config
 import qs.services
 import qs.utils
+import "ThemeModeLogic.js" as ThemeLogic
 
 // Windows adaptation of the upstream Colours singleton. It keeps the upstream
 // palette contract and JSON schema but drops the Linux-only Hyprland rules and
@@ -29,10 +30,19 @@ Singleton {
     property bool previewLight: false
     readonly property M3Palette palette: showPreview ? preview : current
     readonly property bool tintWallpaperSurfaces: GlobalConfig.windows?.wallpaperSurfaceTint === true
+    // Faithful takes accents and surface tint from the picture itself; a
+    // palette without Faithful roles (a grey picture, a static scheme) shows
+    // its Material colours. Settings: ThemeModeLogic.js.
+    readonly property var themeSettings: ThemeLogic.settings(GlobalConfig.windows?.colours)
+    readonly property bool faithfulStyle: themeSettings.style === "faithful"
     property var currentPaletteData: null
     property var previewPaletteData: null
 
     onTintWallpaperSurfacesChanged: {
+        writePalette(current, currentPaletteData);
+        writePalette(preview, previewPaletteData);
+    }
+    onFaithfulStyleChanged: {
         writePalette(current, currentPaletteData);
         writePalette(preview, previewPaletteData);
     }
@@ -102,7 +112,9 @@ Singleton {
     function writePalette(colours, parsed): int {
         if (!parsed?.colours)
             return 0;
-        const overrides = root.tintWallpaperSurfaces ? parsed.windowsSurfaceTint : null;
+        const faithful = root.faithfulStyle && Object.keys(parsed.windowsFaithful ?? {}).length > 0;
+        const overrides = faithful ? parsed.windowsFaithful
+            : root.tintWallpaperSurfaces ? parsed.windowsSurfaceTint : null;
         let applied = 0;
         for (const [name, colour] of Object.entries(parsed.colours)) {
             const propName = name.startsWith("term") ? name : `m3${name}`;
@@ -122,7 +134,23 @@ Singleton {
         GlobalConfig.windows = windows;
     }
 
+    // GlobalConfig.windows is one QVariantMap: copy it and write it back whole.
+    function setThemeSetting(key: string, value: var): void {
+        const windows = JSON.parse(JSON.stringify(GlobalConfig.windows ?? {}));
+        windows.colours = ThemeLogic.withSetting(windows.colours, key, value);
+        GlobalConfig.windows = windows;
+    }
+
+    function setColourStyle(style: string): void {
+        if (themeSettings.style !== style)
+            setThemeSetting("style", style);
+    }
+
+    // A light or dark choice from the launcher or settings is a fixed mode:
+    // it turns Auto off, like a manual switch on macOS or iOS.
     function setMode(mode: string): void {
+        if (themeSettings.mode !== mode)
+            setThemeSetting("mode", mode);
         SchemeGenerator.setMode(mode, Wallpapers.paletteImage);
     }
 

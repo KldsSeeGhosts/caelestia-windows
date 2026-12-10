@@ -90,6 +90,9 @@ Searcher {
 
         function onClicked(list: AppList): void {
             list.screenState.launcher = false;
+            // A Material variant is a choice of Material colours: Faithful
+            // would hide it, so picking one switches the style back.
+            Colours.setColourStyle("material");
             SchemeGenerator.setVariant(variant, Wallpapers.paletteImage);
         }
     }
