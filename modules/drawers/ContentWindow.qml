@@ -49,14 +49,22 @@ StyledWindow {
             && panels.session.usesFocusWindow
         readonly property bool popoutFocus: root.interactionEnabled
             && panels.popouts.usesFocusWindow
+        // Keep quota in the same scene when a click upgrades it from hover
+        // to keyboard input. Visibility alone must never enable focus.
+        readonly property bool quotaVisible: root.interactionEnabled
+            && (panels.quota.visible || (root.screenState.quotaInteractive && panels.quota.shouldBeActive))
+        readonly property bool quotaFocus: surface === "quota"
+            && root.screenState.quotaInteractive && panels.quota.shouldBeActive
         readonly property string surface: launcherFocus ? "launcher"
             : sessionFocus ? "session" : popoutFocus ? "popouts"
-            : launcherRetained ? "launcher" : ""
+            : quotaVisible ? "quota" : launcherRetained ? "launcher" : ""
         readonly property Item target: surface === "launcher" ? panels.launcher
             : surface === "session" ? panels.sessionWrapper
-            : surface === "popouts" ? panels.popoutsWrapper : null
+            : surface === "popouts" ? panels.popoutsWrapper
+            : surface === "quota" ? panels.quota : null
         readonly property bool active: surface !== "" && target !== null
         readonly property bool acceptsInput: active && (surface !== "launcher" || launcherFocus)
+            && (surface !== "quota" || panels.quota.shouldBeActive)
         readonly property int fullscreenWidthClearance: 64
         readonly property int minimumFullscreenWidthClearance: 32
         readonly property int nonFullscreenWidth: Math.max(1, Math.round(screen.width - fullscreenWidthClearance))
@@ -77,13 +85,16 @@ StyledWindow {
         readonly property real popoutBandWidthSource: Math.round(popoutBandContentWidth > 0 ? popoutBandContentWidth : panels.popouts.nonAnimWidth)
         readonly property real popoutSettledWidth: Math.round(settledPanelLeft) + popoutBandWidthSource + popoutBandMargin
         readonly property int popoutBandWidth: Math.max(1, Math.min(maximumNonFullscreenWidth, Math.ceil(popoutSettledWidth)))
+        readonly property int quotaBandWidth: Math.max(1, Math.min(maximumNonFullscreenWidth,
+            Math.ceil(panels.quota.width + root.borderLayoutThickness)))
         readonly property int bandWidth: surface === "session" ? sessionBandWidth
-            : surface === "popouts" ? popoutBandWidth : launcherBandWidth
-        readonly property int bandX: surface === "session" ? Math.max(0, Math.round(screen.width - bandWidth))
+            : surface === "popouts" ? popoutBandWidth
+            : surface === "quota" ? quotaBandWidth : launcherBandWidth
+        readonly property int bandX: surface === "session" || surface === "quota"
+            ? Math.max(0, Math.round(screen.width - bandWidth))
             : surface === "launcher" ? launcherBandX : 0
-        readonly property Item card: surface === "launcher" ? panels.launcher
-            : surface === "session" ? panels.session
-            : surface === "popouts" ? panels.popouts : null
+        readonly property Item card: surface === "session" ? panels.session
+            : surface === "popouts" ? panels.popouts : target
         readonly property Item viewportSource: {
             if (!active)
                 return null;
@@ -91,7 +102,7 @@ StyledWindow {
                 return panels.popoutsWrapper;
             if (surface === "session")
                 return panels.sessionWrapper.clip ? panels.sessionWrapper : panels.session;
-            return panels.launcher;
+            return card;
         }
         readonly property bool viewportClips: surface === "session" ? panels.sessionWrapper.clip
             : surface === "popouts" ? panels.popoutsWrapper.clip : false
@@ -173,7 +184,7 @@ StyledWindow {
         visible: active
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: (launcherFocus || sessionFocus)
+        WlrLayershell.keyboardFocus: (launcherFocus || sessionFocus || quotaFocus)
             ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
         mask: focusInputRegion
@@ -229,6 +240,8 @@ StyledWindow {
                     root.screenState.session = false;
                 else if (drawerFocusWindow.surface === "popouts")
                     panels.popouts.close();
+                else if (drawerFocusWindow.surface === "quota")
+                    root.screenState.quota = false;
             }
 
             HoverHandler {
@@ -361,17 +374,19 @@ StyledWindow {
             const conf = root.contentItem.Config;
             if ((s.launcher && conf.launcher.enabled) || (s.session && conf.session.enabled) || (s.sidebar && conf.sidebar.enabled))
                 return true;
+            if (drawerFocusWindow.quotaFocus)
+                return true;
             if (!conf.dashboard.showOnHover && s.dashboard && conf.dashboard.enabled)
                 return true;
             if (panels.popouts.currentName.startsWith("traymenu") && (panels.popouts.current as StackView)?.depth > 1)
                 return true;
             return false;
         }
-        // The companion is hidden for the sidebar, dashboard and nested tray
-        // menus, and takes no input while the launcher exits. Target the
-        // monitor-sized host in those cases so the native grab still starts; it
-        // remains WindowDoesNotAcceptFocus and WS_EX_NOACTIVATE.
-        windows: drawerFocusWindow.acceptsInput ? [drawerFocusWindow] : [root]
+        // Drawers that only need outside-click dismissal use the permanently
+        // non-activating host. A passive quota card never becomes their target.
+        windows: drawerFocusWindow.acceptsInput
+            && (drawerFocusWindow.surface !== "quota" || drawerFocusWindow.quotaFocus)
+            ? [drawerFocusWindow] : [root]
         onCleared: {
             root.screenState.launcher = false;
             root.screenState.session = false;
@@ -538,8 +553,9 @@ StyledWindow {
             }
             // Windows: match the ported quota panel's blob deformation.
             quota.transform: Matrix4x4 {
-                matrix: quotaBg.deformMatrix
+                matrix: panels.quota.usesFocusWindow ? panels.quota.identityFocusTransform : quotaBg.deformMatrix
             }
+            quota.focusTransformMatrix: quotaBg.deformMatrix
             launcher.focusTransformMatrix: launcherBg.deformMatrix
             launcher.transform: Matrix4x4 {
                 matrix: launcherBg.deformMatrix
