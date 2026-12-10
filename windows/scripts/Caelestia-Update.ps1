@@ -215,8 +215,12 @@ function Invoke-CaelestiaUpdateInstall([string]$Prefix, [string]$ExpectedCurrent
         if ($selected.installId -cne $record.installId -or $selected.current -cne $ExpectedCurrent) {
             throw 'The selected version or owner changed before activation.'
         }
+        # Prepare the new payload's scheme runtime while the old version is
+        # still live, so the restarted shell activates with dynamic colours.
+        # An unchanged helper reuses its verified generation; a failure only
+        # warns and keeps the fixed palette, as a manual install does.
         & (Join-Path $bundle 'Install-CaelestiaRelease.ps1') -BundleRoot $bundle -Prefix $Prefix `
-            -ExpectedManifestSha256 $release.manifestSha256 -Restart -Autostart:$autostart | Out-Null
+            -ExpectedManifestSha256 $release.manifestSha256 -Restart -Autostart:$autostart -PrepareSchemeRuntime | Out-Null
         $after = Read-CaelestiaInstall $Prefix
         $runtime = Get-CaelestiaVersionPrefix $Prefix $after.current
         $installed = Read-CaelestiaInstall $runtime

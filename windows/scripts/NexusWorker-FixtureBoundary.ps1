@@ -17,6 +17,15 @@ function Start-CaelestiaDetached {
     Invoke-FixtureBoundary 'launch'
     [IO.File]::WriteAllText((Join-Path $env:CAELESTIA_FIXTURE_CONTROL 'launched-runtime'), $RuntimePrefix)
 }
+function Install-CaelestiaSchemeRuntime([string]$RuntimePrefix, [string]$ProfileRoot) {
+    # Record the request and the selector it ran under, then report the real
+    # helper's failure shape (it never throws) so the update must tolerate it.
+    if ($ProfileRoot -cne $env:CAELESTIA_FIXTURE_PROFILE) { throw 'Unexpected scheme profile.' }
+    Invoke-FixtureBoundary 'scheme-prepare'
+    [IO.File]::WriteAllText((Join-Path $env:CAELESTIA_FIXTURE_CONTROL 'scheme-prepare-current'),
+        [string](Read-CaelestiaInstall $env:CAELESTIA_FIXTURE_PREFIX).current)
+    return [pscustomobject]@{ available = $false; seconds = 0; message = 'fixture preparation failed' }
+}
 function Complete-CaelestiaInstallIntegration {
     param($Prefix, $Runtime, $Previous, [switch]$Restart, [switch]$Autostart, [switch]$DesktopShortcut)
     Assert-FixturePrefix $Prefix

@@ -230,7 +230,13 @@ try {
     $id = Queue $case
     $worker = Start-Worker $case (TaskArgs $case $id)
     $null = Finish $worker
-    Assert ((Get-Content -LiteralPath (Join-Path $worker.control 'boundaries.txt')) -contains 'quit') 'Update did not quit the outgoing payload.'
+    $boundaries = @(Get-Content -LiteralPath (Join-Path $worker.control 'boundaries.txt'))
+    Assert ($boundaries -contains 'quit') 'Update did not quit the outgoing payload.'
+    # The update requests scheme-runtime preparation before the outgoing shell
+    # stops, and a failed preparation still activates on the fixed palette.
+    Assert ($boundaries -contains 'scheme-prepare' -and
+        [array]::IndexOf($boundaries, 'scheme-prepare') -lt [array]::IndexOf($boundaries, 'quit')) 'Update did not prepare the scheme runtime before activation.'
+    Assert ([IO.File]::ReadAllText((Join-Path $worker.control 'scheme-prepare-current')) -ceq 'v2') 'Scheme preparation did not run while the old version was selected.'
     $record = Read-CaelestiaInstall "$case\prefix"
     Assert ($record.current -ne 'v2' -and $record.previous -eq 'v2') 'Update did not retain previous working payload.'
     $selected = Read-CaelestiaInstall (Get-CaelestiaVersionPrefix "$case\prefix" $record.current)
