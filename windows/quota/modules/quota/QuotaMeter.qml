@@ -32,8 +32,8 @@ Item {
         reset ? qsTr("resets in %1").arg(Logic.resetSpoken(limit.resetsAt, nowMs)) : ""].filter(s => s).join(", ")
 
     function severityColour(level: string): color {
-        return level === "critical" ? Colours.palette.m3error
-            : level === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary;
+        return level === "critical" ? Colours.paletteFor(Config.screen).m3error
+            : level === "warning" ? Colours.paletteFor(Config.screen).m3tertiary : Colours.paletteFor(Config.screen).m3primary;
     }
     // The other reading of the reset: a clock time today, a weekday and hour
     // within a week, else the date.
@@ -63,7 +63,7 @@ Item {
             Layout.minimumWidth: 0
             text: root.label
             elide: Text.ElideRight
-            color: Colours.palette.m3onSurface
+            color: Colours.paletteFor(Config.screen).m3onSurface
             font.family: root.family
             font.pixelSize: 13
             HoverHandler { id: labelHover }
@@ -80,7 +80,7 @@ Item {
             objectName: "quotaMeterLeft"
             text: root.remaining === null ? qsTr("Not reported")
                 : root.usedUp ? qsTr("Used up") : qsTr("%1% left").arg(Math.round(root.remaining * 100))
-            color: root.remaining === null ? Colours.palette.m3onSurfaceVariant : root.severityColour(root.usedUp ? "critical" : root.severity)
+            color: root.remaining === null ? Colours.paletteFor(Config.screen).m3onSurfaceVariant : root.severityColour(root.usedUp ? "critical" : root.severity)
             font.family: root.family
             font.pixelSize: 13
             font.weight: Font.Medium
@@ -98,7 +98,7 @@ Item {
             objectName: "quotaMeterReset"
             visible: root.reset !== ""
             text: root.reset === "soon" ? qsTr("soon") : root.usedUp ? qsTr("back in %1").arg(root.reset) : root.reset
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font.family: root.family
             font.pixelSize: 12
             font.features: ({"tnum": 1})

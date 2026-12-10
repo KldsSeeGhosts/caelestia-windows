@@ -172,7 +172,7 @@ Item {
             width: target ? target.width : 0
             height: target ? target.height : 0
             radius: Tokens.rounding.medium
-            color: Colours.palette.m3secondaryContainer
+            color: Colours.paletteFor(Config.screen).m3secondaryContainer
 
             Behavior on x {
                 Anim {
@@ -191,7 +191,7 @@ Item {
             width: target ? target.width : 0
             height: target ? target.height : 0
             radius: Tokens.rounding.medium
-            color: Colours.palette.m3surfaceContainerHighest
+            color: Colours.paletteFor(Config.screen).m3surfaceContainerHighest
         }
 
         // An open tool flyout marks its group button even before another tool in
@@ -205,7 +205,7 @@ Item {
             width: target ? target.width : 0
             height: target ? target.height : 0
             radius: Tokens.rounding.medium
-            color: Colours.palette.m3surfaceContainerHighest
+            color: Colours.paletteFor(Config.screen).m3surfaceContainerHighest
         }
 
         Repeater {
@@ -218,7 +218,7 @@ Item {
                 y: modelData.y
                 width: modelData.width
                 height: modelData.height
-                color: Colours.palette.m3outlineVariant
+                color: Colours.paletteFor(Config.screen).m3outlineVariant
             }
         }
 
@@ -228,7 +228,7 @@ Item {
             tip: Tr.tr("Select")
             icon: "select"
             checked: root.editor.tool === "select"
-            activeOnColour: Colours.palette.m3onSecondaryContainer
+            activeOnColour: Colours.paletteFor(Config.screen).m3onSecondaryContainer
             onClicked: root.editor.setTool("select")
         }
 
@@ -247,7 +247,7 @@ Item {
                 tip: Tr.tr(modelData.label)
                 icon: shownTool ? shownTool.icon : "edit"
                 checked: selected || root.editor.toolMenu === modelData.group
-                activeOnColour: Colours.palette.m3onSecondaryContainer
+                activeOnColour: Colours.paletteFor(Config.screen).m3onSecondaryContainer
                 onClicked: root.editor.toggleToolMenu(modelData.group)
 
                 label.rotation: shownTool?.rotation ?? 0
@@ -269,7 +269,7 @@ Item {
                 radius: width / 2
                 color: root.editor.color
                 border.width: 1 / root.dpr
-                border.color: Colours.palette.m3outline
+                border.color: Colours.paletteFor(Config.screen).m3outline
             }
 
             // The small square means new shapes are filled. Outline leaves it off.
@@ -283,7 +283,7 @@ Item {
                 radius: Tokens.rounding.small / 2
                 color: root.editor.color
                 border.width: 1 / root.dpr
-                border.color: Colours.palette.m3outline
+                border.color: Colours.paletteFor(Config.screen).m3outline
             }
         }
 
@@ -321,8 +321,8 @@ Item {
             spacing: armed ? Tokens.spacing.small : 0
             horizontalPadding: armed ? Tokens.padding.small : Tokens.padding.extraSmall / 2
             type: armed ? IconTextButton.Filled : IconTextButton.Text
-            inactiveColour: Colours.palette.m3error
-            inactiveOnColour: armed ? Colours.palette.m3onError : Colours.palette.m3onSurfaceVariant
+            inactiveColour: Colours.paletteFor(Config.screen).m3error
+            inactiveOnColour: armed ? Colours.paletteFor(Config.screen).m3onError : Colours.paletteFor(Config.screen).m3onSurfaceVariant
             implicitWidth: Math.max(probe.implicitWidth,
                 iconLabel.implicitWidth + (armed ? spacing + label.implicitWidth : 0) + horizontalPadding * 2)
             onClicked: root.editor.pressClear()
@@ -400,7 +400,7 @@ Item {
             y: root.ink.divider.y
             width: root.ink.divider.width
             height: root.ink.divider.height
-            color: Colours.palette.m3outlineVariant
+            color: Colours.paletteFor(Config.screen).m3outlineVariant
         }
 
         Rectangle {
@@ -408,7 +408,7 @@ Item {
             y: root.ink.fillDivider.y
             width: root.ink.fillDivider.width
             height: root.ink.fillDivider.height
-            color: Colours.palette.m3outlineVariant
+            color: Colours.paletteFor(Config.screen).m3outlineVariant
         }
 
         Repeater {
@@ -430,8 +430,8 @@ Item {
                 implicitHeight: modelData.height
                 type: ButtonBase.Text
                 isRound: true
-                inactiveOnColour: Colours.palette.m3onSurface
-                activeOnColour: Colours.palette.m3onSurface
+                inactiveOnColour: Colours.paletteFor(Config.screen).m3onSurface
+                activeOnColour: Colours.paletteFor(Config.screen).m3onSurface
                 onClicked: root.editor.setColor(modelData.index)
 
                 Accessible.role: Accessible.Button
@@ -445,7 +445,7 @@ Item {
                     radius: width / 2
                     color: "transparent"
                     border.width: Tokens.spacing.extraSmall / 2
-                    border.color: Colours.palette.m3onSurface
+                    border.color: Colours.paletteFor(Config.screen).m3onSurface
                 }
 
                 Rectangle {
@@ -455,7 +455,7 @@ Item {
                     radius: width / 2
                     color: dot.value
                     border.width: 1 / root.dpr
-                    border.color: Colours.palette.m3outline
+                    border.color: Colours.paletteFor(Config.screen).m3outline
                 }
             }
         }
@@ -573,7 +573,7 @@ Item {
                 type: IconButton.Text
                 icon: tool?.icon ?? ""
                 checked: root.editor.tool === modelData.tool
-                activeOnColour: Colours.palette.m3onSecondaryContainer
+                activeOnColour: Colours.paletteFor(Config.screen).m3onSecondaryContainer
                 onClicked: root.editor.setTool(modelData.tool)
 
                 label.rotation: tool?.rotation ?? 0
@@ -645,9 +645,9 @@ Item {
         StyledRect {
             anchors.fill: parent
             radius: glass.cornerRadius
-            color: Qt.alpha(Colours.palette.m3surfaceContainer, 0.88)
+            color: Qt.alpha(Colours.paletteFor(Config.screen).m3surfaceContainer, 0.88)
             border.width: 1
-            border.color: Qt.alpha(Colours.palette.m3outline, 0.6)
+            border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3outline, 0.6)
         }
 
         Rectangle {
@@ -655,7 +655,7 @@ Item {
             y: 1
             width: glass.width - glass.cornerRadius * 2
             height: 1 / root.dpr
-            color: Qt.alpha(Colours.palette.m3onSurface, 0.07)
+            color: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, 0.07)
         }
     }
 

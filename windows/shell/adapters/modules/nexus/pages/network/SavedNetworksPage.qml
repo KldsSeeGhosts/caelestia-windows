@@ -45,7 +45,7 @@ PageBase {
                 anchors.margins: Tokens.padding.large
 
                 text: Tr.tr("Windows keeps saved Wi-Fi profiles. This shell can only show the ones currently in range; add, remove or edit them in Windows Settings.")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

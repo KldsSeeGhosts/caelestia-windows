@@ -64,7 +64,7 @@ PageBase {
                 anchors.margins: Tokens.padding.large
 
                 text: Nmcli.resultText
-                color: Nmcli.resultSucceeded === false ? Colours.palette.m3error : Colours.palette.m3onSurfaceVariant
+                color: Nmcli.resultSucceeded === false ? Colours.paletteFor(Config.screen).m3error : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

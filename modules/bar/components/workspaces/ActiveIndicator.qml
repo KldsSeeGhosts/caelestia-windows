@@ -43,7 +43,7 @@ StyledRect {
     y: start + mask.y
     implicitHeight: end - start
     radius: Tokens.rounding.full
-    color: Colours.palette.m3primary
+    color: Colours.paletteFor(Config.screen).m3primary
 
     Anim on start {
         id: startAnim
@@ -69,8 +69,8 @@ StyledRect {
         id: colouriser
 
         source: root.mask
-        sourceColor: Colours.palette.m3onSurface
-        colorizationColor: Colours.palette.m3onPrimary
+        sourceColor: Colours.paletteFor(Config.screen).m3onSurface
+        colorizationColor: Colours.paletteFor(Config.screen).m3onPrimary
 
         x: 0
         y: -parent.start

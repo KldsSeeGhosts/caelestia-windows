@@ -81,21 +81,43 @@ Singleton {
     readonly property bool engineSuppliesPalette: externalWallpaperActive
         && (WallpaperEngine.enabled || WallpaperEngine.underlayActive)
     property var guardedPaletteFiles: ({})
-    readonly property string paletteImage: {
+    readonly property string paletteImage: paletteImageForTarget(paletteScreenId)
+    // The colour source of one display, by target id. paletteImage is the
+    // display chosen above; per-display colours ask for every display.
+    function paletteImageForTarget(id): string {
         if (engineSuppliesPalette) {
             // After a Wallpaper Engine pick on one display, that display's
             // project supplies the colours, as a local pick on one display
             // does. Otherwise the configured engine monitor does.
-            const picked = WallpaperEngine.desktopHandedBack ? null : WallpaperEngine.displays[paletteScreenId];
+            const picked = WallpaperEngine.desktopHandedBack ? null : WallpaperEngine.displays[id];
             return picked?.preview || currentImage;
         }
         if (!WallpaperEngine.desktopHandedBack) {
             const files = externalWallpaperActive ? guardedPaletteFiles : screenFiles;
-            const image = files[paletteScreenId];
+            const image = files[id];
             if (image && usableFile(image))
                 return image;
         }
         return visibleOwnSource();
+    }
+    // Screen name -> wallpaper target id, for every connected display.
+    readonly property var screenTargetIds: {
+        const ids = {};
+        for (const screen of Quickshell.screens) {
+            const id = screen?.name ? Native.Wallpaper.screenTargetId(screen.name) : "";
+            if (id)
+                ids[screen.name] = id;
+        }
+        return ids;
+    }
+    // Target id -> colour source, for per-display colours.
+    readonly property var displayPaletteImages: {
+        const images = {};
+        for (const name of Object.keys(screenTargetIds)) {
+            const id = screenTargetIds[name];
+            images[id] = paletteImageForTarget(id);
+        }
+        return images;
     }
     readonly property bool showPreview: activePreview !== null
     readonly property string previewPath: activePreview?.image ?? ""

@@ -117,8 +117,8 @@ Item {
             visible: root.settingsEnabled
             Layout.fillWidth: true
             Layout.topMargin: Tokens.spacing.medium
-            inactiveColour: Colours.palette.m3primaryContainer
-            inactiveOnColour: Colours.palette.m3onPrimaryContainer
+            inactiveColour: Colours.paletteFor(Config.screen).m3primaryContainer
+            inactiveOnColour: Colours.paletteFor(Config.screen).m3onPrimaryContainer
             verticalPadding: Tokens.padding.extraSmall
             text: Tr.tr("Open settings")
             icon: "settings"

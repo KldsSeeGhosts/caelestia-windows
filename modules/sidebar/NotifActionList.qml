@@ -123,7 +123,7 @@ Item {
 
                     Layout.preferredWidth: implicitWidth + (actionStateLayer.pressed ? Tokens.padding.large : 0)
                     radius: actionStateLayer.pressed ? Tokens.rounding.medium / 2 : Tokens.rounding.medium
-                    color: Colours.layer(Colours.palette.m3surfaceContainerHighest, 4)
+                    color: Colours.layer(Colours.paletteFor(Config.screen).m3surfaceContainerHighest, 4)
                     // Windows: a mirrored toast's app-open action stays visible
                     // but uses the existing 38% disabled-content opacity until
                     // its separate opt-in is present.
@@ -168,7 +168,7 @@ Item {
                         MaterialIcon {
                             animate: action.modelData.isCopy ?? false
                             text: action.modelData.isCopy ? "content_copy" : "close"
-                            color: Colours.palette.m3onSurfaceVariant
+                            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         }
                     }
 
@@ -186,7 +186,7 @@ Item {
 
                         StyledText {
                             text: action.modelData.text
-                            color: Colours.palette.m3onSurfaceVariant
+                            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         }
                     }
 

@@ -19,8 +19,8 @@ Slider {
     property bool interactionOnMove: true
     readonly property bool dragging: mouse.pressed
 
-    property color fgColour: enabled ? Colours.palette.m3primary : Qt.alpha(Colours.palette.m3onSurface, 0.38)
-    property color bgColour: enabled ? Colours.palette.m3secondaryContainer : Qt.alpha(Colours.palette.m3onSurface, 0.1)
+    property color fgColour: enabled ? Colours.paletteFor(Config.screen).m3primary : Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, 0.38)
+    property color bgColour: enabled ? Colours.paletteFor(Config.screen).m3secondaryContainer : Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, 0.1)
 
     property real pos: visualPosition
     property real filledWidth

@@ -310,7 +310,7 @@ Scope {
 
             Rectangle {
                 anchors.fill: parent
-                color: Colours.palette.m3surface
+                color: Colours.paletteFor(Config.screen).m3surface
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -322,7 +322,7 @@ Scope {
                         Label {
                             Layout.fillWidth: true
                             text: Tr.tr("Screenshot history")
-                            color: Colours.palette.m3onSurface
+                            color: Colours.paletteFor(Config.screen).m3onSurface
                             font.pixelSize: 22
                         }
                         Button {
@@ -343,19 +343,19 @@ Scope {
                     Label {
                         Layout.fillWidth: true
                         text: Tr.tr("%1 of %2 captures • Clears history only, not exported files").arg(root.rows.length).arg(root.settings.limit)
-                        color: Colours.palette.m3onSurfaceVariant
+                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         wrapMode: Text.Wrap
                     }
                     Label {
                         Layout.fillWidth: true
                         text: root.directory.replace(/\//g, "\\")
                         elide: Text.ElideMiddle
-                        color: Colours.palette.m3onSurfaceVariant
+                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                     }
 
                     RowLayout {
                         Layout.fillWidth: true
-                        Label { text: Tr.tr("Quick Capture"); color: Colours.palette.m3onSurface }
+                        Label { text: Tr.tr("Quick Capture"); color: Colours.paletteFor(Config.screen).m3onSurface }
                         ComboBox {
                             Layout.fillWidth: true
                             model: root.modes
@@ -363,7 +363,7 @@ Scope {
                             currentIndex: root.modes.findIndex(mode => mode.id === root.settings.mode)
                             onActivated: index => root.setOption("quickCapture", root.modes[index].id)
                         }
-                        Label { text: Tr.tr("Keep"); color: Colours.palette.m3onSurface }
+                        Label { text: Tr.tr("Keep"); color: Colours.paletteFor(Config.screen).m3onSurface }
                         SpinBox {
                             from: 0
                             to: 50
@@ -379,7 +379,7 @@ Scope {
                             Layout.fillWidth: true
                             text: Tr.tr("Save to %1").arg(root.outputFolder.replace(/\//g, "\\"))
                             elide: Text.ElideMiddle
-                            color: Colours.palette.m3onSurfaceVariant
+                            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         }
                         Button {
                             text: Tr.tr("Change folder")
@@ -405,7 +405,7 @@ Scope {
                             width: list.width
                             height: 68
                             radius: Tokens.rounding.medium
-                            color: Colours.palette.m3surfaceContainer
+                            color: Colours.paletteFor(Config.screen).m3surfaceContainer
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.margins: 8
@@ -422,7 +422,7 @@ Scope {
                                 Label {
                                     Layout.fillWidth: true
                                     text: Qt.formatDateTime(new Date(item.modelData.created), Qt.DefaultLocaleShortDate)
-                                    color: Colours.palette.m3onSurface
+                                    color: Colours.paletteFor(Config.screen).m3onSurface
                                     elide: Text.ElideRight
                                 }
                                 Button { text: Tr.tr("Edit"); onClicked: root.editRequested(item.modelData) }
@@ -446,7 +446,7 @@ Scope {
                             anchors.centerIn: parent
                             visible: root.rows.length === 0
                             text: root.settings.limit ? Tr.tr("New screenshots will appear here.") : Tr.tr("Screenshot history is disabled.")
-                            color: Colours.palette.m3onSurfaceVariant
+                            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         }
                     }
                 }

@@ -54,7 +54,7 @@ ColumnLayout {
     StyledText {
         Layout.fillWidth: true
         text: Players.active?.trackArtist || Tr.tr("Unknown artist")
-        color: Colours.palette.m3onSurfaceVariant
+        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
         font: Tokens.font.title.medium
         elide: Text.ElideRight
         animate: true
@@ -63,7 +63,7 @@ ColumnLayout {
     StyledText {
         Layout.fillWidth: true
         text: Players.active?.trackAlbum || Tr.tr("Unknown album")
-        color: Colours.palette.m3secondary
+        color: Colours.paletteFor(Config.screen).m3secondary
         font: Tokens.font.title.medium
         elide: Text.ElideRight
         animate: true
@@ -86,7 +86,7 @@ ColumnLayout {
 
             Layout.preferredWidth: timeMetrics.width
             text: root.lengthStr(Players.active?.position ?? -1)
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font: timeMetrics.font
             horizontalAlignment: Text.AlignHCenter
         }
@@ -121,7 +121,7 @@ ColumnLayout {
         StyledText {
             Layout.preferredWidth: timeMetrics.width
             text: root.hasUnknownLength ? "--:--" : root.lengthStr(Players.active?.length ?? -1)
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font: timeMetrics.font
             horizontalAlignment: Text.AlignHCenter
         }

@@ -89,7 +89,7 @@ Item {
             StyledText {
                 text: root.modelData?.name ?? ""
                 font: Tokens.font.body.small
-                color: Colours.palette.m3outline
+                color: Colours.paletteFor(Config.screen).m3outline
 
                 elide: Text.ElideRight
                 anchors.left: parent.left
@@ -108,7 +108,7 @@ Item {
 
             sourceComponent: MaterialIcon {
                 text: "check"
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 fontStyle: Tokens.font.icon.large
             }
         }

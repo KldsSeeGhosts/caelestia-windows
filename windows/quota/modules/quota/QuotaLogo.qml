@@ -20,7 +20,7 @@ Item {
     property string fallback: ""
     property bool tinted: true
     // The initials' colour when there is no mark.
-    property color textColour: Colours.palette.m3onSurfaceVariant
+    property color textColour: Colours.paletteFor(Config.screen).m3onSurfaceVariant
     // Set once `source` fails, so the alternative is tried only once.
     property bool useAlt: false
     readonly property url resolved: useAlt ? altSource : source
@@ -64,7 +64,7 @@ Item {
         icon.source: root.hasMark ? root.resolved : ""
         icon.width: root.width
         icon.height: root.height
-        icon.color: Colours.palette.m3onSurfaceVariant
+        icon.color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
     }
     StyledText {
         anchors.centerIn: parent

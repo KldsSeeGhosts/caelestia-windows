@@ -24,7 +24,7 @@ TextFieldBase {
         id: bg
 
         anchors.fill: parent
-        color: Colours.tPalette.m3surfaceContainer
+        color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
         radius: Tokens.rounding.full
 
         StateLayer {
@@ -65,7 +65,7 @@ TextFieldBase {
         anchors.leftMargin: Tokens.padding.large
 
         text: "search"
-        color: Colours.palette.m3onSurfaceVariant
+        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
         fontStyle: Tokens.font.icon.builders.medium.scale(0.9).build()
     }
 

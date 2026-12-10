@@ -68,14 +68,14 @@ ItemList {
                 implicitWidth: implicitHeight
                 implicitHeight: devIcon.implicitHeight + Tokens.padding.small * 2
                 radius: Tokens.rounding.full
-                color: device.active ? Colours.palette.m3primary : Colours.palette.m3secondaryContainer
+                color: device.active ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3secondaryContainer
 
                 MaterialIcon {
                     id: devIcon
 
                     anchors.centerIn: parent
                     text: root.iconName
-                    color: device.active ? Colours.palette.m3onPrimary : Colours.palette.m3onSecondaryContainer
+                    color: device.active ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSecondaryContainer
                     fontStyle: Tokens.font.icon.medium
                     fill: device.active ? 1 : 0
 
@@ -94,7 +94,7 @@ ItemList {
 
             MaterialIcon {
                 text: "check"
-                color: Colours.palette.m3primary
+                color: Colours.paletteFor(Config.screen).m3primary
                 fontStyle: Tokens.font.icon.medium
                 opacity: device.active ? 1 : 0
 

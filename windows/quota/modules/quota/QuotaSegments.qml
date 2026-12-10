@@ -37,7 +37,7 @@ Item {
 
                 required property var modelData
                 readonly property bool selected: root.current === modelData.key
-                readonly property color tint: selected ? Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
+                readonly property color tint: selected ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSurfaceVariant
 
                 objectName: "quotaSegment"
                 width: root.segment
@@ -55,9 +55,9 @@ Item {
                     anchors.fill: parent
                     anchors.margins: 4
                     radius: Tokens.rounding.medium
-                    color: Qt.alpha(Colours.palette.m3onSurface, tab.down ? 0.1 : tab.hovered ? 0.08 : 0)
+                    color: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, tab.down ? 0.1 : tab.hovered ? 0.08 : 0)
                     border.width: tab.visualFocus ? 2 : 0
-                    border.color: Colours.palette.m3primary
+                    border.color: Colours.paletteFor(Config.screen).m3primary
                 }
                 contentItem: Item {
                     Row {
@@ -101,7 +101,7 @@ Item {
         height: 3
         topLeftRadius: 3
         topRightRadius: 3
-        color: Colours.palette.m3primary
+        color: Colours.paletteFor(Config.screen).m3primary
 
         Behavior on x {
             Anim {
@@ -121,6 +121,6 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 1
-        color: Colours.palette.m3outlineVariant
+        color: Colours.paletteFor(Config.screen).m3outlineVariant
     }
 }

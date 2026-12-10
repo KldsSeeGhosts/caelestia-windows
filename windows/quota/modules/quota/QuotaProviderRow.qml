@@ -31,7 +31,7 @@ AbstractButton {
     property string family: ""
     property Item boundsItem: root
 
-    readonly property color muted: Colours.palette.m3onSurfaceVariant
+    readonly property color muted: Colours.paletteFor(Config.screen).m3onSurfaceVariant
 
     implicitHeight: Math.max(76, implicitContentHeight + topPadding + bottomPadding)
     hoverEnabled: true
@@ -55,9 +55,9 @@ AbstractButton {
         topRightRadius: Tokens.rounding.extraLarge
         bottomLeftRadius: root.expanded ? Tokens.rounding.small : Tokens.rounding.extraLarge
         bottomRightRadius: root.expanded ? Tokens.rounding.small : Tokens.rounding.extraLarge
-        color: Qt.alpha(Colours.palette.m3onSurface, root.down ? 0.1 : root.hovered ? 0.06 : 0)
+        color: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, root.down ? 0.1 : root.hovered ? 0.06 : 0)
         border.width: root.visualFocus ? 2 : 0
-        border.color: Colours.palette.m3primary
+        border.color: Colours.paletteFor(Config.screen).m3primary
         Behavior on color {
             CAnim {}
         }
@@ -71,7 +71,7 @@ AbstractButton {
             Layout.preferredWidth: 44
             Layout.preferredHeight: 44
             radius: 22
-            color: Colours.palette.m3secondaryContainer
+            color: Colours.paletteFor(Config.screen).m3secondaryContainer
             Accessible.ignored: true
             QuotaLogo {
                 objectName: "quotaProviderLogo"
@@ -82,7 +82,7 @@ AbstractButton {
                 source: root.logo
                 altSource: root.logoAlt
                 fallback: root.label
-                textColour: Colours.palette.m3onSecondaryContainer
+                textColour: Colours.paletteFor(Config.screen).m3onSecondaryContainer
             }
         }
 
@@ -99,7 +99,7 @@ AbstractButton {
                     Layout.fillWidth: !noticeGlyph.visible
                     text: root.label
                     elide: Text.ElideRight
-                    color: Colours.palette.m3onSurface
+                    color: Colours.paletteFor(Config.screen).m3onSurface
                     font.family: root.family
                     font.pixelSize: 16
                     font.weight: Font.Medium
@@ -110,7 +110,7 @@ AbstractButton {
                     visible: root.notice !== ""
                     text: root.noticeOld ? "schedule" : "warning"
                     fill: root.noticeOld ? 0 : 1
-                    color: root.noticeOld ? root.muted : Colours.palette.m3tertiary
+                    color: root.noticeOld ? root.muted : Colours.paletteFor(Config.screen).m3tertiary
                     fontStyle: Tokens.font.icon.builders.small.scale(0.75).build()
                     Accessible.ignored: true
                     HoverHandler { id: noticeHover }

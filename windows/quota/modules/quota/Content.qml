@@ -29,7 +29,7 @@ Item {
     property string error: ""
     property bool revealed: false
     readonly property string family: Tokens.font.body.small.family
-    readonly property color muted: Colours.palette.m3onSurfaceVariant
+    readonly property color muted: Colours.paletteFor(Config.screen).m3onSurfaceVariant
     readonly property double staleAfter: Math.max(180000, Quota.refreshIntervalMs * 3)
     // The chosen view lives in the service, so it outlasts the drawer closing.
     readonly property string view: Quota.usageView
@@ -229,7 +229,7 @@ Item {
         Accessible.name: qsTr("%1, %2").arg(text).arg(count)
         StyledText {
             text: groupHeader.text
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font.family: root.family
             font.pixelSize: 13
             font.weight: Font.Medium
@@ -238,12 +238,12 @@ Item {
             Layout.preferredHeight: 20
             Layout.preferredWidth: Math.max(20, countText.implicitWidth + 12)
             radius: 10
-            color: groupHeader.warn ? Qt.alpha(Colours.palette.m3tertiary, 0.18) : Colours.palette.m3surfaceContainerHighest
+            color: groupHeader.warn ? Qt.alpha(Colours.paletteFor(Config.screen).m3tertiary, 0.18) : Colours.paletteFor(Config.screen).m3surfaceContainerHighest
             StyledText {
                 id: countText
                 anchors.centerIn: parent
                 text: groupHeader.count
-                color: groupHeader.warn ? Colours.palette.m3tertiary : Colours.palette.m3onSurfaceVariant
+                color: groupHeader.warn ? Colours.paletteFor(Config.screen).m3tertiary : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font.family: root.family
                 font.pixelSize: 11
                 font.weight: Font.DemiBold
@@ -267,13 +267,13 @@ Item {
         Keys.onEnterPressed: tonal.click()
         background: Rectangle {
             radius: height / 2
-            color: tonal.quiet ? "transparent" : Colours.palette.m3secondaryContainer
+            color: tonal.quiet ? "transparent" : Colours.paletteFor(Config.screen).m3secondaryContainer
             border.width: tonal.visualFocus ? 2 : 0
-            border.color: Colours.palette.m3primary
+            border.color: Colours.paletteFor(Config.screen).m3primary
             Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
-                color: tonal.quiet ? Colours.palette.m3primary : Colours.palette.m3onSecondaryContainer
+                color: tonal.quiet ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSecondaryContainer
                 opacity: tonal.down ? 0.1 : tonal.hovered ? 0.08 : 0
             }
         }
@@ -282,7 +282,7 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             text: tonal.label
-            color: tonal.quiet ? Colours.palette.m3primary : Colours.palette.m3onSecondaryContainer
+            color: tonal.quiet ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSecondaryContainer
             font.family: root.family
             font.pixelSize: 13
             font.weight: Font.Medium
@@ -303,16 +303,16 @@ Item {
         Keys.onEnterPressed: round.click()
         background: Rectangle {
             radius: height / 2
-            color: Qt.alpha(Colours.palette.m3onSurface, round.down ? 0.1 : round.hovered ? 0.08 : 0)
+            color: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, round.down ? 0.1 : round.hovered ? 0.08 : 0)
             border.width: round.visualFocus ? 2 : 0
-            border.color: Colours.palette.m3primary
+            border.color: Colours.paletteFor(Config.screen).m3primary
         }
         contentItem: MaterialIcon {
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
             text: round.glyph
             opacity: round.enabled ? 1 : 0.38
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             fontStyle: Tokens.font.icon.builders.small.build()
         }
         QuotaToolTip { visible: round.hovered; text: round.label; boundsItem: root; family: root.family }
@@ -364,7 +364,7 @@ Item {
             radius: Tokens.rounding.large
             color: "transparent"
             border.width: 2
-            border.color: Colours.palette.m3primary
+            border.color: Colours.paletteFor(Config.screen).m3primary
         }
 
         function scrollBy(delta: real): void {
@@ -409,11 +409,11 @@ Item {
                     width: 72
                     height: 72
                     radius: 36
-                    color: Quota.keyRefused ? Colours.palette.m3errorContainer : Colours.palette.m3secondaryContainer
+                    color: Quota.keyRefused ? Colours.paletteFor(Config.screen).m3errorContainer : Colours.paletteFor(Config.screen).m3secondaryContainer
                     MaterialIcon {
                         anchors.centerIn: parent
                         text: parent.parent.unconfigured ? "settings_alert" : Quota.keyRefused ? "key_off" : "data_usage"
-                        color: Quota.keyRefused ? Colours.palette.m3onErrorContainer : Colours.palette.m3onSecondaryContainer
+                        color: Quota.keyRefused ? Colours.paletteFor(Config.screen).m3onErrorContainer : Colours.paletteFor(Config.screen).m3onSecondaryContainer
                         fontStyle: Tokens.font.icon.builders.large.build()
                         Accessible.ignored: true
                     }
@@ -424,7 +424,7 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     text: parent.unconfigured ? qsTr("Not configured")
                         : Quota.keyRefused ? qsTr("Key rejected") : qsTr("No usage yet")
-                    color: Colours.palette.m3onSurface
+                    color: Colours.paletteFor(Config.screen).m3onSurface
                     font.family: root.family
                     font.pixelSize: 20
                     font.weight: Font.Medium
@@ -470,7 +470,7 @@ Item {
                     width: parent.width
                     height: heroRow.implicitHeight + 32
                     radius: Tokens.rounding.extraLarge
-                    color: Colours.palette.m3surfaceContainer
+                    color: Colours.paletteFor(Config.screen).m3surfaceContainer
                     Accessible.role: Accessible.StaticText
                     Accessible.name: root.lowest ? [qsTr("Lowest right now"), root.providerName(root.lowest.account), root.accountName(root.lowest.account),
                         Logic.title(root.lowest.limit), qsTr("%1 percent left").arg(Math.round(root.lowest.remaining * 100)),
@@ -528,7 +528,7 @@ Item {
                                 wrapMode: Text.WordWrap
                                 maximumLineCount: 2
                                 elide: Text.ElideRight
-                                color: Colours.palette.m3onSurface
+                                color: Colours.paletteFor(Config.screen).m3onSurface
                                 font.family: root.family
                                 font.pixelSize: 18
                                 font.weight: Font.Medium
@@ -548,7 +548,7 @@ Item {
                                 implicitWidth: heroResetRow.implicitWidth + 18
                                 implicitHeight: 28
                                 radius: 14
-                                color: Colours.palette.m3surfaceContainerHigh
+                                color: Colours.paletteFor(Config.screen).m3surfaceContainerHigh
                                 Row {
                                     id: heroResetRow
                                     anchors.centerIn: parent
@@ -556,7 +556,7 @@ Item {
                                     MaterialIcon {
                                         anchors.verticalCenter: parent.verticalCenter
                                         text: "schedule"
-                                        color: Colours.palette.m3onSurface
+                                        color: Colours.paletteFor(Config.screen).m3onSurface
                                         fontStyle: Tokens.font.icon.builders.small.scale(0.8).build()
                                         Accessible.ignored: true
                                     }
@@ -565,7 +565,7 @@ Item {
                                         anchors.verticalCenter: parent.verticalCenter
                                         readonly property string countdown: root.lowest ? Logic.resetShort(root.lowest.limit.resetsAt, Quota.nowMs) : ""
                                         text: countdown === "soon" ? qsTr("Resets soon") : countdown ? qsTr("Resets in %1").arg(countdown) : ""
-                                        color: Colours.palette.m3onSurface
+                                        color: Colours.paletteFor(Config.screen).m3onSurface
                                         font.family: root.family
                                         font.pixelSize: 12
                                         font.weight: Font.Medium
@@ -583,7 +583,7 @@ Item {
                     width: parent.width
                     height: clearColumn.implicitHeight + 48
                     radius: Tokens.rounding.extraLarge
-                    color: Colours.palette.m3surfaceContainer
+                    color: Colours.paletteFor(Config.screen).m3surfaceContainer
                     Accessible.role: Accessible.StaticText
                     Accessible.name: [qsTr("All clear, nothing is running out."), root.tightestText].filter(s => s).join(" ")
                     Column {
@@ -596,11 +596,11 @@ Item {
                             width: 72
                             height: 72
                             radius: 36
-                            color: Colours.palette.m3successContainer
+                            color: Colours.paletteFor(Config.screen).m3successContainer
                             MaterialIcon {
                                 anchors.centerIn: parent
                                 text: "check"
-                                color: Colours.palette.m3onSuccessContainer
+                                color: Colours.paletteFor(Config.screen).m3onSuccessContainer
                                 fontStyle: Tokens.font.icon.builders.large.weight(Font.DemiBold).build()
                             }
                         }
@@ -609,7 +609,7 @@ Item {
                             topPadding: 8
                             horizontalAlignment: Text.AlignHCenter
                             text: qsTr("All clear")
-                            color: Colours.palette.m3onSurface
+                            color: Colours.paletteFor(Config.screen).m3onSurface
                             font.family: root.family
                             font.pixelSize: 20
                             font.weight: Font.Medium
@@ -721,7 +721,7 @@ Item {
                             topRightRadius: first ? 24 : 6
                             bottomLeftRadius: last ? 24 : 6
                             bottomRightRadius: last ? 24 : 6
-                            color: Colours.palette.m3surfaceContainer
+                            color: Colours.paletteFor(Config.screen).m3surfaceContainer
                             Accessible.role: Accessible.StaticText
                             Accessible.name: [root.providerName(modelData.account), root.accountName(modelData.account), modelData.message].join(", ")
                             RowLayout {
@@ -734,12 +734,12 @@ Item {
                                     Layout.preferredWidth: 44
                                     Layout.preferredHeight: 44
                                     radius: 22
-                                    color: Qt.alpha(Colours.palette.m3tertiary, 0.16)
+                                    color: Qt.alpha(Colours.paletteFor(Config.screen).m3tertiary, 0.16)
                                     MaterialIcon {
                                         anchors.centerIn: parent
                                         text: "warning"
                                         fill: 1
-                                        color: Colours.palette.m3tertiary
+                                        color: Colours.paletteFor(Config.screen).m3tertiary
                                         fontStyle: Tokens.font.icon.builders.small.build()
                                         Accessible.ignored: true
                                     }
@@ -752,7 +752,7 @@ Item {
                                         Layout.fillWidth: true
                                         text: [root.providerName(noticeRow.modelData.account), root.accountName(noticeRow.modelData.account)].join(" · ")
                                         elide: Text.ElideMiddle
-                                        color: Colours.palette.m3onSurface
+                                        color: Colours.paletteFor(Config.screen).m3onSurface
                                         font.family: root.family
                                         font.pixelSize: 14
                                         font.weight: Font.Medium
@@ -790,7 +790,7 @@ Item {
                     StyledText {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: qsTr("No reported limits")
-                        color: Colours.palette.m3onSurface
+                        color: Colours.paletteFor(Config.screen).m3onSurface
                         font.family: root.family
                         font.pixelSize: 16
                         font.weight: Font.Medium
@@ -828,7 +828,7 @@ Item {
                     width: stack.width
                     height: sectionColumn.implicitHeight
                     radius: Tokens.rounding.extraLarge
-                    color: Colours.palette.m3surfaceContainer
+                    color: Colours.paletteFor(Config.screen).m3surfaceContainer
 
                     Column {
                         id: sectionColumn
@@ -885,7 +885,7 @@ Item {
                                         topRightRadius: first ? 20 : 6
                                         bottomLeftRadius: last ? 20 : 6
                                         bottomRightRadius: last ? 20 : 6
-                                        color: Colours.palette.m3surfaceContainerHigh
+                                        color: Colours.paletteFor(Config.screen).m3surfaceContainerHigh
 
                                         Column {
                                             id: accountColumn
@@ -901,7 +901,7 @@ Item {
                                                     Layout.minimumWidth: 0
                                                     text: root.accountName(account.modelData)
                                                     elide: Text.ElideMiddle
-                                                    color: Colours.palette.m3onSurface
+                                                    color: Colours.paletteFor(Config.screen).m3onSurface
                                                     font.family: root.family
                                                     font.pixelSize: 14
                                                     font.weight: Font.Medium
@@ -914,12 +914,12 @@ Item {
                                                     radius: 10
                                                     color: "transparent"
                                                     border.width: 1
-                                                    border.color: Colours.palette.m3outlineVariant
+                                                    border.color: Colours.paletteFor(Config.screen).m3outlineVariant
                                                     StyledText {
                                                         id: planText
                                                         anchors.centerIn: parent
                                                         text: account.plan
-                                                        color: Colours.palette.m3onSurfaceVariant
+                                                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                                         font.family: root.family
                                                         font.pixelSize: 11
                                                         font.weight: Font.Medium
@@ -944,7 +944,7 @@ Item {
                                                 width: parent.width - 28
                                                 height: noticeLine.implicitHeight + 16
                                                 radius: Tokens.rounding.medium
-                                                color: account.old ? Colours.palette.m3surfaceContainerHighest : Qt.alpha(Colours.palette.m3tertiary, 0.14)
+                                                color: account.old ? Colours.paletteFor(Config.screen).m3surfaceContainerHighest : Qt.alpha(Colours.paletteFor(Config.screen).m3tertiary, 0.14)
                                                 Accessible.role: Accessible.StaticText
                                                 Accessible.name: account.notice
                                                 RowLayout {
@@ -957,7 +957,7 @@ Item {
                                                         Layout.alignment: Qt.AlignTop
                                                         text: account.old ? "schedule" : "warning"
                                                         fill: account.old ? 0 : 1
-                                                        color: account.old ? root.muted : Colours.palette.m3tertiary
+                                                        color: account.old ? root.muted : Colours.paletteFor(Config.screen).m3tertiary
                                                         fontStyle: Tokens.font.icon.builders.small.scale(0.8).build()
                                                         Accessible.ignored: true
                                                     }
@@ -965,7 +965,7 @@ Item {
                                                         Layout.fillWidth: true
                                                         text: account.notice
                                                         wrapMode: Text.WordWrap
-                                                        color: account.old ? root.muted : Colours.palette.m3onSurface
+                                                        color: account.old ? root.muted : Colours.paletteFor(Config.screen).m3onSurface
                                                         font.family: root.family
                                                         font.pixelSize: 12
                                                     }
@@ -1018,7 +1018,7 @@ Item {
                                     topRightRadius: 6
                                     bottomLeftRadius: 20
                                     bottomRightRadius: 20
-                                    color: Colours.palette.m3surfaceContainerHigh
+                                    color: Colours.paletteFor(Config.screen).m3surfaceContainerHigh
 
                                     Column {
                                         id: spendColumn
@@ -1028,7 +1028,7 @@ Item {
                                         StyledText {
                                             objectName: "quotaSpendTitle"
                                             text: section.modelData.accounts.length > 1 ? qsTr("Spend · all accounts") : qsTr("Spend")
-                                            color: Colours.palette.m3onSurface
+                                            color: Colours.paletteFor(Config.screen).m3onSurface
                                             font.family: root.family
                                             font.pixelSize: 14
                                             font.weight: Font.Medium
@@ -1086,13 +1086,13 @@ Item {
 
         // The scroll content stops above this band, so the footer needs no
         // opaque backing: it keeps the drawer surface's own transparency
-        // (ContentWindow paints Colours.tPalette.m3surface).
+        // (ContentWindow paints Colours.tPaletteFor(Config.screen).m3surface).
         Rectangle {
             objectName: "quotaFooterBacking"
             anchors.fill: parent
             anchors.leftMargin: -Tokens.padding.medium
             anchors.rightMargin: -Tokens.padding.medium
-            color: Colours.tPalette.m3surface
+            color: Colours.tPaletteFor(Config.screen).m3surface
         }
         Rectangle {
             objectName: "quotaFooterDivider"
@@ -1100,7 +1100,7 @@ Item {
             anchors.left: parent.left
             anchors.right: parent.right
             height: 1
-            color: Colours.palette.m3outlineVariant
+            color: Colours.paletteFor(Config.screen).m3outlineVariant
         }
 
         // The status refreshes on a click; the keyboard has the Refresh button.
@@ -1134,7 +1134,7 @@ Item {
                 radius: height / 2
                 implicitWidth: 0
                 width: Math.min(status.width, status.implicitContentWidth + status.leftPadding + status.rightPadding)
-                color: Colours.palette.m3onSurface
+                color: Colours.paletteFor(Config.screen).m3onSurface
                 opacity: status.hovered && !root.loading && Quota.configured ? (status.down ? 0.1 : 0.08) : 0
                 Behavior on opacity {
                     Anim {}
@@ -1153,8 +1153,8 @@ Item {
                         value: root.nextUpdateFraction
                         strokeWidth: 2
                         spacing: 2
-                        fgColour: Colours.palette.m3primary
-                        bgColour: Colours.palette.m3secondaryContainer
+                        fgColour: Colours.paletteFor(Config.screen).m3primary
+                        bgColour: Colours.paletteFor(Config.screen).m3secondaryContainer
                     }
                     CircularIndicator {
                         objectName: "quotaStatusSpinner"
@@ -1168,7 +1168,7 @@ Item {
                         anchors.centerIn: parent
                         visible: status.failed
                         text: "cloud_off"
-                        color: Colours.palette.m3error
+                        color: Colours.paletteFor(Config.screen).m3error
                         fontStyle: Tokens.font.icon.builders.small.scale(0.85).build()
                     }
                 }
@@ -1178,7 +1178,7 @@ Item {
                     Layout.minimumWidth: 0
                     text: status.statusText
                     elide: Text.ElideRight
-                    color: status.failed ? Colours.palette.m3error : root.muted
+                    color: status.failed ? Colours.paletteFor(Config.screen).m3error : root.muted
                     font.family: root.family
                     font.pixelSize: 12
                     font.features: ({"tnum": 1})
@@ -1209,16 +1209,16 @@ Item {
             Keys.onEnterPressed: retry.click()
             background: Rectangle {
                 radius: height / 2
-                color: Colours.palette.m3secondaryContainer
+                color: Colours.paletteFor(Config.screen).m3secondaryContainer
                 border.width: retry.activeFocus ? 2 : 0
-                border.color: Colours.palette.m3primary
+                border.color: Colours.paletteFor(Config.screen).m3primary
             }
             contentItem: StyledText {
                 id: retryLabel
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 text: qsTr("Retry")
-                color: Colours.palette.m3onSecondaryContainer
+                color: Colours.paletteFor(Config.screen).m3onSecondaryContainer
                 font.family: root.family
                 font.pixelSize: 12
                 font.weight: Font.Medium

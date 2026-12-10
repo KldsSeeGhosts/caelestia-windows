@@ -52,7 +52,7 @@ Item {
             opacity: root.notifCount > 0 ? 1 : 0
 
             text: root.notifCount
-            color: Colours.palette.m3outline
+            color: Colours.paletteFor(Config.screen).m3outline
             font: Tokens.font.label.large
 
             Behavior on anchors.leftMargin {
@@ -76,7 +76,7 @@ Item {
 
             // TRANSLATORS: the count itself is rendered separately, immediately to the left
             text: root.notifCount > 0 ? Tr.trCtxN("notification", "notifications", root.notifCount, "notification count label, number shown separately") : Tr.tr("Notifications")
-            color: Colours.palette.m3outline
+            color: Colours.paletteFor(Config.screen).m3outline
             font: Tokens.font.label.large
             elide: Text.ElideRight
         }
@@ -102,7 +102,7 @@ Item {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: root.mirrorControl?.mirrorStatusText ?? ""
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font: Tokens.font.body.small
         }
 
@@ -148,7 +148,7 @@ Item {
 
                     layer.enabled: true
                     layer.effect: Colouriser {
-                        colorizationColor: Colours.palette.m3outlineVariant
+                        colorizationColor: Colours.paletteFor(Config.screen).m3outlineVariant
                         brightness: 1
                     }
                 }
@@ -156,7 +156,7 @@ Item {
                 StyledText {
                     Layout.alignment: Qt.AlignHCenter
                     text: Tr.tr("All up to date!")
-                    color: Colours.palette.m3outlineVariant
+                    color: Colours.paletteFor(Config.screen).m3outlineVariant
                     font: Tokens.font.headline.builders.small.width(90).build()
                 }
             }

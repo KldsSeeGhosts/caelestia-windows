@@ -37,9 +37,9 @@ Item {
         anchors.fill: parent
         anchors.margins: Tokens.spacing.extraSmall
         radius: Tokens.rounding.large
-        color: root.highlighted ? Colours.tPalette.m3surfaceContainerHighest : "transparent"
+        color: root.highlighted ? Colours.tPaletteFor(Config.screen).m3surfaceContainerHighest : "transparent"
         border.width: root.highlighted ? 2 : 0
-        border.color: Colours.palette.m3primary
+        border.color: Colours.paletteFor(Config.screen).m3primary
     }
 
     ClipRect {
@@ -50,13 +50,13 @@ Item {
         width: frame.width - Tokens.padding.small * 2
         height: Math.max(0, Math.min(width * 9 / 16, frame.height - label.implicitHeight - Tokens.padding.small * 2 - Tokens.spacing.extraSmall))
         radius: Tokens.rounding.medium
-        color: Colours.tPalette.m3surfaceContainer
+        color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
 
         MaterialIcon {
             anchors.centerIn: parent
             visible: thumbnail.status !== Image.Ready
             text: Logic.isEngine(root.modelData) ? "animated_images" : "image"
-            color: Colours.tPalette.m3outline
+            color: Colours.tPaletteFor(Config.screen).m3outline
             fontStyle: Tokens.font.icon.large
         }
 
@@ -95,7 +95,7 @@ Item {
             implicitWidth: badgeLabel.implicitWidth + Tokens.padding.small * 2
             implicitHeight: badgeLabel.implicitHeight + Tokens.padding.extraSmall
             radius: Tokens.rounding.small
-            color: Qt.alpha(Colours.palette.m3scrim, 0.62)
+            color: Qt.alpha(Colours.paletteFor(Config.screen).m3scrim, 0.62)
 
             StyledText {
                 id: badgeLabel
@@ -121,7 +121,7 @@ Item {
             implicitWidth: Math.min(markerRow.implicitWidth + Tokens.padding.small * 2, maxWidth)
             implicitHeight: markerRow.implicitHeight + Tokens.padding.extraSmall
             radius: Tokens.rounding.full
-            color: Colours.palette.m3primary
+            color: Colours.paletteFor(Config.screen).m3primary
 
             Row {
                 id: markerRow
@@ -134,7 +134,7 @@ Item {
 
                     anchors.verticalCenter: parent.verticalCenter
                     text: "check"
-                    color: Colours.palette.m3onPrimary
+                    color: Colours.paletteFor(Config.screen).m3onPrimary
                     fontStyle: Tokens.font.icon.small
                 }
 
@@ -143,7 +143,7 @@ Item {
                     width: Math.max(0, Math.min(implicitWidth, markerChip.maxWidth - Tokens.padding.small * 2 - markerIcon.implicitWidth - markerRow.spacing))
                     elide: Text.ElideRight
                     text: root.marker
-                    color: Colours.palette.m3onPrimary
+                    color: Colours.paletteFor(Config.screen).m3onPrimary
                     font: Tokens.font.label.small
                 }
             }
@@ -160,7 +160,7 @@ Item {
         elide: Text.ElideRight
         renderType: Text.QtRendering
         text: Logic.entryTitle(root.modelData)
-        color: root.highlighted ? Colours.palette.m3onSurface : Colours.palette.m3onSurfaceVariant
+        color: root.highlighted ? Colours.paletteFor(Config.screen).m3onSurface : Colours.paletteFor(Config.screen).m3onSurfaceVariant
         font: Tokens.font.label.medium
     }
 
@@ -168,7 +168,7 @@ Item {
     StyledRect {
         anchors.fill: frame
         radius: frame.radius
-        color: Colours.palette.m3onSurface
+        color: Colours.paletteFor(Config.screen).m3onSurface
         opacity: pointer.pressed ? 0.1 : 0
 
         Behavior on opacity {

@@ -265,7 +265,7 @@ StyledWindow {
     readonly property real shadowOpacity: 0.7 * (1 - fsTransitionProg)
     readonly property real borderLayoutThickness: hasFullscreen ? 0 : contentItem.Config.border.thickness
 
-    property color surfaceColour: Colours.tPalette.m3surface
+    property color surfaceColour: Colours.tPaletteFor(contentItem.Config.screen).m3surface
 
     readonly property int dragMaskPadding: {
         // Without compositor data, keep input confined to the visible border.
@@ -387,7 +387,7 @@ StyledWindow {
     StyledRect {
         anchors.fill: parent
         opacity: (root.screenState.session && Config.session.enabled) || panels.popouts.detachedMode !== "" ? 0.5 : 0
-        color: Colours.palette.m3scrim
+        color: Colours.paletteFor(Config.screen).m3scrim
 
         Behavior on opacity {
             Anim {
@@ -408,7 +408,7 @@ StyledWindow {
             // The blob shader casts this shadow analytically from the same merged
             // SDF, so the monitor-sized layer and blur ping-pong textures are gone.
             shadowEnabled: root.shadowOpacity > 0
-            shadowColor: Colours.palette.m3shadow
+            shadowColor: Colours.paletteFor(Config.screen).m3shadow
             shadowOpacity: Math.max(0, Math.min(1, root.shadowOpacity))
             shadowRadius: 15
         }

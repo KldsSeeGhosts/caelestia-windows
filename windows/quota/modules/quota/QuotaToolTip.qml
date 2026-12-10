@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import qs.services
+import Caelestia.Config
 
 ToolTip {
     id: root
@@ -21,16 +22,16 @@ ToolTip {
     y: parent.height + 6
     background: Rectangle {
         radius: 8
-        color: Colours.palette.m3surfaceContainerHigh
+        color: Colours.paletteFor(Config.screen).m3surfaceContainerHigh
         border.width: 1
-        border.color: Colours.palette.m3outlineVariant
+        border.color: Colours.paletteFor(Config.screen).m3outlineVariant
     }
     contentItem: Text {
         id: label
         text: root.text
         textFormat: Text.PlainText
         wrapMode: Text.WordWrap
-        color: Colours.palette.m3onSurface
+        color: Colours.paletteFor(Config.screen).m3onSurface
         font.family: root.family
         font.pixelSize: 11
         lineHeight: 1.2

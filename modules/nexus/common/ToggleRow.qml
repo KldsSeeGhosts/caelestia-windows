@@ -84,7 +84,7 @@ StyledSwitch {
 
                 visible: root.subtext
                 text: root.subtext
-                color: Colours.palette.m3outline
+                color: Colours.paletteFor(Config.screen).m3outline
                 font: Tokens.font.label.small
                 elide: Text.ElideRight
             }

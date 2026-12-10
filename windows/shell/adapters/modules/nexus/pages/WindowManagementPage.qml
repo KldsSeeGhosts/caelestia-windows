@@ -274,7 +274,7 @@ PageBase {
                     root.helperError,
                     Tr.tr("When off, Focus follows mouse still skips elevated windows. Use Super+Shift+Space to open the launcher, or click a normal window to restore focus.")
                 ].filter(line => line !== "").join("\n\n")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }
@@ -311,7 +311,7 @@ PageBase {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.margins: Tokens.padding.large
                 text: root.surfacesBanner
-                color: Colours.palette.m3error
+                color: Colours.paletteFor(Config.screen).m3error
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }
@@ -368,7 +368,7 @@ PageBase {
                         anchors.leftMargin: Tokens.padding.largeIncreased
                         anchors.rightMargin: Tokens.padding.largeIncreased
                         text: surfaceRow.note
-                        color: Colours.palette.m3onSurfaceVariant
+                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         font: Tokens.font.label.small
                         wrapMode: Text.WordWrap
                     }
@@ -391,7 +391,7 @@ PageBase {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.margins: Tokens.padding.large
                 text: WindowsSurfaces.elevatedNote
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

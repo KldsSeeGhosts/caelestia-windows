@@ -147,7 +147,7 @@ Scope {
                             color: "transparent"
                             radius: Tokens.rounding.medium
                             border.width: 1.5
-                            border.color: Qt.alpha(Colours.palette.m3onSurfaceVariant, 0.5)
+                            border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurfaceVariant, 0.5)
 
                             Behavior on x { enabled: drops.opacity > 0; Anim { type: Anim.EmphasizedSmall } }
                             Behavior on y { enabled: drops.opacity > 0; Anim { type: Anim.EmphasizedSmall } }
@@ -163,10 +163,10 @@ Scope {
                             y: win.landing.y
                             width: win.landing.width
                             height: win.landing.height
-                            color: Qt.alpha(Colours.palette.m3primary, 0.14)
+                            color: Qt.alpha(Colours.paletteFor(Config.screen).m3primary, 0.14)
                             radius: Tokens.rounding.medium
                             border.width: 2
-                            border.color: Qt.alpha(Colours.palette.m3primary, 0.9)
+                            border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3primary, 0.9)
 
                             Behavior on x { enabled: drops.opacity > 0; Anim { type: Anim.EmphasizedSmall } }
                             Behavior on y { enabled: drops.opacity > 0; Anim { type: Anim.EmphasizedSmall } }
@@ -186,7 +186,7 @@ Scope {
                                 implicitHeight: implicitWidth
                                 visible: plate.width >= implicitWidth * 2 && plate.height >= implicitHeight * 2
                                 radius: Tokens.rounding.full
-                                color: Colours.palette.m3primary
+                                color: Colours.paletteFor(Config.screen).m3primary
 
                                 MaterialIcon {
                                     id: icon
@@ -195,7 +195,7 @@ Scope {
                                     anchors.centerIn: parent
                                     animate: true
                                     text: marker.glyph
-                                    color: Colours.palette.m3onPrimary
+                                    color: Colours.paletteFor(Config.screen).m3onPrimary
                                     fontStyle: Tokens.font.icon.large
                                 }
                             }

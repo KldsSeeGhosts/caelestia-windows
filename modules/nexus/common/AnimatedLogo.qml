@@ -5,6 +5,7 @@ import QtQuick.Effects
 import QtQuick.Shapes
 import qs.components
 import qs.services
+import Caelestia.Config
 
 Item {
     id: root
@@ -37,8 +38,8 @@ Item {
         readonly property real designWidth: 128
         readonly property real designHeight: 90.38
 
-        property color topColour: Colours.palette.m3primary
-        property color bottomColour: Colours.palette.m3onSurface
+        property color topColour: Colours.paletteFor(Config.screen).m3primary
+        property color bottomColour: Colours.paletteFor(Config.screen).m3onSurface
 
         implicitWidth: designWidth
         implicitHeight: designHeight

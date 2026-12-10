@@ -136,7 +136,7 @@ PageBase {
 
             visible: root.switchBackError !== ""
             text: root.switchBackError
-            color: Colours.palette.m3error
+            color: Colours.paletteFor(Config.screen).m3error
             font: Tokens.font.label.small
             wrapMode: Text.Wrap
             Layout.fillWidth: true

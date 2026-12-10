@@ -82,7 +82,7 @@ Scope {
                         height: r.height
                         color: "transparent"
                         border.width: 2 / display.modelData.devicePixelRatio
-                        border.color: Colours.palette.m3primary
+                        border.color: Colours.paletteFor(Config.screen).m3primary
                     }
                 }
                 StyledWindow {

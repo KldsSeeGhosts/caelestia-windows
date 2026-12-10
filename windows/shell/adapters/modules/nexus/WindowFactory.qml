@@ -136,7 +136,7 @@ Singleton {
                     lastScreen = screen;
             }
 
-            color: Colours.tPalette.m3surface
+            color: Colours.tPaletteFor(contentItem.Config.screen).m3surface
             surfaceFormat.opaque: false
 
             // Hyprland draws no decorations for upstream's window, so neither

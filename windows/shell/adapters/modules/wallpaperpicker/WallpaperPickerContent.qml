@@ -79,7 +79,7 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: Qt.alpha(Colours.palette.m3scrim, 0.32)
+        color: Qt.alpha(Colours.paletteFor(Config.screen).m3scrim, 0.32)
         opacity: root.picker.openAnimProg
 
         MouseArea {
@@ -95,9 +95,9 @@ FocusScope {
         anchors.centerIn: parent
         width: Math.min(1240, root.width - Tokens.padding.large * 4)
         height: Math.min(820, root.height - Tokens.padding.large * 4)
-        color: Colours.palette.m3surface
+        color: Colours.paletteFor(Config.screen).m3surface
         radius: Tokens.rounding.extraLarge
-        border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.35)
+        border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3outlineVariant, 0.35)
         border.width: 1
 
         opacity: root.picker.openAnimProg
@@ -117,7 +117,7 @@ FocusScope {
             layer.effect: MultiEffect {
                 shadowEnabled: true
                 blurMax: 32
-                shadowColor: Qt.alpha(Colours.palette.m3shadow, 0.4)
+                shadowColor: Qt.alpha(Colours.paletteFor(Config.screen).m3shadow, 0.4)
                 shadowVerticalOffset: 8
             }
         }
@@ -139,7 +139,7 @@ FocusScope {
 
                 MaterialIcon {
                     text: "wallpaper"
-                    color: Colours.palette.m3primary
+                    color: Colours.paletteFor(Config.screen).m3primary
                     fontStyle: Tokens.font.icon.large
                 }
 
@@ -148,7 +148,7 @@ FocusScope {
 
                     StyledText {
                         text: "Wallpapers"
-                        color: Colours.palette.m3onSurface
+                        color: Colours.paletteFor(Config.screen).m3onSurface
                         font: Tokens.font.title.large
                     }
 
@@ -160,7 +160,7 @@ FocusScope {
                             const noun = total === 1 ? "wallpaper" : "wallpapers";
                             return shown === total ? `${total} ${noun}` : `${shown} of ${total} ${noun}`;
                         }
-                        color: Colours.palette.m3onSurfaceVariant
+                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         font: Tokens.font.body.small
                     }
                 }
@@ -236,7 +236,7 @@ FocusScope {
                 StyledText {
                     Layout.alignment: Qt.AlignVCenter
                     text: "Apply to"
-                    color: Colours.palette.m3onSurfaceVariant
+                    color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                     font: Tokens.font.label.large
                 }
 
@@ -412,7 +412,7 @@ FocusScope {
                             MaterialIcon {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 text: "wallpaper_slideshow"
-                                color: Colours.palette.m3onSurfaceVariant
+                                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                 fontStyle: Tokens.font.icon.extraLarge
                             }
 
@@ -420,7 +420,7 @@ FocusScope {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 visible: !emptyState.visible
                                 text: "No wallpapers match"
-                                color: Colours.palette.m3onSurface
+                                color: Colours.paletteFor(Config.screen).m3onSurface
                                 font: Tokens.font.title.medium
                             }
 
@@ -428,7 +428,7 @@ FocusScope {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 visible: !emptyState.visible
                                 text: search.text ?"Try another search, or press Esc to clear it" : "Try another filter"
-                                color: Colours.palette.m3onSurfaceVariant
+                                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                 font: Tokens.font.body.medium
                             }
 
@@ -461,7 +461,7 @@ FocusScope {
                         Layout.fillWidth: true
                         Layout.preferredHeight: width * 9 / 16
                         radius: Tokens.rounding.large
-                        color: Colours.tPalette.m3surfaceContainer
+                        color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
 
                         readonly property string image: Logic.thumbnailPath(root.picker.highlightedEntry)
 
@@ -469,7 +469,7 @@ FocusScope {
                             anchors.centerIn: parent
                             visible: stillPreview.status !== Image.Ready && animatedPreview.status !== AnimatedImage.Ready
                             text: "image"
-                            color: Colours.tPalette.m3outline
+                            color: Colours.tPaletteFor(Config.screen).m3outline
                             fontStyle: Tokens.font.icon.extraLarge
                         }
 
@@ -506,7 +506,7 @@ FocusScope {
                         Layout.fillWidth: true
                         text: Logic.entryTitle(root.picker.highlightedEntry) || "Nothing selected"
                         elide: Text.ElideMiddle
-                        color: Colours.palette.m3onSurface
+                        color: Colours.paletteFor(Config.screen).m3onSurface
                         font: Tokens.font.title.medium
                     }
 
@@ -521,7 +521,7 @@ FocusScope {
                             return Logic.kindLabel(entry) + (marker ? ` · ${marker.replace(/^On /, "on ")}` : "");
                         }
                         elide: Text.ElideRight
-                        color: Colours.palette.m3onSurfaceVariant
+                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         font: Tokens.font.body.small
                     }
 
@@ -534,7 +534,7 @@ FocusScope {
                         Layout.fillWidth: true
                         implicitHeight: paletteColumn.implicitHeight + Tokens.padding.medium * 2
                         radius: Tokens.rounding.large
-                        color: Colours.tPalette.m3surfaceContainer
+                        color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
 
                         Column {
                             id: paletteColumn
@@ -550,7 +550,7 @@ FocusScope {
                                 // instead of showing swatches that never change.
                                 text: !SchemeGenerator.available ? "Shell colours (dynamic colours unavailable)"
                                     : Colours.showPreview ? "Shell colours (preview)" : "Shell colours"
-                                color: Colours.palette.m3onSurfaceVariant
+                                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                 font: Tokens.font.label.medium
                             }
 
@@ -559,8 +559,8 @@ FocusScope {
 
                                 Repeater {
                                     model: [
-                                        Colours.palette.m3primary, Colours.palette.m3secondary, Colours.palette.m3tertiary,
-                                        Colours.palette.m3primaryContainer, Colours.palette.m3surfaceContainerHighest
+                                        Colours.paletteFor(Config.screen).m3primary, Colours.paletteFor(Config.screen).m3secondary, Colours.paletteFor(Config.screen).m3tertiary,
+                                        Colours.paletteFor(Config.screen).m3primaryContainer, Colours.paletteFor(Config.screen).m3surfaceContainerHighest
                                     ]
 
                                     Rectangle {
@@ -571,7 +571,7 @@ FocusScope {
                                         radius: 15
                                         color: modelData
                                         border.width: 1
-                                        border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.6)
+                                        border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3outlineVariant, 0.6)
                                     }
                                 }
                             }
@@ -622,7 +622,7 @@ FocusScope {
                         text: root.picker.singleDisplay
                             ? "Enter or double-click to set · Esc to close"
                             : "Enter or double-click to set · Tab to switch display · Esc to close"
-                        color: Colours.palette.m3outline
+                        color: Colours.paletteFor(Config.screen).m3outline
                         font: Tokens.font.label.small
                     }
                 }
@@ -642,9 +642,9 @@ FocusScope {
         implicitWidth: chipRow.implicitWidth + Tokens.padding.medium * 2
         implicitHeight: chipRow.implicitHeight + Tokens.padding.small * 1.5
         radius: Tokens.rounding.small
-        color: selected ? Colours.palette.m3secondaryContainer : "transparent"
+        color: selected ? Colours.paletteFor(Config.screen).m3secondaryContainer : "transparent"
         border.width: selected ? 0 : 1
-        border.color: Colours.palette.m3outlineVariant
+        border.color: Colours.paletteFor(Config.screen).m3outlineVariant
 
         Accessible.role: Accessible.RadioButton
         Accessible.checkable: true
@@ -654,7 +654,7 @@ FocusScope {
 
         StateLayer {
             radius: chip.radius
-            color: chip.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
+            color: chip.selected ? Colours.paletteFor(Config.screen).m3onSecondaryContainer : Colours.paletteFor(Config.screen).m3onSurfaceVariant
             onClicked: {
                 card.forceActiveFocus(Qt.MouseFocusReason);
                 chip.clicked();
@@ -671,14 +671,14 @@ FocusScope {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: chip.selected
                 text: "check"
-                color: Colours.palette.m3onSecondaryContainer
+                color: Colours.paletteFor(Config.screen).m3onSecondaryContainer
                 fontStyle: Tokens.font.icon.small
             }
 
             StyledText {
                 anchors.verticalCenter: parent.verticalCenter
                 text: chip.text
-                color: chip.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
+                color: chip.selected ? Colours.paletteFor(Config.screen).m3onSecondaryContainer : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.label.large
             }
 
@@ -688,7 +688,7 @@ FocusScope {
                 visible: chip.count >= 0
                 leftPadding: Tokens.spacing.extraSmall / 2
                 text: chip.count
-                color: Qt.alpha(chip.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant, 0.72)
+                color: Qt.alpha(chip.selected ? Colours.paletteFor(Config.screen).m3onSecondaryContainer : Colours.paletteFor(Config.screen).m3onSurfaceVariant, 0.72)
                 font: Tokens.font.label.medium
             }
         }

@@ -31,7 +31,7 @@ StyledRect {
     z: 1
 
     border.width: 3
-    border.color: Colours.palette.m3secondary
+    border.color: Colours.paletteFor(Config.screen).m3secondary
     opacity: showing ? 1 : 0
     visible: opacity > 0
 

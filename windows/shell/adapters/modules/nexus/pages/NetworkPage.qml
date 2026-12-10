@@ -72,7 +72,7 @@ PageBase {
             first: true
             last: true
             icon: "settings_ethernet"
-            iconColour: Colours.palette.m3primary
+            iconColour: Colours.paletteFor(Config.screen).m3primary
             label: Tr.trCtx("Ethernet", "wired network")
             subtext: Tr.tr("Connected")
             value: ""
@@ -101,7 +101,7 @@ PageBase {
                 visible: parent.shown
 
                 text: Nmcli.reason
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }
@@ -138,7 +138,7 @@ PageBase {
                 visible: parent.shown
 
                 text: root.actionNote
-                color: Nmcli.resultText.length > 0 && Nmcli.resultSucceeded === false ? Colours.palette.m3error : Colours.palette.m3onSurfaceVariant
+                color: Nmcli.resultText.length > 0 && Nmcli.resultSucceeded === false ? Colours.paletteFor(Config.screen).m3error : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

@@ -99,7 +99,7 @@ ColumnLayout {
                     // TRANSLATORS: %1 = date, %2 = time
                     return Tr.tr("Recording at %1 %2").arg(dateStr).arg(timeStr);
                 }
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 elide: Text.ElideRight
             }
 
@@ -136,8 +136,8 @@ ColumnLayout {
                 type: IconButton.Text
                 // Windows: only recordings Glazier reported can be deleted (modelData is null while a row is removed).
                 disabled: typeof Recorder.owns === "function" && !Recorder.owns(recording.modelData?.path)
-                label.color: Colours.palette.m3error
-                stateLayer.color: Colours.palette.m3error
+                label.color: Colours.paletteFor(Config.screen).m3error
+                stateLayer.color: Colours.paletteFor(Config.screen).m3error
                 onClicked: root.props.recordingConfirmDelete = recording.modelData.path
             }
         }
@@ -183,7 +183,7 @@ ColumnLayout {
                 MaterialIcon {
                     Layout.alignment: Qt.AlignHCenter
                     text: "scan_delete"
-                    color: Colours.palette.m3outline
+                    color: Colours.paletteFor(Config.screen).m3outline
                     fontStyle: Tokens.font.icon.extraLarge
 
                     opacity: root.props.recordingListExpanded ? 1 : 0
@@ -211,7 +211,7 @@ ColumnLayout {
                     MaterialIcon {
                         Layout.alignment: Qt.AlignHCenter
                         text: "scan_delete"
-                        color: Colours.palette.m3outline
+                        color: Colours.paletteFor(Config.screen).m3outline
 
                         opacity: !root.props.recordingListExpanded ? 1 : 0
                         scale: !root.props.recordingListExpanded ? 1 : 0
@@ -234,7 +234,7 @@ ColumnLayout {
 
                     StyledText {
                         text: Tr.tr("No recordings found")
-                        color: Colours.palette.m3outline
+                        color: Colours.paletteFor(Config.screen).m3outline
                     }
                 }
             }

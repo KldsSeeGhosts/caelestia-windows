@@ -143,7 +143,7 @@ Item {
                 text: Wallpapers.externalWallpaperActive
                     ? "Wallpaper Engine controls the desktop. Click or press Enter to apply."
                     : "Hover or use arrow keys. Click or press Enter to apply."
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.label.medium
                 elide: Text.ElideRight
             }

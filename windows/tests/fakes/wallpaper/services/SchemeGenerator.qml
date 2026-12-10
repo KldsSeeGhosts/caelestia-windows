@@ -10,9 +10,11 @@ QtObject {
     property var pendingWallpaper: null
     property var previewCalls: []
     property var modeCalls: []
+    property var displayCalls: []
     signal schemeChanged(var data)
     signal schemeListChanged()
     signal previewReady(int request, var data)
+    signal displayReady(string targetId, string key, var data)
     function refresh(): void {}
     function setScheme(name, image): void {
         runs++;
@@ -32,4 +34,8 @@ QtObject {
         previewCalls = previewCalls.concat([{path, smart, request, mode}]);
     }
     function cancelPreview(): void {}
+    function generateDisplay(targetId, key, path, smart, mode): void {
+        displayCalls = displayCalls.concat([{targetId, key, path, smart, mode}]);
+    }
+    function cancelDisplay(targetId): void {}
 }

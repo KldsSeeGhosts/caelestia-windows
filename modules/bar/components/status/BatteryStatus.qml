@@ -3,6 +3,7 @@ import Quickshell.Services.UPower
 import qs.components
 import qs.services
 import qs.utils
+import Caelestia.Config
 
 MaterialIcon {
     id: root
@@ -38,6 +39,6 @@ MaterialIcon {
             return "battery_unknown";
         return Icons.getBatteryIcon(UPower.displayDevice.percentage, [UPowerDeviceState.Charging, UPowerDeviceState.FullyCharged, UPowerDeviceState.PendingCharge].includes(UPower.displayDevice.state));
     }
-    color: !root.observationAvailable || !root.percentageKnown || !UPower.onBattery || UPower.displayDevice.percentage > 0.2 ? colour : Colours.palette.m3error
+    color: !root.observationAvailable || !root.percentageKnown || !UPower.onBattery || UPower.displayDevice.percentage > 0.2 ? colour : Colours.paletteFor(Config.screen).m3error
     fill: 1
 }

@@ -40,7 +40,7 @@ ConnectedRect {
         MaterialIcon {
             id: icon
 
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             fontStyle: Tokens.font.icon.medium
         }
 
@@ -61,7 +61,7 @@ ConnectedRect {
 
                 Layout.fillWidth: true
                 visible: text
-                color: Colours.palette.m3outline
+                color: Colours.paletteFor(Config.screen).m3outline
                 font: Tokens.font.label.small
                 elide: Text.ElideRight
                 animate: true
@@ -115,7 +115,7 @@ ConnectedRect {
                     content: root.content
                     pressOverride: stateLayer.pressed
                     hoverOverride: stateLayer.containsMouse
-                    color: open || hovered || stateLayer.containsMouse ? Colours.palette.m3secondaryContainer : Colours.palette.m3surfaceContainerHighest
+                    color: open || hovered || stateLayer.containsMouse ? Colours.paletteFor(Config.screen).m3secondaryContainer : Colours.paletteFor(Config.screen).m3surfaceContainerHighest
                 }
             }
         }
