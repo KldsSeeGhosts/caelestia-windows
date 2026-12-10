@@ -36,7 +36,7 @@ PageBase {
                 return screen ? Math.min(Math.round(root.cappedWidth * 0.4),
                     root.cappedWidth / screen.width * screen.height) : 0;
             }
-            color: Colours.tPalette.m3surfaceContainer
+            color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
             radius: Tokens.rounding.large
 
             Loader {
@@ -48,13 +48,13 @@ PageBase {
                     MaterialIcon {
                         Layout.alignment: Qt.AlignHCenter
                         text: "hide_image"
-                        color: Colours.palette.m3onSurfaceVariant
+                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         fontStyle: Tokens.font.icon.extraLarge
                     }
                     StyledText {
                         Layout.alignment: Qt.AlignHCenter
                         text: Tr.tr("Wallpaper disabled")
-                        color: Colours.palette.m3onSurfaceVariant
+                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         font: Tokens.font.body.large
                     }
                 }
@@ -107,7 +107,7 @@ PageBase {
             Layout.fillWidth: true
             visible: text !== ""
             text: Wallpapers.windowsStatusText(root.nState?.wallpaperTarget)
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font: Tokens.font.body.medium
             wrapMode: Text.WordWrap
         }
@@ -256,7 +256,6 @@ PageBase {
 
             SelectRow {
                 first: true
-                last: !colourStyle.material
                 label: Tr.tr("Colour style")
                 subtext: colourStyle.material
                     ? Tr.tr("Material You colours from one wallpaper colour")
@@ -267,11 +266,22 @@ PageBase {
             }
             ToggleRow {
                 visible: colourStyle.material
-                last: true
                 text: Tr.tr("Tint backgrounds")
                 subtext: Tr.tr("More wallpaper colour in backgrounds and containers")
                 checked: Colours.tintWallpaperSurfaces
                 onToggled: Colours.setWallpaperSurfaceTint(checked)
+            }
+            // Per-display colours (windows.colours.perDisplay). They need
+            // the wallpaper scheme, since a named scheme has one palette.
+            ToggleRow {
+                objectName: "perDisplayColoursRow"
+                last: true
+                text: Tr.tr("Colours for each display")
+                subtext: Colours.scheme === "dynamic" && SchemeGenerator.available
+                    ? Tr.tr("Each display's bar and panels follow its own wallpaper")
+                    : Tr.tr("Needs the wallpaper colour scheme")
+                checked: Colours.perDisplay
+                onToggled: Colours.setPerDisplay(checked)
             }
         }
 

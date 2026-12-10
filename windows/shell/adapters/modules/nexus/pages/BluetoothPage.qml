@@ -80,7 +80,7 @@ PageBase {
                 visible: parent.visible
 
                 text: WindowsBluetooth.reason
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }
@@ -142,14 +142,14 @@ PageBase {
                         implicitWidth: implicitHeight
                         implicitHeight: deviceIcon.implicitHeight + Tokens.padding.small * 2
                         radius: Tokens.rounding.full
-                        color: device.connected ? Colours.palette.m3primary : Colours.palette.m3secondaryContainer
+                        color: device.connected ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3secondaryContainer
 
                         MaterialIcon {
                             id: deviceIcon
 
                             anchors.centerIn: parent
                             text: Icons.getBluetoothIcon(device.modelData?.icon ?? "")
-                            color: device.connected ? Colours.palette.m3onPrimary : Colours.palette.m3onSecondaryContainer
+                            color: device.connected ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSecondaryContainer
                             fontStyle: Tokens.font.icon.medium
                             fill: device.connected ? 1 : 0
                             opacity: device.textOpacity
@@ -182,7 +182,7 @@ PageBase {
                                     return Tr.trCtx("Connected • %1", "bluetooth device state with battery").arg(Strings.percentOne(device.modelData.battery));
                                 return Tr.trCtx("Connected", "bluetooth device state");
                             }
-                            color: Colours.palette.m3outline
+                            color: Colours.paletteFor(Config.screen).m3outline
                             font: Tokens.font.label.small
                             elide: Text.ElideRight
                             animate: true
@@ -204,7 +204,7 @@ PageBase {
                                     icon: "settings"
                                     type: IconButton.Text
                                     padding: Tokens.padding.small
-                                    inactiveOnColour: device.connected ? Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
+                                    inactiveOnColour: device.connected ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                     label.fill: 0
 
                                     onClicked: {

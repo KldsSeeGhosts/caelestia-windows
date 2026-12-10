@@ -45,13 +45,13 @@ AbstractButton {
 
     background: Rectangle {
         radius: height / 2
-        color: Colours.palette.m3surfaceContainerHighest
+        color: Colours.paletteFor(Config.screen).m3surfaceContainerHighest
         border.width: root.visualFocus ? 2 : 0
-        border.color: Colours.palette.m3primary
+        border.color: Colours.paletteFor(Config.screen).m3primary
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
-            color: Colours.palette.m3onSurface
+            color: Colours.paletteFor(Config.screen).m3onSurface
             opacity: root.hasDetail ? (root.down ? 0.1 : root.hovered || root.lit ? 0.08 : 0) : 0
             Behavior on opacity {
                 Anim {}
@@ -64,7 +64,7 @@ AbstractButton {
         MaterialIcon {
             visible: root.glyph !== ""
             text: root.glyph
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             fontStyle: Tokens.font.icon.builders.small.scale(0.85).build()
             Accessible.ignored: true
         }
@@ -73,7 +73,7 @@ AbstractButton {
             Layout.minimumWidth: 0
             text: root.label
             elide: Text.ElideRight
-            color: Colours.palette.m3onSurface
+            color: Colours.paletteFor(Config.screen).m3onSurface
             font.family: root.family
             font.pixelSize: 13
             font.weight: Font.Medium
@@ -81,13 +81,13 @@ AbstractButton {
         Rectangle {
             id: chip
             objectName: "quotaValueChip"
-            readonly property color ink: root.severity === "critical" ? Colours.palette.m3error
-                : root.severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3onPrimaryContainer
+            readonly property color ink: root.severity === "critical" ? Colours.paletteFor(Config.screen).m3error
+                : root.severity === "warning" ? Colours.paletteFor(Config.screen).m3tertiary : Colours.paletteFor(Config.screen).m3onPrimaryContainer
             Layout.maximumWidth: root.width * 0.6
             implicitWidth: figureText.implicitWidth + 20
             implicitHeight: 26
             radius: height / 2
-            color: root.severity === "normal" ? Colours.palette.m3primaryContainer : Qt.alpha(ink, 0.16)
+            color: root.severity === "normal" ? Colours.paletteFor(Config.screen).m3primaryContainer : Qt.alpha(ink, 0.16)
             StyledText {
                 id: figureText
                 objectName: "quotaValue"
@@ -108,7 +108,7 @@ AbstractButton {
         MaterialIcon {
             visible: root.hasDetail
             text: "chevron_right"
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             fontStyle: Tokens.font.icon.builders.small.build()
             Accessible.ignored: true
         }

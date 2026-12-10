@@ -30,7 +30,7 @@ Item {
     BlobGroup {
         id: blobGroup
 
-        color: Colours.palette.m3surfaceContainerHighest
+        color: Colours.paletteFor(Config.screen).m3surfaceContainerHighest
         smoothing: root.Tokens.rounding.medium
         cornerFill: false
 
@@ -120,7 +120,7 @@ Item {
 
             anchors.centerIn: parent
             text: "view_apps"
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             fontStyle: Tokens.font.icon.medium
         }
     }

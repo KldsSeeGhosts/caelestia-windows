@@ -75,7 +75,7 @@ StackView {
 
                 horizontalAlignment: Text.AlignHCenter
                 text: Tr.tr("Menu unavailable")
-                color: Colours.palette.m3outline
+                color: Colours.paletteFor(Config.screen).m3outline
             }
         }
     }
@@ -133,7 +133,7 @@ StackView {
                 implicitHeight: modelData.isSeparator ? 1 : children.implicitHeight
 
                 radius: Tokens.rounding.full
-                color: modelData.isSeparator ? Colours.palette.m3outlineVariant : "transparent"
+                color: modelData.isSeparator ? Colours.paletteFor(Config.screen).m3outlineVariant : "transparent"
 
                 Loader {
                     id: children
@@ -192,7 +192,7 @@ StackView {
                             anchors.leftMargin: icon.active ? Tokens.spacing.medium : 0
 
                             text: labelMetrics.elidedText
-                            color: item.modelData.enabled ? Colours.palette.m3onSurface : Colours.palette.m3outline
+                            color: item.modelData.enabled ? Colours.paletteFor(Config.screen).m3onSurface : Colours.paletteFor(Config.screen).m3outline
                         }
 
                         TextMetrics {
@@ -216,7 +216,7 @@ StackView {
 
                             sourceComponent: MaterialIcon {
                                 text: "chevron_right"
-                                color: item.modelData.enabled ? Colours.palette.m3onSurface : Colours.palette.m3outline
+                                color: item.modelData.enabled ? Colours.paletteFor(Config.screen).m3onSurface : Colours.paletteFor(Config.screen).m3outline
                             }
                         }
                     }
@@ -244,11 +244,11 @@ StackView {
                         anchors.rightMargin: -Tokens.padding.large
 
                         radius: Tokens.rounding.full
-                        color: Colours.palette.m3secondaryContainer
+                        color: Colours.paletteFor(Config.screen).m3secondaryContainer
 
                         StateLayer {
                             radius: parent.radius
-                            color: Colours.palette.m3onSecondaryContainer
+                            color: Colours.paletteFor(Config.screen).m3onSecondaryContainer
                             onClicked: root.pop()
                         }
                     }
@@ -261,13 +261,13 @@ StackView {
                         MaterialIcon {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "chevron_left"
-                            color: Colours.palette.m3onSecondaryContainer
+                            color: Colours.paletteFor(Config.screen).m3onSecondaryContainer
                         }
 
                         StyledText {
                             anchors.verticalCenter: parent.verticalCenter
                             text: Tr.trCtx("Back", "button")
-                            color: Colours.palette.m3onSecondaryContainer
+                            color: Colours.paletteFor(Config.screen).m3onSecondaryContainer
                         }
                     }
                 }

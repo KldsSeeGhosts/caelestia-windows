@@ -64,7 +64,7 @@ PageBase {
                 anchors.verticalCenterOffset: Math.round(fontInfo.pointSize * 0.2)
 
                 text: WindowsBluetooth.pairingNeedsWindowsSettings ? Tr.tr("Complete the PIN or passkey prompt in Windows") : Tr.tr("Available devices")
-                color: WindowsBluetooth.pairingNeedsWindowsSettings ? Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
+                color: WindowsBluetooth.pairingNeedsWindowsSettings ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }
@@ -125,7 +125,7 @@ PageBase {
 
                     MaterialIcon {
                         text: Icons.getBluetoothIcon(newDevice.modelData?.icon ?? "")
-                        color: Colours.palette.m3onSurfaceVariant
+                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         fontStyle: Tokens.font.icon.medium
                         opacity: newDevice.textOpacity
                     }
@@ -145,7 +145,7 @@ PageBase {
                         StyledText {
                             Layout.fillWidth: true
                             text: newDevice.modelData?.pairing ? Tr.tr("Pairing...") : (newDevice.modelData?.address ?? "")
-                            color: Colours.palette.m3outline
+                            color: Colours.paletteFor(Config.screen).m3outline
                             font: Tokens.font.label.small
                             elide: Text.ElideRight
                             animate: true

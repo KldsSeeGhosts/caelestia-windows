@@ -143,8 +143,8 @@ Column {
         font: Tokens.font.body.small
         disabled: !root.switchBackAvailable
 
-        inactiveColour: switchBackButton.activeFocus ? Colours.palette.m3secondaryContainer : Colours.tPalette.m3surfaceContainer
-        inactiveOnColour: switchBackButton.activeFocus ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+        inactiveColour: switchBackButton.activeFocus ? Colours.paletteFor(Config.screen).m3secondaryContainer : Colours.tPaletteFor(Config.screen).m3surfaceContainer
+        inactiveOnColour: switchBackButton.activeFocus ? Colours.paletteFor(Config.screen).m3onSecondaryContainer : Colours.paletteFor(Config.screen).m3onSurface
 
         KeyNavigation.up: reboot
         KeyNavigation.down: autostart.visible ? autostart : logout
@@ -260,7 +260,7 @@ Column {
 
         visible: SessionManager.switchBackError !== ""
         text: SessionManager.switchBackError
-        color: Colours.palette.m3error
+        color: Colours.paletteFor(Config.screen).m3error
         font: Tokens.font.label.small
         width: root.width - root.leftPadding - root.rightPadding
         wrapMode: Text.Wrap
@@ -305,8 +305,8 @@ Column {
         implicitWidth: Tokens.sizes.session.button
         implicitHeight: Tokens.sizes.session.button
 
-        inactiveColour: activeFocus ? Colours.palette.m3secondaryContainer : Colours.tPalette.m3surfaceContainer
-        inactiveOnColour: activeFocus ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+        inactiveColour: activeFocus ? Colours.paletteFor(Config.screen).m3secondaryContainer : Colours.tPaletteFor(Config.screen).m3surfaceContainer
+        inactiveOnColour: activeFocus ? Colours.paletteFor(Config.screen).m3onSecondaryContainer : Colours.paletteFor(Config.screen).m3onSurface
         radius: pressed ? Tokens.rounding.medium : activeFocus ? Tokens.rounding.extraLarge : Tokens.rounding.largeIncreased
         font: Tokens.font.icon.builders.large.scale(1.3).build()
         onClicked: exec()

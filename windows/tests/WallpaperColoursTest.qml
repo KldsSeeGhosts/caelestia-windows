@@ -135,6 +135,9 @@ QtObject {
             Native.DesktopLayer.wallpaperChanged();
             count(beforeDisplay + 2, "a Windows Settings change on one display updates the palette");
             check(last().path === "C:/walls/settings-pick.jpg", "palette uses the externally changed file");
+            check(Wallpapers.screenTargetIds.secondary === "secondary-id", "each display maps to its wallpaper target");
+            check(Wallpapers.displayPaletteImages["secondary-id"] === "C:/walls/settings-pick.jpg",
+                "colours for each display read that display's own file");
 
             SchemeGenerator.pendingWallpaper = {path: "C:/walls/second-pick.jpg", smart: false};
             Wallpapers.applyPalette(false);

@@ -94,7 +94,7 @@ ColumnLayout {
         MaterialIcon {
             Layout.alignment: Qt.AlignVCenter
             text: "folder"
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             fontStyle: Tokens.font.icon.small
         }
 
@@ -114,7 +114,7 @@ ColumnLayout {
             elide: Text.ElideMiddle
             wrapMode: Text.NoWrap
             font: Tokens.font.body.small
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
 
             Accessible.role: Accessible.StaticText
             Accessible.name: root.folderAccessibleName

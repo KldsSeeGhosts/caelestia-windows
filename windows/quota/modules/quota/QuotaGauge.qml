@@ -23,8 +23,8 @@ Item {
     property string family: ""
     property bool showText: true
     readonly property string severity: Logic.isUsedUp(remaining) ? "critical" : Logic.severity(remaining)
-    readonly property color colour: severity === "critical" ? Colours.palette.m3error
-        : severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary
+    readonly property color colour: severity === "critical" ? Colours.paletteFor(Config.screen).m3error
+        : severity === "warning" ? Colours.paletteFor(Config.screen).m3tertiary : Colours.paletteFor(Config.screen).m3primary
 
     implicitWidth: size
     implicitHeight: size
@@ -40,14 +40,14 @@ Item {
         strokeWidth: root.strokeWidth
         spacing: Tokens.spacing.extraSmall
         fgColour: root.remaining === null || root.remaining <= 0 ? "transparent" : root.colour
-        bgColour: Colours.palette.m3secondaryContainer
+        bgColour: Colours.paletteFor(Config.screen).m3secondaryContainer
     }
     StyledText {
         objectName: "quotaGaugeText"
         anchors.centerIn: parent
         visible: root.showText
         text: root.text
-        color: root.remaining === null ? Colours.palette.m3onSurfaceVariant : root.colour
+        color: root.remaining === null ? Colours.paletteFor(Config.screen).m3onSurfaceVariant : root.colour
         font.family: root.family
         font.pixelSize: root.textSize
         font.weight: Font.DemiBold

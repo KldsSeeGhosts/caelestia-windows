@@ -59,7 +59,7 @@ PageBase {
                 visible: parent.shown
 
                 text: root.controlsReason
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }
@@ -73,7 +73,7 @@ PageBase {
             showList: true
             placeholderIcon: "music_off"
             placeholderText: Tr.tr("No apps playing audio")
-            color: list.count === 0 ? Colours.tPalette.m3surfaceContainer : "transparent"
+            color: list.count === 0 ? Colours.tPaletteFor(Config.screen).m3surfaceContainer : "transparent"
             list.spacing: Tokens.spacing.extraSmall / 2
 
             model: ScriptModel {

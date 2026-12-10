@@ -12,23 +12,23 @@ ButtonBase {
     horizontalPadding: Tokens.padding.medium
     verticalPadding: Tokens.padding.small
 
-    activeColour: type === TextButton.Filled ? Colours.palette.m3primary : Colours.palette.m3secondary
+    activeColour: type === TextButton.Filled ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3secondary
     inactiveColour: {
         if (!isToggle && type === TextButton.Filled)
-            return Colours.palette.m3primary;
-        return type === TextButton.Filled ? Colours.tPalette.m3surfaceContainer : Colours.palette.m3secondaryContainer;
+            return Colours.paletteFor(Config.screen).m3primary;
+        return type === TextButton.Filled ? Colours.tPaletteFor(Config.screen).m3surfaceContainer : Colours.paletteFor(Config.screen).m3secondaryContainer;
     }
     activeOnColour: {
         if (type === TextButton.Text)
-            return Colours.palette.m3primary;
-        return type === TextButton.Filled ? Colours.palette.m3onPrimary : Colours.palette.m3onSecondary;
+            return Colours.paletteFor(Config.screen).m3primary;
+        return type === TextButton.Filled ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSecondary;
     }
     inactiveOnColour: {
         if (!isToggle && type === TextButton.Filled)
-            return Colours.palette.m3onPrimary;
+            return Colours.paletteFor(Config.screen).m3onPrimary;
         if (type === TextButton.Text)
-            return Colours.palette.m3primary;
-        return type === TextButton.Filled ? Colours.palette.m3onSurface : Colours.palette.m3onSecondaryContainer;
+            return Colours.paletteFor(Config.screen).m3primary;
+        return type === TextButton.Filled ? Colours.paletteFor(Config.screen).m3onSurface : Colours.paletteFor(Config.screen).m3onSecondaryContainer;
     }
 
     implicitWidth: label.implicitWidth + horizontalPadding * 2

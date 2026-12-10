@@ -74,7 +74,7 @@ FocusScope {
         StyledRect {
             anchors.fill: parent
             radius: Tokens.rounding.largeIncreased
-            color: Colours.palette.m3surfaceContainerHigh
+            color: Colours.paletteFor(Config.screen).m3surfaceContainerHigh
 
             Column {
                 id: list
@@ -122,7 +122,7 @@ FocusScope {
                                 anchors.rightMargin: 4
                                 radius: Tokens.rounding.medium
                                 visible: !item.separator
-                                color: item.lit ? Colours.palette.m3secondaryContainer : "transparent"
+                                color: item.lit ? Colours.paletteFor(Config.screen).m3secondaryContainer : "transparent"
                             }
                             Rectangle {
                                 visible: item.separator
@@ -130,7 +130,7 @@ FocusScope {
                                 x: 12
                                 width: parent.width - 24
                                 height: 1
-                                color: Colours.palette.m3outlineVariant
+                                color: Colours.paletteFor(Config.screen).m3outlineVariant
                             }
                         }
                         contentItem: Item {
@@ -147,7 +147,7 @@ FocusScope {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !!item.modelData.icon
                                 text: item.modelData.icon ?? ""
-                                color: item.lit ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
+                                color: item.lit ? Colours.paletteFor(Config.screen).m3onSecondaryContainer : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                 fontStyle: Tokens.font.icon.builders.small.build()
                             }
                             Text {
@@ -156,7 +156,7 @@ FocusScope {
                                 anchors.leftMargin: itemIcon.visible ? 52 : 16
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: item.modelData.label ?? ""
-                                color: item.lit ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                                color: item.lit ? Colours.paletteFor(Config.screen).m3onSecondaryContainer : Colours.paletteFor(Config.screen).m3onSurface
                                 renderType: Text.NativeRendering
                                 textFormat: Text.PlainText
                                 font.family: root.family
@@ -169,7 +169,7 @@ FocusScope {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !!item.modelData.shortcutIcon
                                 text: item.modelData.shortcutIcon ?? ""
-                                color: item.lit ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
+                                color: item.lit ? Colours.paletteFor(Config.screen).m3onSecondaryContainer : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                 fontStyle: Tokens.font.icon.builders.small.scale(0.75).build()
                             }
                             Text {
@@ -179,7 +179,7 @@ FocusScope {
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: !!item.modelData.shortcut
                                 text: item.modelData.shortcut ?? ""
-                                color: item.lit ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
+                                color: item.lit ? Colours.paletteFor(Config.screen).m3onSecondaryContainer : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                 renderType: Text.NativeRendering
                                 textFormat: Text.PlainText
                                 font.family: root.family

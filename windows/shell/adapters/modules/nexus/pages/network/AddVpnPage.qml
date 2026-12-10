@@ -44,7 +44,7 @@ PageBase {
                 anchors.margins: Tokens.padding.large
 
                 text: Tr.tr("VPN profiles and their credentials belong to Windows. This shell does not start or configure a VPN client itself, so providers are managed in Windows Settings.")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

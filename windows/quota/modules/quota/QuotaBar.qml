@@ -15,8 +15,8 @@ Item {
     readonly property int gap: 4
     readonly property real filled: fraction === null || fraction <= 0 ? 0
         : Math.max(height, Math.round(width * Math.min(1, fraction)))
-    readonly property color colour: severity === "critical" ? Colours.palette.m3error
-        : severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary
+    readonly property color colour: severity === "critical" ? Colours.paletteFor(Config.screen).m3error
+        : severity === "warning" ? Colours.paletteFor(Config.screen).m3tertiary : Colours.paletteFor(Config.screen).m3primary
 
     implicitHeight: 6
 
@@ -38,7 +38,7 @@ Item {
         visible: width >= root.height
         height: root.height
         radius: height / 2
-        color: Colours.palette.m3secondaryContainer
+        color: Colours.paletteFor(Config.screen).m3secondaryContainer
 
         // The stop indicator: a dot in the fill colour where the track ends.
         Rectangle {
@@ -49,7 +49,7 @@ Item {
             width: 4
             height: 4
             radius: 2
-            color: root.fraction === null ? Colours.palette.m3onSurfaceVariant : root.colour
+            color: root.fraction === null ? Colours.paletteFor(Config.screen).m3onSurfaceVariant : root.colour
         }
     }
 }

@@ -3,6 +3,7 @@ import Quickshell
 import M3Shapes
 import qs.components
 import qs.services
+import Caelestia.Config
 
 MaterialShape {
     id: root
@@ -54,7 +55,7 @@ MaterialShape {
     }
 
     implicitSize: 38
-    color: Colours.palette.m3primary
+    color: Colours.paletteFor(Config.screen).m3primary
     toShape: shapes[0]
     rotation: cRotation + lRotation + thisLRotation
 

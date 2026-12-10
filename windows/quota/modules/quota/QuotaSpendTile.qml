@@ -35,16 +35,16 @@ AbstractButton {
 
     background: Rectangle {
         radius: Tokens.rounding.large
-        color: root.lit ? Colours.palette.m3primary : Colours.palette.m3surface
+        color: root.lit ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3surface
         border.width: root.visualFocus ? 2 : 0
-        border.color: root.lit ? Colours.palette.m3onPrimary : Colours.palette.m3primary
+        border.color: root.lit ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3primary
         Behavior on color {
             CAnim {}
         }
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
-            color: root.lit ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+            color: root.lit ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSurface
             opacity: root.down ? 0.1 : root.hovered && !root.lit ? 0.08 : 0
             Behavior on opacity {
                 Anim {}
@@ -59,7 +59,7 @@ AbstractButton {
             width: parent.width
             text: root.label
             elide: Text.ElideRight
-            color: root.lit ? Colours.palette.m3onPrimary : Colours.palette.m3onSurfaceVariant
+            color: root.lit ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font.family: root.family
             font.pixelSize: 12
         }
@@ -68,7 +68,7 @@ AbstractButton {
             width: parent.width
             text: root.value
             elide: Text.ElideRight
-            color: root.lit ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+            color: root.lit ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSurface
             font.family: root.family
             font.pixelSize: 16
             font.weight: Font.Medium

@@ -227,7 +227,7 @@ Item {
 
         MaterialIcon {
             text: root.state === "wallpapers" ? "wallpaper_slideshow" : "manage_search"
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             fontStyle: Tokens.font.icon.extraLarge
 
             anchors.verticalCenter: parent.verticalCenter
@@ -239,7 +239,7 @@ Item {
             StyledText {
                 visible: root.state !== "wallpapers" || !emptyState.folderEmpty
                 text: root.state === "wallpapers" ? Tr.tr("No wallpapers match") : Tr.tr("No results")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.builders.large.weight(Font.Medium).build()
             }
 
@@ -256,7 +256,7 @@ Item {
             StyledText {
                 visible: root.state !== "wallpapers" || !emptyState.folderEmpty
                 text: Tr.tr("Try searching for something else")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.medium
             }
         }

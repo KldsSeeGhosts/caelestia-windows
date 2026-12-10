@@ -41,7 +41,7 @@ PageBase {
             first: true
             last: true
             icon: "settings_ethernet"
-            iconColour: root.connected ? Colours.palette.m3primary : Colours.palette.m3outline
+            iconColour: root.connected ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3outline
             label: Tr.trCtx("Status", "network connection state")
             value: root.connected ? Tr.trCtx("Connected", "ethernet link state") : Tr.trCtx("Not connected", "ethernet link state")
         }
@@ -62,7 +62,7 @@ PageBase {
                 anchors.margins: Tokens.padding.large
 
                 text: Tr.tr("The Windows backend reports whether a wired connection is up. Adapter list, link speed, addresses and data usage are not exposed to the shell, and wired connect/disconnect is not available here. Use Windows Settings for wired configuration.")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

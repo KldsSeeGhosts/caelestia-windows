@@ -417,6 +417,7 @@
   "windows/shell/adapters/modules/utilities/Content.qml": "modules/utilities/Content.qml",
   "windows/shell/adapters/services/CaptureUi.qml": "services/CaptureUi.qml",
   "windows/shell/adapters/services/Colours.qml": "services/Colours.qml",
+  "windows/shell/adapters/services/DisplayPaletteLogic.js": "services/DisplayPaletteLogic.js",
   "windows/shell/adapters/services/Glazier.qml": "services/Glazier.qml",
   "windows/shell/adapters/services/Recorder.qml": "services/Recorder.qml",
   "windows/shell/adapters/services/SchemeGenerator.qml": "services/SchemeGenerator.qml",

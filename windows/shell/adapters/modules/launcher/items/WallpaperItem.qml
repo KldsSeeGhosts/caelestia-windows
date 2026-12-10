@@ -25,9 +25,9 @@ Item {
         anchors.fill: parent
         anchors.margins: Tokens.spacing.extraSmall
         radius: Tokens.rounding.large
-        color: root.highlighted ? Colours.palette.m3surfaceContainerHigh : "transparent"
+        color: root.highlighted ? Colours.paletteFor(Config.screen).m3surfaceContainerHigh : "transparent"
         border.width: root.highlighted ? 2 : 0
-        border.color: Colours.palette.m3primary
+        border.color: Colours.paletteFor(Config.screen).m3primary
     }
 
     Rectangle {
@@ -36,7 +36,7 @@ Item {
         anchors.horizontalCenter: parent.horizontalCenter
         y: Math.max(Tokens.padding.medium,
             (parent.height - height - label.implicitHeight - Tokens.spacing.extraSmall) / 2)
-        color: Colours.tPalette.m3surfaceContainer
+        color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
         clip: true
 
         width: Math.max(0, parent.width - Tokens.padding.medium * 2)
@@ -46,7 +46,7 @@ Item {
         MaterialIcon {
             anchors.centerIn: parent
             text: "image"
-            color: Colours.tPalette.m3outline
+            color: Colours.tPaletteFor(Config.screen).m3outline
             fontStyle: Tokens.font.icon.builders.extraLarge.scale(2).weight(Font.DemiBold).build()
         }
 
@@ -81,7 +81,7 @@ Item {
         elide: Text.ElideRight
         renderType: Text.QtRendering
         text: root.modelData.relativePath
-        color: root.highlighted ? Colours.palette.m3onSurface : Colours.palette.m3onSurfaceVariant
+        color: root.highlighted ? Colours.paletteFor(Config.screen).m3onSurface : Colours.paletteFor(Config.screen).m3onSurfaceVariant
         font: Tokens.font.label.medium
     }
 

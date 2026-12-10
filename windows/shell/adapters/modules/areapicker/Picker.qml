@@ -13,6 +13,7 @@ import qs.services
 import qs.utils
 import "CaptureLogic.js" as Logic
 import "../../utils/FileUrls.js" as FileUrls
+import Caelestia.Config
 
 // Windows adaptation of upstream modules/areapicker/Picker.qml.
 //
@@ -495,7 +496,7 @@ MouseArea {
             visible: root.showSelection && root.sw > 0 && root.sh > 0
             color: "transparent"
             border.width: root.borderWidth
-            border.color: Colours.palette.m3primary
+            border.color: Colours.paletteFor(Config.screen).m3primary
 
             x: selectionRect.x - root.borderWidth
             y: selectionRect.y - root.borderWidth

@@ -45,7 +45,7 @@ Item {
     BlobGroup {
         id: blobGroup
 
-        color: root.open ? Colours.palette.m3surfaceContainerHighest : Colours.tPalette.m3surfaceContainer
+        color: root.open ? Colours.paletteFor(Config.screen).m3surfaceContainerHighest : Colours.tPaletteFor(Config.screen).m3surfaceContainer
 
         Behavior on color {
             CAnim {}
@@ -191,7 +191,7 @@ Item {
                         active: root.separateContent
                         sourceComponent: StyledRect {
                             implicitHeight: 1
-                            color: Colours.palette.m3outline
+                            color: Colours.paletteFor(Config.screen).m3outline
                         }
                     }
 
@@ -209,7 +209,7 @@ Item {
                         active: root.separateContent
                         sourceComponent: StyledRect {
                             implicitHeight: 1
-                            color: Colours.palette.m3outline
+                            color: Colours.paletteFor(Config.screen).m3outline
                         }
                     }
 

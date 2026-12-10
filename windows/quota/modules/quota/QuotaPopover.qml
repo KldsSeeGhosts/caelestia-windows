@@ -34,8 +34,8 @@ Item {
     readonly property Item arrowItem: arrowShape
     // The arrow reads as part of the card but stands off it: a raised surface
     // and the theme's outline, not the card's faint hairline (OpenUsage).
-    readonly property color arrowFill: Colours.palette.m3surfaceContainerHigh
-    readonly property color arrowStroke: Colours.palette.m3outline
+    readonly property color arrowFill: Colours.paletteFor(Config.screen).m3surfaceContainerHigh
+    readonly property color arrowStroke: Colours.paletteFor(Config.screen).m3outline
     readonly property int arrowHeight: 8
     readonly property int arrowWidth: 18
 
@@ -138,9 +138,9 @@ Item {
         width: loader.implicitWidth
         height: loader.implicitHeight
         radius: Tokens.rounding.medium
-        color: Colours.palette.m3surfaceContainer
+        color: Colours.paletteFor(Config.screen).m3surfaceContainer
         border.width: 1
-        border.color: Qt.alpha(Colours.palette.m3onSurface, Colours.light ? 0.08 : 0.1)
+        border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, Colours.light ? 0.08 : 0.1)
 
         HoverHandler {
             id: bodyHover

@@ -20,7 +20,7 @@ StyledRect {
     implicitHeight: layout.implicitHeight + layout.anchors.margins * 2
 
     radius: Tokens.rounding.large
-    color: Colours.tPalette.m3surfaceContainer
+    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
 
     Ref {
         service: Recorder
@@ -46,7 +46,7 @@ StyledRect {
                 }
 
                 radius: Tokens.rounding.full
-                color: Recorder.running ? Colours.palette.m3secondary : Colours.palette.m3secondaryContainer
+                color: Recorder.running ? Colours.paletteFor(Config.screen).m3secondary : Colours.paletteFor(Config.screen).m3secondaryContainer
 
                 MaterialIcon {
                     id: icon
@@ -54,7 +54,7 @@ StyledRect {
                     anchors.centerIn: parent
                     anchors.verticalCenterOffset: 1
                     text: "screen_record"
-                    color: Recorder.running ? Colours.palette.m3onSecondary : Colours.palette.m3onSecondaryContainer
+                    color: Recorder.running ? Colours.paletteFor(Config.screen).m3onSecondary : Colours.paletteFor(Config.screen).m3onSecondaryContainer
                     fontStyle: Tokens.font.icon.large
                 }
             }
@@ -114,7 +114,7 @@ StyledRect {
             Layout.fillWidth: true
             // Windows: expose Glazier availability, picker and failure states.
             text: Recorder.status ?? (Recorder.paused ? Tr.trCtx("Paused", "recorder state") : Recorder.running ? Tr.trCtx("Running...", "recorder state") : Tr.trCtx("Ready", "recorder state"))
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font: Tokens.font.body.small
             // Windows: the full-width status wraps to two lines instead of one cut-off line.
             wrapMode: Text.WordWrap
@@ -196,7 +196,7 @@ StyledRect {
 
             StyledRect {
                 radius: Tokens.rounding.full
-                color: Recorder.paused ? Colours.palette.m3tertiary : Colours.palette.m3error
+                color: Recorder.paused ? Colours.paletteFor(Config.screen).m3tertiary : Colours.paletteFor(Config.screen).m3error
 
                 implicitWidth: recText.implicitWidth + Tokens.padding.medium * 2
                 implicitHeight: recText.implicitHeight + Tokens.padding.large
@@ -207,7 +207,7 @@ StyledRect {
                     anchors.centerIn: parent
                     animate: true
                     text: Recorder.paused ? Tr.trCtx("PAUSED", "recording status") : Tr.trCtx("REC", "recording status")
-                    color: Recorder.paused ? Colours.palette.m3onTertiary : Colours.palette.m3onError
+                    color: Recorder.paused ? Colours.paletteFor(Config.screen).m3onTertiary : Colours.paletteFor(Config.screen).m3onError
                     font: Tokens.font.mono.small
                 }
 
@@ -287,8 +287,8 @@ StyledRect {
                     shapeMorph: true
                     isRound: true
                     icon: "stop"
-                    inactiveColour: Colours.palette.m3error
-                    inactiveOnColour: Colours.palette.m3onError
+                    inactiveColour: Colours.paletteFor(Config.screen).m3error
+                    inactiveOnColour: Colours.paletteFor(Config.screen).m3onError
                     font: Tokens.font.icon.medium
                     onClicked: Recorder.stop()
 

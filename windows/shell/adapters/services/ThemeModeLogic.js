@@ -8,6 +8,7 @@
 //   light:  "HH:MM"   start of light, for "schedule" and as the "sun" fallback
 //   dark:   "HH:MM"   start of dark
 //   style:  "faithful" | "material"
+//   perDisplay: true | false   each display's shell takes its own wallpaper's colours
 //
 // A profile without these keeps today's behaviour: Auto that follows the
 // wallpaper, which is the smart scheme's brightness check, and the Faithful
@@ -47,7 +48,8 @@ function settings(raw) {
         source: SOURCES.indexOf(value.source) >= 0 ? value.source : "wallpaper",
         light: parseTime(value.light, DEFAULT_LIGHT),
         dark: parseTime(value.dark, DEFAULT_DARK),
-        style: STYLES.indexOf(value.style) >= 0 ? value.style : "faithful"
+        style: STYLES.indexOf(value.style) >= 0 ? value.style : "faithful",
+        perDisplay: value.perDisplay === true
     };
 }
 

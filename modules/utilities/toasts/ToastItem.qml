@@ -19,23 +19,23 @@ StyledRect {
     radius: Tokens.rounding.large
     color: {
         if (root.modelData.type === Toast.Success)
-            return Colours.palette.m3successContainer;
+            return Colours.paletteFor(Config.screen).m3successContainer;
         if (root.modelData.type === Toast.Warning)
-            return Colours.palette.m3secondary;
+            return Colours.paletteFor(Config.screen).m3secondary;
         if (root.modelData.type === Toast.Error)
-            return Colours.palette.m3errorContainer;
-        return Colours.palette.m3surface;
+            return Colours.paletteFor(Config.screen).m3errorContainer;
+        return Colours.paletteFor(Config.screen).m3surface;
     }
 
     border.width: 1
     border.color: {
-        let colour = Colours.palette.m3outlineVariant;
+        let colour = Colours.paletteFor(Config.screen).m3outlineVariant;
         if (root.modelData.type === Toast.Success)
-            colour = Colours.palette.m3success;
+            colour = Colours.paletteFor(Config.screen).m3success;
         if (root.modelData.type === Toast.Warning)
-            colour = Colours.palette.m3secondaryContainer;
+            colour = Colours.paletteFor(Config.screen).m3secondaryContainer;
         if (root.modelData.type === Toast.Error)
-            colour = Colours.palette.m3error;
+            colour = Colours.paletteFor(Config.screen).m3error;
         return Qt.alpha(colour, 0.3);
     }
 
@@ -60,12 +60,12 @@ StyledRect {
             radius: Tokens.rounding.large
             color: {
                 if (root.modelData.type === Toast.Success)
-                    return Colours.palette.m3success;
+                    return Colours.paletteFor(Config.screen).m3success;
                 if (root.modelData.type === Toast.Warning)
-                    return Colours.palette.m3secondaryContainer;
+                    return Colours.paletteFor(Config.screen).m3secondaryContainer;
                 if (root.modelData.type === Toast.Error)
-                    return Colours.palette.m3error;
-                return Colours.palette.m3surfaceContainerHigh;
+                    return Colours.paletteFor(Config.screen).m3error;
+                return Colours.paletteFor(Config.screen).m3surfaceContainerHigh;
             }
 
             implicitWidth: implicitHeight
@@ -78,12 +78,12 @@ StyledRect {
                 text: root.modelData.icon
                 color: {
                     if (root.modelData.type === Toast.Success)
-                        return Colours.palette.m3onSuccess;
+                        return Colours.paletteFor(Config.screen).m3onSuccess;
                     if (root.modelData.type === Toast.Warning)
-                        return Colours.palette.m3onSecondaryContainer;
+                        return Colours.paletteFor(Config.screen).m3onSecondaryContainer;
                     if (root.modelData.type === Toast.Error)
-                        return Colours.palette.m3onError;
-                    return Colours.palette.m3onSurfaceVariant;
+                        return Colours.paletteFor(Config.screen).m3onError;
+                    return Colours.paletteFor(Config.screen).m3onSurfaceVariant;
                 }
                 fontStyle: Tokens.font.icon.builders.large.scale(1.2).build()
             }
@@ -100,12 +100,12 @@ StyledRect {
                 text: Tr.trMarked(root.modelData.title)
                 color: {
                     if (root.modelData.type === Toast.Success)
-                        return Colours.palette.m3onSuccessContainer;
+                        return Colours.paletteFor(Config.screen).m3onSuccessContainer;
                     if (root.modelData.type === Toast.Warning)
-                        return Colours.palette.m3onSecondary;
+                        return Colours.paletteFor(Config.screen).m3onSecondary;
                     if (root.modelData.type === Toast.Error)
-                        return Colours.palette.m3onErrorContainer;
-                    return Colours.palette.m3onSurface;
+                        return Colours.paletteFor(Config.screen).m3onErrorContainer;
+                    return Colours.paletteFor(Config.screen).m3onSurface;
                 }
                 font: Tokens.font.title.small
                 elide: Text.ElideRight
@@ -117,12 +117,12 @@ StyledRect {
                 text: Tr.trMarked(root.modelData.message)
                 color: {
                     if (root.modelData.type === Toast.Success)
-                        return Colours.palette.m3onSuccessContainer;
+                        return Colours.paletteFor(Config.screen).m3onSuccessContainer;
                     if (root.modelData.type === Toast.Warning)
-                        return Colours.palette.m3onSecondary;
+                        return Colours.paletteFor(Config.screen).m3onSecondary;
                     if (root.modelData.type === Toast.Error)
-                        return Colours.palette.m3onErrorContainer;
-                    return Colours.palette.m3onSurface;
+                        return Colours.paletteFor(Config.screen).m3onErrorContainer;
+                    return Colours.paletteFor(Config.screen).m3onSurface;
                 }
                 opacity: 0.8
                 elide: Text.ElideRight

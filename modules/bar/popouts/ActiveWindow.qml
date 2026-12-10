@@ -63,7 +63,7 @@ Item {
                 StyledText {
                     Layout.fillWidth: true
                     text: root.toplevel?.lastIpcObject.class ?? ""
-                    color: Colours.palette.m3onSurfaceVariant
+                    color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                     elide: Text.ElideRight
                 }
             }

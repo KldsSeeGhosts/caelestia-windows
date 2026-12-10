@@ -12,7 +12,7 @@ StyledText {
     Layout.bottomMargin: Tokens.spacing.extraSmall
     Layout.leftMargin: Tokens.padding.small
 
-    color: Colours.palette.m3onSurfaceVariant
+    color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
     font: Tokens.font.label.medium
     elide: Text.ElideRight
 }

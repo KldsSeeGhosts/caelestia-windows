@@ -50,7 +50,7 @@ DialogRowButton {
                 implicitHeight: label.implicitHeight + Tokens.padding.medium * 2
 
                 radius: stateLayer.pressed ? Tokens.rounding.extraSmall : selected ? Tokens.rounding.largeIncreased : Tokens.rounding.medium
-                color: Qt.alpha(Colours.palette.m3tertiaryContainer, selected ? 1 : 0)
+                color: Qt.alpha(Colours.paletteFor(Config.screen).m3tertiaryContainer, selected ? 1 : 0)
 
                 Behavior on radius {
                     Anim {
@@ -74,7 +74,7 @@ DialogRowButton {
                     anchors.rightMargin: item.selected ? Tokens.spacing.medium : anchors.margins
 
                     text: root.labelFor(item.modelData)
-                    color: item.selected ? Colours.palette.m3onTertiaryContainer : Colours.palette.m3onSurface
+                    color: item.selected ? Colours.paletteFor(Config.screen).m3onTertiaryContainer : Colours.paletteFor(Config.screen).m3onSurface
                     elide: Text.ElideRight
                 }
 
@@ -86,7 +86,7 @@ DialogRowButton {
                     anchors.margins: Tokens.padding.large
 
                     text: "check"
-                    color: Colours.palette.m3onTertiaryContainer
+                    color: Colours.paletteFor(Config.screen).m3onTertiaryContainer
                     fontStyle: Tokens.font.icon.medium
                     opacity: item.selected ? 1 : 0
 

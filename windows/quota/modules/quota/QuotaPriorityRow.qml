@@ -29,15 +29,15 @@ Rectangle {
     readonly property var remaining: entry.remaining
     readonly property bool usedUp: Logic.isUsedUp(remaining)
     readonly property string reset: Logic.resetShort(limit.resetsAt, nowMs)
-    readonly property color colour: entry.severity === "critical" ? Colours.palette.m3error
-        : entry.severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary
+    readonly property color colour: entry.severity === "critical" ? Colours.paletteFor(Config.screen).m3error
+        : entry.severity === "warning" ? Colours.paletteFor(Config.screen).m3tertiary : Colours.paletteFor(Config.screen).m3primary
 
     implicitHeight: 64
     topLeftRadius: first ? 24 : 6
     topRightRadius: first ? 24 : 6
     bottomLeftRadius: last ? 24 : 6
     bottomRightRadius: last ? 24 : 6
-    color: Colours.palette.m3surfaceContainer
+    color: Colours.paletteFor(Config.screen).m3surfaceContainer
     Accessible.role: Accessible.StaticText
     Accessible.name: [providerLabel, accountLabel, Logic.title(limit),
         usedUp ? qsTr("used up") : qsTr("%1 percent left").arg(Math.round(remaining * 100)),
@@ -60,7 +60,7 @@ Rectangle {
                 implicitHeight: 20
                 source: root.logo
                 fallback: root.providerLabel
-                textColour: Colours.palette.m3onSurface
+                textColour: Colours.paletteFor(Config.screen).m3onSurface
             }
         }
         ColumnLayout {
@@ -72,7 +72,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: Logic.title(root.limit)
                 elide: Text.ElideRight
-                color: Colours.palette.m3onSurface
+                color: Colours.paletteFor(Config.screen).m3onSurface
                 font.family: root.family
                 font.pixelSize: 14
                 font.weight: Font.Medium
@@ -82,7 +82,7 @@ Rectangle {
                 Layout.fillWidth: true
                 text: [root.providerLabel, root.accountLabel, root.planLabel].filter(s => s).join(" · ")
                 elide: Text.ElideMiddle
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font.family: root.family
                 font.pixelSize: 12
             }
@@ -104,7 +104,7 @@ Rectangle {
                 Layout.alignment: Qt.AlignRight
                 visible: root.reset !== ""
                 text: root.reset === "soon" ? qsTr("soon") : root.usedUp ? qsTr("back in %1").arg(root.reset) : root.reset
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font.family: root.family
                 font.pixelSize: 12
                 font.features: ({"tnum": 1})

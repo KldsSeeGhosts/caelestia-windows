@@ -52,7 +52,7 @@ Item {
             Layout.fillWidth: true
             implicitHeight: width
             radius: Tokens.rounding.largeIncreased
-            color: Colours.tPalette.m3surfaceContainer
+            color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
 
             Loader {
                 anchors.centerIn: parent
@@ -64,7 +64,7 @@ Item {
                     implicitWidth: loadingIndicator.implicitSize + Tokens.padding.large * 2
                     implicitHeight: loadingIndicator.implicitSize + Tokens.padding.large * 2
 
-                    color: Colours.palette.m3primaryContainer
+                    color: Colours.paletteFor(Config.screen).m3primaryContainer
                     radius: Tokens.rounding.full
 
                     LoadingIndicator {
@@ -96,7 +96,7 @@ Item {
                 visible: root.previewHighlighted
                 color: "transparent"
                 border.width: 2
-                border.color: Colours.palette.m3primary
+                border.color: Colours.paletteFor(Config.screen).m3primary
                 radius: imgWrapper.radius
             }
         }
@@ -106,7 +106,7 @@ Item {
 
             Layout.bottomMargin: Tokens.padding.small
             Layout.fillWidth: true
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font: Tokens.font.label.builders.small.weight(Font.Medium).build()
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight

@@ -14,5 +14,5 @@ ColumnLayout {
             onClicked: Players.manualActive = modelData
         }
     }
-    StyledText { text: "Lyrics unavailable"; color: Colours.palette.m3outline }
+    StyledText { text: "Lyrics unavailable"; color: Colours.paletteFor(Config.screen).m3outline }
 }

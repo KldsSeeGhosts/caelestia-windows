@@ -4,6 +4,7 @@ import QtQuick
 import qs.components
 import qs.services
 import "EditorLogic.js" as Logic
+import Caelestia.Config
 
 // The editor's interface on the screen that holds the selection: the wash
 // outside it, the drawing surface over it and the toolbar. Picker.qml loads it
@@ -121,7 +122,7 @@ Item {
         height: root.editor.selectionBounds?.height ?? 0
         color: "transparent"
         border.width: 1
-        border.color: Qt.alpha(Colours.palette.m3primary, 0.85)
+        border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3primary, 0.85)
     }
 
     // Inline text placement. The input itself is not exported; committing it
@@ -145,8 +146,8 @@ Item {
             text: root.editor.textEdit?.text ?? ""
             color: root.editor.textEdit?.color ?? root.editor.color
             font.pixelSize: Logic.textPixelSize(root.editor.textEdit?.size ?? root.editor.size)
-            selectionColor: Qt.alpha(Colours.palette.m3primary, 0.35)
-            selectedTextColor: Colours.palette.m3onSurface
+            selectionColor: Qt.alpha(Colours.paletteFor(Config.screen).m3primary, 0.35)
+            selectedTextColor: Colours.paletteFor(Config.screen).m3onSurface
             clip: false
             activeFocusOnTab: false
 

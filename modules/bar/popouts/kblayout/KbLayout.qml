@@ -133,7 +133,7 @@ ColumnLayout {
         Layout.topMargin: Tokens.spacing.small
 
         implicitHeight: 1
-        color: Colours.palette.m3onSurfaceVariant
+        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
         opacity: 0.35
     }
 
@@ -151,7 +151,7 @@ ColumnLayout {
 
         MaterialIcon {
             text: "keyboard"
-            color: Colours.palette.m3primary
+            color: Colours.paletteFor(Config.screen).m3primary
         }
 
         StyledText {
@@ -159,7 +159,7 @@ ColumnLayout {
             text: kb.activeLabel
             elide: Text.ElideRight
             font: Tokens.font.body.builders.medium.weight(Font.Medium).build()
-            color: Colours.palette.m3primary
+            color: Colours.paletteFor(Config.screen).m3primary
         }
 
         Connections {
