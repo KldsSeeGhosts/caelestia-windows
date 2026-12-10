@@ -96,6 +96,15 @@ Item {
             screenState.launcher = false;
     }
     function applyCurrent(): void { apply(highlightedEntry); }
+    function openPicker(): void {
+        const screen = pickerScreen;
+        const search = scriptModel.search;
+        const state = screenState;
+        Wallpapers.openPicker(screen, search, () => {
+            if (state)
+                state.launcher = false;
+        });
+    }
     function updatePreview(): void {
         if (browsing && pickerScreen && highlightedEntry)
             Wallpapers.requestPreview(highlightedEntry, pickerScreen, root);
@@ -124,15 +133,31 @@ Item {
             Layout.fillWidth: true
         }
 
-        StyledText {
+        RowLayout {
             id: keyboardHint
             Layout.fillWidth: true
-            text: Wallpapers.externalWallpaperActive
-                ? "Wallpaper Engine controls the desktop. Click or press Enter to apply."
-                : "Hover or use arrow keys. Click or press Enter to apply."
-            color: Colours.palette.m3onSurfaceVariant
-            font: Tokens.font.label.medium
-            elide: Text.ElideRight
+            spacing: Tokens.spacing.small
+
+            StyledText {
+                Layout.fillWidth: true
+                text: Wallpapers.externalWallpaperActive
+                    ? "Wallpaper Engine controls the desktop. Click or press Enter to apply."
+                    : "Hover or use arrow keys. Click or press Enter to apply."
+                color: Colours.palette.m3onSurfaceVariant
+                font: Tokens.font.label.medium
+                elide: Text.ElideRight
+            }
+
+            // The strip shows a few wallpapers at a time; the picker shows
+            // them all in a grid, per display. The search carries over.
+            TextButton {
+                objectName: "launcherWallpaperBrowseAll"
+                text: "Browse all"
+                type: TextButton.Text
+                onClicked: root.openPicker()
+                Accessible.role: Accessible.Button
+                Accessible.name: "Browse all wallpapers"
+            }
         }
 
         ListView {

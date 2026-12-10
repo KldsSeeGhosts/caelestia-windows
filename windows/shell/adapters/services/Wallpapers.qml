@@ -912,6 +912,15 @@ Singleton {
         return completion.request(local, target);
     }
 
+    // Opens the wallpaper picker overlay (modules/wallpaperpicker) on a
+    // screen, optionally with a search. Surfaces ask through this service
+    // because every one of them already imports it; the overlay listens.
+    // The launcher can wait for foreground ownership before giving up focus.
+    signal pickerRequested(var screen, string search, var afterActivation)
+    function openPicker(screen, search, afterActivation): void {
+        root.pickerRequested(screen ?? null, String(search ?? ""), afterActivation);
+    }
+
     function choose(screen): void {
         if (controlsEnabled) {
             picker.targetScreen = screen === undefined ? undefined : captureScreen(screen);

@@ -128,7 +128,17 @@ Searcher {
             if (command.length === 0)
                 return;
 
-            if (command[0] === "autocomplete" && command.length > 1) {
+            if (command[0] === "autocomplete" && command[1] === "wallpaper") {
+                // Windows: the Wallpaper action opens the full picker (all
+                // wallpapers in a grid, per display) instead of the one-row
+                // strip. Typing the prefix still shows the strip.
+                const screen = list.QsWindow.window?.screen;
+                const screenState = list.screenState;
+                Wallpapers.openPicker(screen, "", () => {
+                    if (screenState)
+                        screenState.launcher = false;
+                });
+            } else if (command[0] === "autocomplete" && command.length > 1) {
                 list.search.text = `${GlobalConfig.launcher.actionPrefix}${command[1]} `;
             } else if (command[0] === "settings" && command.length === 1) {
                 WindowFactory.create();
