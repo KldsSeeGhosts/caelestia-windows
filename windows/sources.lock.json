@@ -27,7 +27,7 @@
     "sourceRevision": "shell",
     "path": "windows/capture",
     "cargoLockPath": "windows/capture/Cargo.lock",
-    "cargoLockSha256": "334db81cddfdb2020dd6738b0acc10a449bfb22178a425ac882501ea61b16f70",
+    "cargoLockSha256": "d0a51e4a3b8167b06c6e09018f3a6339de2aa57a8d87d1e28c32e462e9eb9ad0",
     "executable": "caelestia-capture.exe",
     "role": "Maintained first-party Caelestia capture source. The legacy glazier key/revision retain origin compatibility for receipt consumers, not a separate dependency checkout or release. Actual captureSourceRevision is the shell build SHA. Build-Prototype.ps1 builds this in-tree Cargo.lock and bundles caelestia-capture.exe alongside qs.exe. MIT and Noctalia/Tabler attribution remain in windows/capture."
   },
