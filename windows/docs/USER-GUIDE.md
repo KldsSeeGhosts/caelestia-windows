@@ -530,29 +530,22 @@ See [the complete tiling schema](../services/tiling/README.md).
 3. **Navigate, resize, and rearrange columns:**
    - Clicking any visible tiled window (or switching to it with Alt+Tab)
      focuses it and scrolls the strip according to `scrollingCenter`.
-   - No tiling navigation hotkeys are bound by default. To navigate and edit
-     columns from the keyboard, add opt-in `"action": "dispatch"` entries to
-     `%LOCALAPPDATA%\caelestia-windows\config\keybinds.json`. First launch
-     seeds `config/keybinds.json` with a full copy of the default `"binds"`
-     array (without `"extends": "defaults"`). Entries in a file without
-     `"extends": "defaults"` have no inherited default identity, so the backend
-     treats the copied defaults as user-owned rather than inherited defaults
-     (future default updates other than non-colliding `"since"` entries and
-     runtime surface-policy releases do not govern them). To preserve your
-     existing bindings, either append the new entries inside that seeded
-     `"binds"` array, or replace the file with `"extends": "defaults"` plus
-     only your additions as shown below (migrating any prior edits to default
-     chords with `"base"`). Switching from a full seed to `"extends":
-     "defaults"` restores inherited default ownership on un-overridden shipped
-     entries, so future default updates and Windows surface-policy rules apply
-     to them. Do not add `"extends": "defaults"` on top of the full seeded
-     `"binds"` array without removing the copied defaults: entries without
-     `"base"` append rather than replace, duplicating every default bind as a
-     user-owned entry, and reusing a default chord fires both actions unless
-     you remap or disable the default entry. Replacing the file with a short
-     `"binds"` array and no `"extends": "defaults"` overwrites the shipped
-     defaults (except future `"since"` defaults that do not collide).
-   - Avoid Windows OS, reserved, and shipped default chords such as `Super+L`
+   - Tiling navigation has no default hotkeys. To opt in, back up
+     `%LOCALAPPDATA%\caelestia-windows\config\keybinds.json` first. Use
+     `"extends": "defaults"` to keep hardware key and Windows surface fallback
+     for untouched shortcuts.
+     - If your file still matches the complete current defaults, replace it
+       with the example below. Keep only the navigation entries you want.
+       Appending them to the full copy instead makes every copied key explicit.
+     - If you already extend defaults, copy only the desired `dispatch`
+       objects into your existing `"binds"` array. Keep your other entries.
+     - If you have an edited or older standalone file, [migrate your custom
+       bindings and overrides](KEYBINDS.md#extending-vs-replacing-defaults)
+       before adding navigation. Keep your additions and use `"base"` for
+       remapped or disabled defaults. Adding `"extends"` to the full list
+       duplicates the copied defaults.
+   - Check for conflicts with your own shortcuts. Avoid reserved Windows
+     shortcuts and shipped defaults such as `Super+L`
      (Windows Lock), `Super+H` (voice typing), and `Super+K`
      (`caelestia:showall`). The example below uses non-conflicting right-hand
      punctuation chords (adjust if your keyboard layout places them on AltGr):
@@ -596,7 +589,8 @@ See [the complete tiling schema](../services/tiling/README.md).
 4. **Revert at any time:** switch **Layout** back to **Dwindle** (or **Master**)
    in Nexus or `shell.json`, or turn **Tiling** off (or switch **Mode** to
    **Observe**) to restore window frames. Removing `"layout"` from `shell.json`
-   after setting it also reverts to `"dwindle"` live.
+   after setting it also reverts to `"dwindle"` live. To release the navigation
+   keys too, remove the `dispatch` entries you added to `keybinds.json`.
 
 #### Notes on website demo differences and unsupported controls
 
@@ -858,7 +852,9 @@ On Linux, Caelestia relies on Hyprland's `hyprland.conf` / `keybinds.lua` to bin
 
 The following table lists common shipped shortcuts. Window/tiling/workspace dispatch chords are not assigned by default. `caelestia:nexus` and `caelestia:clipboard` are registered but intentionally unbound; add your own `global` binds for them (see [KEYBINDS.md](KEYBINDS.md#1-global--trigger-a-caelestia-customshortcut)). Binding `Super+V` to the clipboard replaces Windows' Win+V panel for that chord.
 
-The first-launch copy of `keybinds.json` counts as your own bindings. [Hardware media key fallback](KEYBINDS.md#hardware-media-key-fallback) applies only to inherited defaults. When a control is unavailable, Caelestia releases its inherited hardware key, but keeps explicit bindings and keyboard combinations. The Windows player adapter does not support Stop.
+Caelestia recognizes the first-launch copy without `"extends"` as defaults only while the entire file matches the current shipped JSON. Formatting and object field order do not matter, but binding order does. If you edit a binding, append one or keep an older copy that now differs, every entry in that standalone file counts as your own. [Extend defaults](KEYBINDS.md#extending-vs-replacing-defaults) to follow updates while keeping your additions and overrides.
+
+For matching copies and untouched inherited defaults, Caelestia can return `Super` and `Super+N` to Windows according to your Start and Notifications settings or when the corresponding panel is unavailable. [Hardware media key fallback](KEYBINDS.md#hardware-media-key-fallback) releases each default hardware key when its control is unavailable. The Windows player adapter does not support Stop. Explicit bindings take priority, and media key combinations stay bound.
 
 | Action | Default keys | Target |
 | --- | --- | --- |

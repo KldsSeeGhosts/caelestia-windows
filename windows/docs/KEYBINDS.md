@@ -19,7 +19,15 @@ Defaults are staged from `defaults/windows/keybinds.json`. Production seeds `con
 
 ## Extending vs replacing defaults
 
-First launch copies the full default list into your profile. Without `"extends": "defaults"`, the backend treats these entries as yours, even if you never edit them. To inherit defaults instead, back up the file and replace the copied list with just your additions and overrides. For example:
+First launch copies the complete `keybinds.json` into your profile. Updates leave that file alone. How Caelestia handles the shortcuts depends on the file it loads:
+
+- **Matching copy.** Without `"extends"`, a complete copy of the current defaults keeps the default identity of every binding. Formatting and JSON object field order do not matter. All top-level fields, the order of the `"binds"` array and every binding field must match.
+- **Different standalone file.** Adding even one shortcut, changing a description or reordering the array makes every entry in the file explicit, including unchanged ones. The same applies to an untouched older copy if the shipped defaults have changed. Your list replaces the defaults. The backend can still add global shortcuts and named `exec` commands introduced with `"since"` if neither the chord nor the name is taken in the same submap. Those additions keep their default identities.
+- **Extended file.** With `"extends": "defaults"`, the backend loads the current defaults on each reload, then applies your overrides and additions. Untouched defaults follow updates and keep their default identities. Your additions and overrides are explicit.
+
+Default identities let Caelestia release shortcuts to Windows and reclaim them as needed. For example, the Start and Notifications settings can return `Super` and `Super+N` to Windows, and Windows can handle them while the launcher or sidebar is unavailable. Explicit bindings take priority over these settings and [hardware media key fallback](#hardware-media-key-fallback).
+
+To add shortcuts and keep fallback, back up `config/keybinds.json` first. If you have an untouched current copy, replace it with a file like this one. If you already extend defaults, add only the entries you want to your existing `"binds"` array.
 
 ```json
 {
@@ -41,9 +49,13 @@ First launch copies the full default list into your profile. Without `"extends":
 }
 ```
 
-Entries without `"base"` append to the inherited list. Do not keep the full copy when adding `"extends"`. To remap an inherited key, use its default identity, for example `{"base":"global:caelestia:mediaToggle@XF86AudioPlay","keys":"Ctrl+Alt+F11"}`. The remap is yours, even if you specify the original key.
+To convert an edited or older standalone file, compare your backup with the current [shipped defaults](../../defaults/windows/keybinds.json). Start with `{"extends":"defaults","binds":[]}` and carry over your changes:
 
-Without `"extends": "defaults"`, your `"binds"` array replaces the default table. The backend can still add newly introduced global shortcuts and named commands marked with `"since"` if neither their chord nor their name is taken in the same submap.
+- Keep your custom entries. Entries without `"base"` append, so copying the full list duplicates defaults. Check for conflicts with newer defaults, since two actions on the same chord can both run.
+- For a remap, use the current default's identity and the new key, for example `{"base":"global:caelestia:mediaToggle@XF86AudioPlay","keys":"Ctrl+Alt+F11"}`. For a `global` bind, use `global:<appid>:<name>`; for `exec`, use `exec:<command>`. If several defaults share that identity, append `@` and the exact shipped `"keys"` string.
+- To keep a default off, use `"disabled": true` with its `"base"`, for example `{"base":"global:caelestia:sidebar","disabled":true}`. To change the action or other fields, disable the default and add your custom entry separately. A `"base"` override only changes the keys or disables the binding. The backend ignores unknown identities.
+
+Even an override that repeats the original chord blocks policy control of that binding. Omit the override to restore fallback. A disabled default also prevents surface policy from taking over that chord.
 
 ---
 
@@ -124,7 +136,7 @@ On backends with shortcut policy support, Caelestia releases only the seven inhe
 
 Play/pause, Next and Previous depend on the active player's controls. Stop stays released. Mute requires a controllable default output. Volume Up and Down also require a finite volume reading and a positive, finite volume step. Caelestia reclaims each inherited key when its action becomes available.
 
-This fallback does not affect the first-launch copy, explicit overrides, added shortcuts or combinations such as `Ctrl+Super+Space` and `Super+Shift+M`. Those bindings can still consume a key when the action is unavailable. To use fallback, [inherit the defaults](#extending-vs-replacing-defaults) and leave the hardware keys you want managed unmodified. Older backends keep their existing routing.
+Fallback works with a complete matching first-launch copy and with untouched hardware defaults under [`"extends": "defaults"`](#extending-vs-replacing-defaults). Explicit bindings and combinations such as `Ctrl+Super+Space` and `Super+Shift+M` can still consume a key when the action is unavailable. On older backends that do not recognize matching copies, use `"extends": "defaults"` for inherited bindings.
 
 ### Screenshots and recording
 
@@ -144,8 +156,8 @@ The shell binds the same chords Glazier used:
 
 These binds deliberately do not set `"register": true`: the shell's keyboard
 hook owns them and Glazier's own hotkeys are disabled. To use a different
-chord, replace the `PrintScreen` / `Win+Shift+S` / `Win+Shift+R` entries in your
-`keybinds.json`; do not add the same chord twice. The three entries carry
+chord and keep fallback for other keys, [remap the default with `"base"`](#extending-vs-replacing-defaults)
+in `keybinds.json`. The three entries carry
 `since`, so a legacy profile that replaces the defaults without
 `"extends": "defaults"` receives them unless that chord or the
 `caelestia:screenshot`, `caelestia:screenshotFreeze` or `caelestia:record`
@@ -388,7 +400,7 @@ Sends a Hyprland-style dispatcher string to the Windows backend:
 }
 ```
 
-Hotkey `dispatch` actions invoke the backend `Hyprland.dispatch` directly, bypassing the QML HyprService allowlist. No dispatch bindings are shipped by default. Add them only after configuring the intended workspace/tiling behavior, either by appending entries to the first-launch seeded `config/keybinds.json` `"binds"` array or by replacing the file with `"extends": "defaults"` plus only your additions (migrating any prior edits with `"base"`). Note that entries in a full seeded file without `"extends": "defaults"` are treated as user-owned rather than inherited defaults, whereas `"extends": "defaults"` restores inherited default ownership on un-overridden shipped binds (affecting future default updates and runtime surface-policy releases); do not add `"extends": "defaults"` on top of the full copied default list, because entries without `"base"` append and do not replace default chords. Avoid OS, reserved, and shipped default chords such as `Super+L`, `Super+H`, and `Super+K`.
+Hotkey `dispatch` actions invoke the backend `Hyprland.dispatch` directly, bypassing the QML HyprService allowlist. No dispatch bindings ship by default. Configure your workspaces or tiling first. For [Scrolling navigation](USER-GUIDE.md#switching-to-scrolling-navigating-and-reverting), [extend defaults](#extending-vs-replacing-defaults) and add only the dispatch entries you want alongside your custom bindings. Appending to the full first-launch copy instead turns every copied binding into an explicit one and stops surface and hardware fallback for those keys. Avoid reserved and shipped chords such as `Super+L`, `Super+H`, and `Super+K`.
 
 Every `dispatch` bind is captured globally across all applications while the shell runs, even when tiling is disabled, the focused window is floating or excluded, or a `layoutmsg` does not apply to the active layout. Captured chords are consumed by the shell with no automatic passthrough to the focused application. The following backend dispatchers exist:
 
