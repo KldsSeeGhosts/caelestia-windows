@@ -4,47 +4,76 @@ import Caelestia.Config
 import qs.components
 import qs.services
 
-// A provider mark. Tinted (the default), it is drawn in one muted colour
-// (m3onSurfaceVariant) so it reads as a label rather than a button; Qt Controls
-// recolours an SVG through icon.color without a GPU effect, so the tint also
-// renders in the offscreen harness. Untinted, the mark keeps its own colours.
-// Marks are user-supplied files (see Content.providerIconSource): when
-// `source` cannot be read, `altSource` is tried, then the first letters of
-// `fallback` are shown. Purely decorative: never focusable, hidden from
-// accessibility.
+// A provider mark loaded from user-supplied SVGs (see Content.providerIconSources).
+// Untinted by default so brand marks keep their own colours. Tries each candidate
+// URL in `sources` (or legacy `source`/`altSource`) in order, falling back to the
+// first two letters of `fallback` only when no candidate is available or decodes.
+// Purely decorative: never focusable, hidden from accessibility.
 Item {
     id: root
+    objectName: "quotaLogo"
 
+    property var sources: []
     property url source
     property url altSource
     property string fallback: ""
-    property bool tinted: true
+    property string family: ""
+    property bool tinted: false
     // The initials' colour when there is no mark.
     property color textColour: Colours.palette.m3onSurfaceVariant
-    // Set once `source` fails, so the alternative is tried only once.
-    property bool useAlt: false
-    readonly property url resolved: useAlt ? altSource : source
+    property int attempt: 0
+
+    readonly property var effectiveSources: {
+        const list = [];
+        if (sources && sources.length > 0) {
+            for (let i = 0; i < sources.length; i++) {
+                const entry = sources[i];
+                if (entry && String(entry))
+                    list.push(entry);
+            }
+        } else {
+            if (source && source.toString())
+                list.push(source);
+            if (altSource && altSource.toString())
+                list.push(altSource);
+        }
+        return list;
+    }
+    readonly property url resolved: attempt >= 0 && attempt < effectiveSources.length ? effectiveSources[attempt] : ""
+    readonly property string selectedFile: {
+        const s = resolved.toString();
+        if (!s)
+            return "";
+        const idx = s.lastIndexOf("/");
+        return idx >= 0 ? s.slice(idx + 1) : s;
+    }
+    readonly property int imageStatus: probe.status
     readonly property bool hasMark: !!resolved.toString() && probe.status === Image.Ready
 
     implicitWidth: 20
     implicitHeight: 20
-    onSourceChanged: useAlt = false
+    onSourcesChanged: attempt = 0
+    onSourceChanged: attempt = 0
+    onAltSourceChanged: attempt = 0
 
-    // Loads the mark, shows it when untinted and tells whether it exists.
+    // Loads the mark, shows it when untinted and reports readiness.
     Image {
         id: probe
         objectName: "quotaLogoImage"
         anchors.fill: parent
         visible: !root.tinted && root.hasMark
         source: root.resolved
-        sourceSize.width: Math.ceil(root.width * 2)
-        sourceSize.height: Math.ceil(root.height * 2)
+        sourceSize.width: Math.max(24, Math.ceil(root.width * 2))
+        sourceSize.height: Math.max(24, Math.ceil(root.height * 2))
         fillMode: Image.PreserveAspectFit
         smooth: true
         mipmap: true
         asynchronous: true
         Accessible.ignored: true
-        onStatusChanged: if (status === Image.Error && !root.useAlt && !!root.altSource.toString()) root.useAlt = true
+        onStatusChanged: {
+            if (status === Image.Error && root.attempt + 1 < root.effectiveSources.length)
+                root.attempt++;
+        }
     }
     Button {
         objectName: "quotaLogoMark"
@@ -67,11 +96,14 @@ Item {
         icon.color: Colours.palette.m3onSurfaceVariant
     }
     StyledText {
+        objectName: "quotaLogoFallback"
         anchors.centerIn: parent
         visible: !root.hasMark
-        text: root.fallback.slice(0, 2)
+        text: root.fallback.trim().slice(0, 2)
         color: root.textColour
+        font.family: root.family
         font.pixelSize: Math.round(root.height * 0.55)
         font.weight: Font.DemiBold
+        Accessible.ignored: true
     }
 }

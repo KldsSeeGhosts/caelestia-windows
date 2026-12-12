@@ -5,10 +5,9 @@ import Caelestia.Config
 import qs.components
 import qs.services
 
-// A labelled figure as a 40 dp tonal pill: the label on the left, the figure
-// in a chip on the right (its severity colour when it warns) and a chevron
-// when it has a detail. A row with a detail reports hover and activation, by
-// pointer or keyboard, so the drawer can open the detail at the chip.
+// A labelled figure as a compact tonal row inside a provider group: the label
+// on the left, the figure in a chip on the right (its severity colour when it
+// warns) and a chevron when it has a detail.
 AbstractButton {
     id: root
     objectName: "quotaValueRow"
@@ -28,14 +27,14 @@ AbstractButton {
     signal detailHover(Item anchor, bool active)
     signal detailClicked(Item anchor)
 
-    implicitHeight: 40
-    height: 40
+    implicitHeight: 36
+    height: 36
     hoverEnabled: true
     focusPolicy: hasDetail ? Qt.StrongFocus : Qt.NoFocus
     activeFocusOnTab: hasDetail
     padding: 0
-    leftPadding: 14
-    rightPadding: hasDetail ? 8 : 6
+    leftPadding: 10
+    rightPadding: hasDetail ? 6 : 6
     Accessible.role: hasDetail ? Accessible.Button : Accessible.StaticText
     Accessible.name: [label, value, detail].filter(s => s).join(", ")
     onHoveredChanged: if (hasDetail) root.detailHover(chip, hovered)
@@ -44,15 +43,15 @@ AbstractButton {
     Keys.onEnterPressed: root.click()
 
     background: Rectangle {
-        radius: height / 2
-        color: Colours.palette.m3surfaceContainerHighest
+        radius: Tokens.rounding.small
+        color: Colours.palette.m3surfaceContainerHigh
         border.width: root.visualFocus ? 2 : 0
         border.color: Colours.palette.m3primary
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
             color: Colours.palette.m3onSurface
-            opacity: root.hasDetail ? (root.down ? 0.1 : root.hovered || root.lit ? 0.08 : 0) : 0
+            opacity: root.hasDetail ? (root.down ? 0.10 : root.hovered || root.lit ? 0.08 : 0) : 0
             Behavior on opacity {
                 Anim {}
             }
@@ -60,12 +59,12 @@ AbstractButton {
     }
 
     contentItem: RowLayout {
-        spacing: 8
+        spacing: 6
         MaterialIcon {
             visible: root.glyph !== ""
             text: root.glyph
             color: Colours.palette.m3onSurfaceVariant
-            fontStyle: Tokens.font.icon.builders.small.scale(0.85).build()
+            fontStyle: Tokens.font.icon.builders.small.scale(0.8).build()
             Accessible.ignored: true
         }
         StyledText {
@@ -75,7 +74,7 @@ AbstractButton {
             elide: Text.ElideRight
             color: Colours.palette.m3onSurface
             font.family: root.family
-            font.pixelSize: 13
+            font.pixelSize: 12
             font.weight: Font.Medium
         }
         Rectangle {
@@ -84,23 +83,23 @@ AbstractButton {
             readonly property color ink: root.severity === "critical" ? Colours.palette.m3error
                 : root.severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3onPrimaryContainer
             Layout.maximumWidth: root.width * 0.6
-            implicitWidth: figureText.implicitWidth + 20
-            implicitHeight: 26
+            implicitWidth: figureText.implicitWidth + 16
+            implicitHeight: 24
             radius: height / 2
             color: root.severity === "normal" ? Colours.palette.m3primaryContainer : Qt.alpha(ink, 0.16)
             StyledText {
                 id: figureText
                 objectName: "quotaValue"
                 anchors.fill: parent
-                anchors.leftMargin: 10
-                anchors.rightMargin: 10
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
                 text: root.detail ? root.value + " · " + root.detail : root.value
                 elide: Text.ElideLeft
                 color: chip.ink
                 font.family: root.family
-                font.pixelSize: 12
+                font.pixelSize: 11
                 font.weight: Font.Medium
                 font.features: ({"tnum": 1})
             }
@@ -109,7 +108,7 @@ AbstractButton {
             visible: root.hasDetail
             text: "chevron_right"
             color: Colours.palette.m3onSurfaceVariant
-            fontStyle: Tokens.font.icon.builders.small.build()
+            fontStyle: Tokens.font.icon.builders.small.scale(0.85).build()
             Accessible.ignored: true
         }
     }

@@ -10,8 +10,11 @@ import qs.services
 // singleton. Keep it behind a Loader gated by the facade's observation opt-in,
 // so a disabled profile never constructs the WinRT adapter/device watchers even
 // if the popout is opened. Controls follow the facade's control opt-in (off in
-// the combined launcher), and the original settings button delegates to the
-// Windows settings page exactly as reviewed in that slice.
+// the combined launcher). The original Open settings button keeps upstream's
+// detachRequested("bluetooth"), which the Windows popout Wrapper routes through
+// WindowFactory to Nexus Connected devices. Only an unpaired device's own
+// action opens Windows Settings, where PIN and passkey prompts complete; the
+// popout never pairs natively.
 Item {
     id: root
 
@@ -30,10 +33,9 @@ Item {
             BluetoothContent {
                 popouts: root.popouts
                 controlsEnabled: WindowsBluetooth.controlsEnabled
-                settingsDelegatesToWindows: true
                 actions: WindowsBluetooth
                 settlingTimedOut: WindowsBluetooth.timedOutDevices
-                onSettingsRequested: Qt.openUrlExternally(WindowsBluetooth.settingsUri)
+                onPairingRequested: Qt.openUrlExternally(WindowsBluetooth.settingsUri)
             }
         }
     }

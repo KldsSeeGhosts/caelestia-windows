@@ -64,7 +64,8 @@ PageBase {
                 anchors.margins: Tokens.padding.large
 
                 text: Nmcli.resultText
-                color: Nmcli.resultSucceeded === false ? Colours.palette.m3error : Colours.palette.m3onSurfaceVariant
+                // An unverified request (success unknown) is not an error.
+                color: Nmcli.resultFailed ? Colours.palette.m3error : Colours.palette.m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

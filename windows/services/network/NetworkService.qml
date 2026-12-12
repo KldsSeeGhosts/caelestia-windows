@@ -20,9 +20,11 @@ import QtQuick
 //   - initialized is the native WLAN initialization result;
 //   - nativeError carries a refused subscription or failed open, so it is never
 //     presented as a ready or no-adapter state;
-//   - connect has a real result signal (wifiConnectResult), while radio,
-//     disconnect, forget and scan have none. Requests without a result are
-//     never reported applied.
+//   - connect has a real result signal (wifiConnectResult); newer runtimes
+//     answer a radio request synchronously with accepted or denied, which is
+//     still not proof the radio changed; disconnect, forget, scan and the older
+//     radio setter have no result. Requests without a result are never
+//     reported applied.
 //
 // There is deliberately no password argument or credential store here. A
 // secured network without a saved Windows profile is not connected by this
@@ -38,6 +40,7 @@ QtObject {
     // setWifiListVisible(), scanWifiNetworks(), connectToNetwork(ssid, ""),
     // optional selectionIdentityAvailable and ID-based connect/forget methods,
     // disconnectActive(), forgetNetwork(ssid), setWifiRadioEnabled(),
+    // optional requestWifiRadioEnabled() with supportsWifiRadioRequest(),
     // openWifiSettings(), openLocationSettings() and the
     // connectResult(ssid, success, reason) signal.
     property var backend: null
@@ -261,6 +264,9 @@ QtObject {
     readonly property bool resultVerified: lastResult?.verified === true
     readonly property bool resultRequested: lastResult?.requested === true
     readonly property bool resultSucceeded: lastResult?.success === true
+    // Only an explicit false is a failure. An unverified request (success
+    // unknown) is neutral, so consumers must not use !resultSucceeded for errors.
+    readonly property bool resultFailed: lastResult?.success === false
 
     // List visibility is caller intent. The backend starts its eight-second
     // scan timer only through setWifiListVisible(true) (network.cpp:71-82), so
@@ -355,24 +361,88 @@ QtObject {
         return !!source && root.networkSources.indexOf(source) >= 0;
     }
 
-    // A radio write failure only logs and may open Windows Settings
-    // (NetworkWifiBackend::setRadioEnabled). No native result exists, so the request is
-    // reported as unverified.
-    function requestRadio(on): void {
-        const action = on === true ? "Turning Wi-Fi on" : "Turning Wi-Fi off";
+    // Radio requests. Newer runtimes expose
+    // Network.requestWifiRadioEnabled(bool), which never opens Windows and
+    // synchronously returns {status: "accepted", reason: ""} or
+    // {status: "denied", reason: "no-adapter" | "access-denied" | "request-failed"}.
+    // The route is chosen when the request is dispatched; only a backend without
+    // that method uses the older setWifiRadioEnabled(), which may open Windows
+    // Settings on failure and has no result. Exactly one native call is made per
+    // request: a denied, malformed or thrown result is reported, never retried
+    // and never followed by the older setter or by Windows Settings.
+    //
+    // "accepted" only means Windows took the request. wifiRadioOn stays the
+    // authority, so an accepted request is unverified (success unknown), while a
+    // denied, malformed or thrown request is a failure (success false).
+    readonly property var radioDeniedReasons: ["no-adapter", "access-denied", "request-failed"]
+
+    function radioDenialText(action, reason): string {
+        switch (reason) {
+        case "no-adapter":
+            return action + " failed: Windows reported no Wi-Fi adapter. Check the adapter in Windows Wi-Fi settings.";
+        case "access-denied":
+            return action + " failed: Windows denied access to the Wi-Fi radio. Change it in Windows Wi-Fi settings.";
+        case "malformed":
+            return action + " failed: Windows returned an unrecognised answer. Check Windows Wi-Fi settings.";
+        default:
+            return action + " failed: Windows could not change the Wi-Fi radio. Try again or use Windows Wi-Fi settings.";
+        }
+    }
+
+    // Returns the recorded result so a caller without its own feedback line can
+    // present it once (the utilities toggle).
+    function requestRadio(on): var {
+        const enable = on === true;
+        const action = enable ? "Turning Wi-Fi on" : "Turning Wi-Fi off";
         if (!root.controlsEnabled) {
             root._refuse(action);
-            return;
+            return root.lastResult;
         }
         if (!root.adapterPresent) {
             root._result("refused", "", false, true, false, "unavailable", root._refusalText(action));
-            return;
+            return root.lastResult;
         }
+        const backend = root.backend;
+        // A facade always declares the method, so it also reports whether its
+        // runtime supplies the native one.
+        const preferred = typeof backend.requestWifiRadioEnabled === "function"
+            && (typeof backend.supportsWifiRadioRequest !== "function"
+                || backend.supportsWifiRadioRequest() === true);
         root.commandsSent++;
-        root.backend.setWifiRadioEnabled(on === true);
-        root._result("radio", "", true, false, null, "",
-            action + " requested. Windows has not confirmed the change.");
+        if (!preferred) {
+            backend.setWifiRadioEnabled(enable);
+            root._result("radio", "", true, false, null, "",
+                action + " requested. Windows has not confirmed the change.");
+            return root.lastResult;
+        }
+
+        let answer;
+        try {
+            answer = backend.requestWifiRadioEnabled(enable);
+        } catch (error) {
+            root._result("radio", "", true, false, false, "request-failed",
+                root.radioDenialText(action, "request-failed"));
+            return root.lastResult;
+        }
+        const status = answer && typeof answer === "object" ? answer.status : undefined;
+        const reason = answer && typeof answer === "object" ? answer.reason : undefined;
+        if (status === "accepted" && (reason === "" || reason === undefined)) {
+            root._result("radio", "", true, false, null, "",
+                action + " requested. Windows accepted the request; the switch shows the state Windows reports.");
+        } else if (status === "denied" && root.radioDeniedReasons.indexOf(reason) >= 0) {
+            root._result("radio", "", true, true, false, reason, root.radioDenialText(action, reason));
+        } else {
+            root._result("radio", "", true, false, false, "malformed",
+                root.radioDenialText(action, "malformed"));
+        }
+        return root.lastResult;
     }
+
+    // A failed radio request offers Windows Wi-Fi settings as an explicit,
+    // user-started fallback. Using it replaces the result, so it is offered once.
+    readonly property bool radioRecoveryAvailable: root.enabled && root.resultKind === "radio"
+        && root.resultFailed && root.backend !== null
+        && typeof root.backend.openWifiSettings === "function"
 
     // New backends consume the exact native selection ID. Legacy backends may
     // treat an unknown name as an open network; membership, uniqueness, state

@@ -39,6 +39,28 @@ function windowHours(label) {
     return /daily|\bday\b/i.test(label) ? 24 : 0;
 }
 
+var WORD_HOURS = {
+    one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
+    seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12
+};
+
+// Presentation-only hour recognition for compact captions (shortTitle).
+// Ordering and selection continue to use windowHours so raw window ranking
+// and aggregation remain unchanged.
+function displayWindowHours(label) {
+    const hours = windowHours(label);
+    if (hours)
+        return hours;
+    const text = String(label);
+    const word = text.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|twelve)\s*-?\s*hour/i);
+    if (word)
+        return WORD_HOURS[word[1].toLowerCase()] || 0;
+    const compact = text.match(/\b(\d+(?:\.\d+)?)\s*h\b/i);
+    if (compact)
+        return Number(compact[1]);
+    return 0;
+}
+
 function primaryWindows(account) {
     const limits = account.limits || [];
     const unscoped = limits.filter(l => !title(l).includes("·"));
@@ -159,7 +181,7 @@ function priorityBoard(accounts, noticeOf) {
 // or the title itself when it has no length in it.
 function shortTitle(limit) {
     const label = title(limit);
-    const hours = windowHours(label);
+    const hours = displayWindowHours(label);
     if (hours && hours < 24)
         return hours + "h";
     if (hours === 24)

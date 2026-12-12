@@ -316,6 +316,56 @@ test("active-window winfo detach carries only the resolved previewed client", ()
     assert.ok(popoutWrapper.includes("onInspectWindowRequested: client => root.detachWindowInfo(client)"));
 });
 
+test("Bluetooth and network popout settings open Nexus, not Windows Settings", () => {
+    const btContent = read("modules/bar/popouts/Bluetooth.qml");
+    const btAdapter = read("windows/shell/adapters/modules/bar/popouts/Bluetooth.qml");
+    const netContent = read("modules/bar/popouts/Network.qml");
+    const netAdapter = read("windows/shell/adapters/modules/bar/popouts/Network.qml");
+    const audioContent = read("modules/bar/popouts/AudioPopout.qml");
+    const pages = read("windows/shell/adapters/modules/nexus/PageRegistry.qml");
+    const sources = json("windows/shell/sources.json");
+
+    // The staged UI is the one these assertions read.
+    assert.equal(sources["modules/bar/popouts/Bluetooth.qml"], "modules/bar/popouts/BluetoothContent.qml");
+    assert.equal(sources["modules/bar/popouts/Network.qml"], "modules/bar/popouts/NetworkContent.qml");
+    assert.equal(sources["windows/shell/adapters/modules/bar/popouts/Bluetooth.qml"], "modules/bar/popouts/Bluetooth.qml");
+    assert.equal(sources["windows/shell/adapters/modules/bar/popouts/Network.qml"], "modules/bar/popouts/Network.qml");
+    assert.equal(sources["windows/shell/adapters/modules/bar/popouts/Wrapper.qml"], "modules/bar/popouts/Wrapper.qml");
+
+    // Bluetooth: Open settings always takes upstream's detach; only an unpaired
+    // device's own action reaches the Windows Settings URI, and never pairs.
+    assert.ok(btContent.includes('onClicked: root.popouts.detachRequested("bluetooth")'));
+    assert.ok(!btContent.includes("settingsDelegatesToWindows"));
+    assert.equal(btContent.match(/root\.pairingRequested\(\)/g)?.length, 1, "only the unpaired-device branch requests pairing");
+    assert.ok(/if \(target\.paired !== true\)\s*root\.pairingRequested\(\);/.test(btContent));
+    assert.ok(!/\.pair\(\)/.test(btContent), "the popout never pairs natively");
+    assert.ok(!btContent.includes("openUrlExternally"));
+    assert.ok(btAdapter.includes("onPairingRequested: Qt.openUrlExternally(WindowsBluetooth.settingsUri)"));
+    assert.equal(btAdapter.match(/openUrlExternally/g)?.length, 1);
+    assert.ok(btAdapter.includes("controlsEnabled: WindowsBluetooth.controlsEnabled"), "capability gates are unchanged");
+    assert.ok(btAdapter.includes("active: WindowsBluetooth.enabled"));
+
+    // Network: the Open settings affordance matches audio, is off upstream and
+    // on in the Windows adapter, and is outside the wireless/ethernet sections.
+    assert.ok(netContent.includes("property bool settingsEnabled: false"));
+    assert.ok(audioContent.includes('onClicked: root.popouts.detachRequested("audio")'));
+    const button = netContent.slice(netContent.indexOf("IconTextButton {"), netContent.indexOf("Connections {"));
+    assert.ok(button.includes("visible: root.settingsEnabled"));
+    assert.ok(!button.includes("root.view"), "both the wireless and the wired view show it");
+    assert.ok(button.includes('text: Tr.tr("Open settings")'));
+    assert.ok(button.includes('onClicked: root.popouts.detachRequested("network")'));
+    assert.ok(!netContent.includes("openUrlExternally"));
+    assert.ok(netAdapter.includes("settingsEnabled: true"));
+    assert.ok(netAdapter.includes("controlsEnabled: Nmcli.controlsEnabled"));
+    assert.ok(!netAdapter.includes("openUrlExternally"));
+
+    // The Wrapper maps each detach mode to the Nexus page of the same name.
+    assert.ok(popoutWrapper.includes('readonly property list<string> detachedPages: ["appearance", "network", "bluetooth", "audio"]'));
+    assert.ok(popoutWrapper.includes("WindowFactory.openPage(page >= 0 ? page : 0);"));
+    const labels = [...pages.matchAll(/^ {12}label: Tr\.tr\("([^"]+)"\)/gm)].map(m => m[1]);
+    assert.deepEqual(labels.slice(0, 4), ["Wallpaper & style", "Network", "Connected devices", "Audio"]);
+});
+
 test("elevated windows receive badges and native action refusals become warning toasts", () => {
     for (const marker of [
         'objectName: "activeWindowAdminBadge"',

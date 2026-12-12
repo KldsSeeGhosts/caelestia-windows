@@ -8,13 +8,17 @@ import QtQuick
 // Native backend contract (src/windows/services/systray):
 // - SystemTray exposes items and hookCapability with availability and reason.
 // - SystemTrayItem.hasMenu is always true while menu is always null
-//   (item.hpp lines 102-104), so the original TrayMenu has no semantic handle.
-// - display() opens the owner's native context menu but ignores the parent
-//   window and both requested coordinates (item.cpp lines 199-210).
-// - scroll() is an empty stub (item.cpp line 197).
+//   (item.hpp lines 108-110), so the original TrayMenu has no semantic handle.
+// - display() requests the owner's native context menu. A valid parent window
+//   lets it convert the requested relative coordinates into a screen anchor
+//   (item.cpp lines 260-276). Version 4 callbacks carry coordinates, using a
+//   derived anchor when one exists and the cursor position otherwise; legacy
+//   owners receive no coordinates and may use cursor placement (item.cpp lines
+//   214-231, 305-313). The backend reports no delivery or final placement.
+// - scroll() is an empty stub (item.cpp line 258).
 // - Activation and menu display call AllowSetForegroundWindow for the owner,
-//   so they can foreground another application (item.cpp lines 149-153,
-//   212-230). They are permitted only under the separate activation opt-in.
+//   so they can foreground another application (item.cpp lines 208-212,
+//   292-313). They are permitted only under the separate activation opt-in.
 // SystemTray construction starts native tray hosting: TrayHost::instance()
 // starts its prune timer and, after the first frame, starts Explorer
 // interception and snapshots unless QS_WINDOWS_TRAY_HOOK=0.
@@ -37,7 +41,9 @@ QtObject {
     // Native context menus only. The original semantic TrayMenu cannot render
     // while menu is null; openMenu() routes to display() instead.
     readonly property string menuMode: "native"
-    readonly property bool menuCoordinatesSupported: false
+    // Coordinate support means the backend can use a valid parent to request a
+    // screen anchor. It is not proof of delivery or final placement.
+    readonly property bool menuCoordinatesSupported: true
     readonly property bool scrollSupported: false
     readonly property string scrollResult: "unsupported"
 
@@ -309,9 +315,10 @@ QtObject {
         return root.requestActivation("secondary", item);
     }
 
-    // Routes "open menu" to the backend's native context menu. Coordinates are
-    // forwarded for a future backend but are ignored by the pinned one; the
-    // result text records that instead of claiming placement.
+    // Routes "open menu" to the backend's native context menu. The parent and
+    // rounded coordinates are forwarded. The pinned backend can derive a screen
+    // anchor from a valid parent, but reports no outcome; support for the
+    // request is not guaranteed placement or delivery.
     function openMenu(item, parentWindow, x, y): bool {
         const relativeX = Number.isFinite(x) ? Math.round(x) : 0;
         const relativeY = Number.isFinite(y) ? Math.round(y) : 0;
@@ -331,7 +338,7 @@ QtObject {
         item.display(parentWindow ?? null, relativeX, relativeY);
         root.menuSent++;
         root.lastMenuResult = "sent";
-        root.lastMenuReason = "Native context menu requested; the backend reports no outcome and ignores the requested coordinates.";
+        root.lastMenuReason = "Native context menu requested; a valid parent can turn the requested coordinates into a screen anchor. Delivery and final placement are not reported.";
         return true;
     }
 

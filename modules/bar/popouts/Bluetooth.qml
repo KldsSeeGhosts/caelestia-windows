@@ -22,12 +22,6 @@ ColumnLayout {
     // and device list remain unchanged.
     property bool controlsEnabled: true
 
-    // Windows host: pairing kinds that need a PIN or passkey have no shell UI.
-    // The host sets this true so the original settings button delegates to the
-    // host's explicit Windows Settings action instead of detaching a popout.
-    // Upstream keeps the original detach behavior.
-    property bool settingsDelegatesToWindows: false
-
     // Windows host: the bounded settling window can expire while the native
     // device still reports Connecting/Disconnecting. The service supplies the
     // affected device addresses so the original loading spinner stops without
@@ -37,11 +31,13 @@ ColumnLayout {
     // Windows host: guarded control service. When set, every radio, discovery,
     // connect and forget request is routed through its capability checks
     // instead of writing the native objects directly, and unpaired devices
-    // delegate pairing to Windows Settings rather than pairing natively. Null
-    // by default (upstream writes the objects directly).
+    // emit pairingRequested() for the host's explicit Windows Settings route
+    // (PIN and passkey prompts have no shell UI) rather than pairing natively.
+    // Null by default (upstream writes the objects directly). The Open
+    // settings button keeps upstream's detach on every host.
     property var actions: null
 
-    signal settingsRequested()
+    signal pairingRequested()
 
     // Unpaired devices stay clickable under a host service: the click delegates
     // to Windows Settings, never to native pairing.
@@ -198,7 +194,7 @@ ColumnLayout {
                         if (root.actions) {
                             const target = device.modelData;
                             if (target.paired !== true)
-                                root.settingsRequested();
+                                root.pairingRequested();
                             else if (target.connected)
                                 root.actions.disconnectDevice(target);
                             else
@@ -266,12 +262,7 @@ ColumnLayout {
         text: Tr.tr("Open settings")
         icon: "settings"
 
-        onClicked: {
-            if (root.settingsDelegatesToWindows)
-                root.settingsRequested();
-            else
-                root.popouts.detachRequested("bluetooth");
-        }
+        onClicked: root.popouts.detachRequested("bluetooth")
     }
 
     component Toggle: RowLayout {

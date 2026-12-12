@@ -29,6 +29,15 @@ ColumnLayout {
     property string statusText: ""
     property bool nativeConnect: false
     property bool ethernetControlAvailable: true
+    // Windows host: an Open settings button, matching the audio popout, that
+    // asks the wrapper to detach into the network settings page. Off by
+    // default so the upstream popout layout is unchanged.
+    property bool settingsEnabled: false
+    // Windows host: statusText reports a failure (error colour), and the Wi-Fi
+    // switch returns to the observed radio state after each request instead of
+    // keeping the position the user clicked.
+    property bool statusIsError: false
+    property bool wifiToggleFollowsObservation: false
     signal connectRequested(var accessPoint)
 
     spacing: Tokens.spacing.small
@@ -45,12 +54,18 @@ ColumnLayout {
     }
 
     Toggle {
+        id: wifiToggle
+
         visible: root.view === "wireless"
         Layout.preferredHeight: visible ? implicitHeight : 0
         toggleEnabled: root.controlsEnabled
         label: Tr.trCtx("Enabled", "toggle label")
         checked: Nmcli.wifiEnabled
-        toggle.onToggled: Nmcli.enableWifi(checked)
+        toggle.onToggled: {
+            Nmcli.enableWifi(checked);
+            if (root.wifiToggleFollowsObservation)
+                wifiToggle.toggle.checked = Qt.binding(() => Nmcli.wifiEnabled);
+        }
     }
 
     StyledText {
@@ -370,8 +385,22 @@ ColumnLayout {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         text: root.statusText
-        color: Colours.palette.m3onSurfaceVariant
+        color: root.statusIsError ? Colours.palette.m3error : Colours.palette.m3onSurfaceVariant
         font: Tokens.font.body.small
+    }
+
+    IconTextButton {
+        visible: root.settingsEnabled
+        Layout.preferredHeight: visible ? implicitHeight : 0
+        Layout.fillWidth: true
+        Layout.topMargin: visible ? Tokens.spacing.medium : 0
+        inactiveColour: Colours.palette.m3primaryContainer
+        inactiveOnColour: Colours.palette.m3onPrimaryContainer
+        verticalPadding: Tokens.padding.extraSmall
+        text: Tr.tr("Open settings")
+        icon: "settings"
+
+        onClicked: root.popouts.detachRequested("network")
     }
 
     Connections {

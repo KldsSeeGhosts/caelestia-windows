@@ -71,6 +71,11 @@ test("severity: warning at 30% left or less, critical at 10% or less", () => {
 
 test("a gauge's caption shortens the window's name", () => {
     assert.equal(call("shortTitle", limit("5-hour", 0.2)), "5h");
+    assert.equal(call("shortTitle", limit("Five Hour", 0.2)), "5h");
+    assert.equal(call("shortTitle", limit("Five-Hour", 0.2)), "5h");
+    assert.equal(call("shortTitle", limit("5h", 0.2)), "5h");
+    assert.equal(call("shortTitle", limit("Twelve Hour", 0.2)), "12h");
+    assert.equal(call("shortTitle", limit("24h", 0.2)), "Day");
     assert.equal(call("shortTitle", limit("Daily", 0.2)), "Day");
     assert.equal(call("shortTitle", limit("Weekly", 0.2)), "Week");
     assert.equal(call("shortTitle", limit("Monthly", 0.2)), "Month");
@@ -136,6 +141,72 @@ test("an account's windows run shortest first, then weekly, then model-scoped", 
         limit("Opus · Weekly", 0.5), limit("Weekly", 0.5), limit("5-hour", 0.5),
     ])).map(l => l.title);
     assert.deepEqual(titles, ["5-hour", "Weekly", "Opus · Weekly"]);
+    // Word-form and compact hour labels compact in shortTitle only; windowHours
+    // ranking keeps Weekly and Monthly ahead of unrecognized raw labels.
+    assert.equal(call("windowHours", "5-hour"), 5);
+    assert.equal(call("windowHours", "Daily"), 24);
+    assert.equal(call("windowHours", "Five Hour"), 0);
+    assert.equal(call("windowHours", "5h"), 0);
+    const wordTitles = call("accountWindows", account("antigravity", "b", [
+        limit("Weekly", 0.0), limit("Five Hour", 0.0),
+    ])).map(l => l.title);
+    assert.deepEqual(wordTitles, ["Weekly", "Five Hour"]);
+    const compactTitles = call("accountWindows", account("antigravity", "c", [
+        limit("5h", 0.2), limit("Monthly", 0.3), limit("Weekly", 0.4),
+    ])).map(l => l.title);
+    assert.deepEqual(compactTitles, ["Weekly", "Monthly", "5h"]);
+});
+
+test("word-form and compact hour labels do not alter providerSummary selection, aggregation, resets or Priority tie order", () => {
+    // [5-hour, Weekly, Five Hour] used [0.8, 0.9, 0.1]: keeps 5-hour (20%) and
+    // Weekly (10%), does not show two 5h rows or hide Weekly, and does not merge
+    // distinct raw titles across accounts.
+    const mixed = call("providerSummary", [
+        account("provider", "a", [
+            limit("5-hour", 0.8, later(2 * HOUR)),
+            limit("Weekly", 0.9, later(3 * DAY)),
+            limit("Five Hour", 0.1, later(4 * HOUR)),
+        ]),
+    ]);
+    assert.deepEqual(mixed.columns.map(c => c.title), ["5-hour", "Weekly"]);
+    assert.deepEqual(mixed.columns.map(c => Math.round(c.remaining * 100)), [20, 10]);
+    assert.equal(mixed.columns[0].resetsAt, later(2 * HOUR));
+    assert.equal(mixed.columns[1].resetsAt, later(3 * DAY));
+    assert.equal(Math.round(mixed.ring * 100), 10);
+    assert.equal(mixed.severity, "critical");
+
+    // Distinct raw titles "5-hour" and "Five Hour" across accounts stay separate.
+    const distinctRaw = call("providerSummary", [
+        account("provider", "a", [limit("5-hour", 0.8, later(2 * HOUR))]),
+        account("provider", "b", [limit("Five Hour", 0.1, later(4 * HOUR))]),
+    ]);
+    assert.deepEqual(distinctRaw.columns.map(c => c.title), ["5-hour", "Five Hour"]);
+    assert.deepEqual(distinctRaw.columns.map(c => call("shortTitle", c)), ["5h", "5h"]);
+    assert.deepEqual(distinctRaw.columns.map(c => Math.round(c.remaining * 100)), [20, 90]);
+    assert.equal(distinctRaw.columns[0].resetsAt, later(2 * HOUR));
+    assert.equal(distinctRaw.columns[1].resetsAt, later(4 * HOUR));
+
+    // [Weekly, Monthly, Five Hour]: keeps Weekly and Monthly instead of dropping Monthly.
+    const weeklyMonthly = call("providerSummary", [
+        account("provider", "c", [
+            limit("Weekly", 0.6, later(2 * DAY)),
+            limit("Monthly", 0.7, later(10 * DAY)),
+            limit("Five Hour", 0.2, later(HOUR)),
+        ]),
+    ]);
+    assert.deepEqual(weeklyMonthly.columns.map(c => c.title), ["Weekly", "Monthly"]);
+    assert.deepEqual(weeklyMonthly.columns.map(c => Math.round(c.remaining * 100)), [40, 30]);
+    assert.equal(weeklyMonthly.columns[1].resetsAt, later(10 * DAY));
+
+    // Priority tie order follows preserved accountWindows order (Weekly before Five Hour / 5h).
+    const tieBoard = board([
+        account("antigravity", "a", [
+            limit("Five Hour", 0.8, later(2 * HOUR)),
+            limit("Weekly", 0.8, later(2 * DAY)),
+            limit("5h", 0.8, later(3 * HOUR)),
+        ]),
+    ]);
+    assert.deepEqual(tieBoard.attention.map(i => i.limit.title), ["Weekly", "Five Hour", "5h"]);
 });
 
 test("token counts read like OpenUsage's", () => {
