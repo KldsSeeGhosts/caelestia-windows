@@ -4,11 +4,11 @@
   "inputs": {
     "windows/capture/Cargo.lock": "bfaec55217a0bd82b5842d5243362da5cf4c4ea70b81a659161b93cf9cc5ea49",
     "windows/capture/Cargo.toml": "bf530f11a081880ab01f5939545a3305b80b3262fb8600b0735e6f53dc1c06a1",
-    "windows/toolchain.json": "067021ebcf2b911c60704a6abcbf605b4deff87b0f8042b33556f5c4a442a7a7",
-    "windows/sources.lock.json": "437e3aa424be5e104e8d3594ccfd7caa0f50b0d9627d113c8cb0895c474428df",
-    "windows/release/source-assets.json": "129e337eef3891e82ecfc6e4d5438a1d7d0f2899925aeca815381e1d1f3c82a5",
-    "windows/release/qt-source-notices.json": "d8984d3933f119c601c94abf2c07c6322fe44df857e1777e00b0df5020300dd3",
-    "windows/release/vendor-privacy-review.json": "ef19c7759bb6a22816cdca88108e9af41ce5b31619a992061593e67f09036170",
+    "windows/toolchain.json": "9e0700a471680b9274c64ad739c820283937be71c1bd8a20ec20838e4f7fd161",
+    "windows/sources.lock.json": "eeaaae7bfa74a8317acb32ca1ce9397dbd900a467768b15d289c7bd55b32acd0",
+    "windows/release/source-assets.json": "bf0818925631b26e012948a3e3085163390d7a9244191d0672c853e999a3f339",
+    "windows/release/qt-source-notices.json": "18596c5101c36b79239f10a7d7f31255023f951629fb0213061a4b0a9bb5ad4c",
+    "windows/release/vendor-privacy-review.json": "8e0da9ba17c726c5aae43d587babc398f6a909cdc93fe805ed36391e500b398f",
     "windows/release/version.json": "5fdf5a2465f1f9be18afae48cef1670ed1fb7f6a507df8a8e26106ceca090bf0",
     "windows/ci/Prepare-Sccache.ps1": "93d8c1d4dc611d71ec57a0bdb663f6ad2818b6ce282b0a1d802702a7d9cad74e"
   },
@@ -80,7 +80,7 @@
     },
     {
       "id": "backend",
-      "version": "ebd0b2f168ef1b8eb1fa6cd5ba55fbc16185d62c",
+      "version": "17f5ce58dbf5f3f06d659b7ac89b05bbf3561fa7",
       "source": "https://github.com/KldsSeeGhosts/caelestia-quickshell-windows.git",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload"
@@ -623,7 +623,7 @@
     },
     {
       "id": "qt",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
@@ -631,866 +631,893 @@
     },
     {
       "id": "qt-file:payload/Qt6Core.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6Core.dll",
-      "payloadSha256": "3b088187284c91250fbb696b1779459ca1ab1ad14295e71ee9b12d71767c9501"
+      "payloadSha256": "3b803976495efa3f9e53b95d1dbdeec78504d6a6c9136665f119f8c6f37602a2"
     },
     {
       "id": "qt-file:payload/Qt6Gui.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6Gui.dll",
-      "payloadSha256": "794f2cdf57333c0d44257ad383742b2d67ba9e986874d3ed8b12d04c543f96cf"
+      "payloadSha256": "b78e2fd6e66abe4965cec8fe5d70b386aa5e54fc703b248176bc153d8b6c947f"
     },
     {
       "id": "qt-file:payload/Qt6LabsFolderListModel.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6LabsFolderListModel.dll",
-      "payloadSha256": "c8e541e8ca49c7b2660c0efa4ce9302e7ccc8cd7e5dc8f2d6f5d2bd9f82941b7"
+      "payloadSha256": "8deec1bbbbf39bfd3764ea69be01c712ada560d281f2f57f1123631aee4c44a0"
     },
     {
       "id": "qt-file:payload/Qt6Network.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6Network.dll",
-      "payloadSha256": "f56b7e4d228f937397ed0a3c19ed987dcdcc43398140c71a4f405d16f84d79c8"
+      "payloadSha256": "33a483d772f327303c6992da5c4e6fa36d77f4f72e1d144ba1388e5fa07b2dcf"
     },
     {
       "id": "qt-file:payload/Qt6OpenGL.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6OpenGL.dll",
-      "payloadSha256": "294020655e666791168672563f6c3e1012bbf42c9dcc7166ac96d53d5c8c10e3"
+      "payloadSha256": "2d27ed200708de661376a1a143528500e8d2e2a3e693339dfa747badf9149c34"
     },
     {
       "id": "qt-file:payload/Qt6Qml.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6Qml.dll",
-      "payloadSha256": "941ce91fcc85fd9de543b58b2988a414debcff22e83911f69c4edb26d1ece997"
+      "payloadSha256": "d8597781b867360372aa10521c729b76cef00ff66d8a84a1bd6995562f0c898e"
     },
     {
       "id": "qt-file:payload/Qt6QmlMeta.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QmlMeta.dll",
-      "payloadSha256": "ae52010d2b30bb35ef85a98ce6893c1d033c6ab70622b8252652bb8fccda5c93"
+      "payloadSha256": "1b04f164702e0011e4959fb756aaf80120ca78c83840d54c36ccb8e273443d1e"
     },
     {
       "id": "qt-file:payload/Qt6QmlModels.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QmlModels.dll",
-      "payloadSha256": "250b97b78cc25e00a4f48aa4545f07650d95c797f070b62d9e5144d608044699"
+      "payloadSha256": "696f65db3e7c35fd3237e517f163a3239f08dad3dcc2d2e967903aad673e90c6"
     },
     {
       "id": "qt-file:payload/Qt6QmlWorkerScript.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QmlWorkerScript.dll",
-      "payloadSha256": "1360eb351da937a527d964907a06f293b56a254071d6fa94550ffff21f70d362"
+      "payloadSha256": "caf27d33c5dd9610f2e8cee2c00118ff2975187482887fa1970f41f5d3ef1997"
     },
     {
       "id": "qt-file:payload/Qt6Quick.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6Quick.dll",
-      "payloadSha256": "df7d3e5cc18ee66e226955c4b1d2786046f23491683788c609d5b840f8a43d07"
+      "payloadSha256": "f85658739078bee02de20ce515bc905741da0b0d1ca9bcd3586cb4f3c520a207"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2.dll",
-      "payloadSha256": "a1a83b9091bfb68557a48adee10588c61262cab307f8e409c7c346e8809bd9e6"
+      "payloadSha256": "d556f4bfcf37209725eef01d2aad94f402156f24ff3374f36bb8f86179c044ab"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2Basic.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2Basic.dll",
-      "payloadSha256": "b7980a5752cb337f7b43d593b8d75008e6a81a7ba0f0d0a39666a08e793658eb"
+      "payloadSha256": "acd5d1a651829a1d3a5290c8f6995a2b8d02f374cb6deda2d7d445a59ac00cc1"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2BasicStyleImpl.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2BasicStyleImpl.dll",
-      "payloadSha256": "433088e4edbb49b1a28171208c4e47ab7efa07d5aadec37fc5e4a951e78600d6"
+      "payloadSha256": "f045ba840e9aa4f217d733705ea3774be3dc0487b5f50e8424e703b396fe74a3"
+    },
+    {
+      "id": "qt-file:payload/Qt6QuickControls2FluentWinUI3.dll",
+      "version": "6.12.1",
+      "source": "https://download.qt.io/",
+      "license": "LGPL-3.0-only",
+      "classification": "runtime payload",
+      "payloadPath": "payload/Qt6QuickControls2FluentWinUI3.dll",
+      "payloadSha256": "52fe42fcd0121f3397939d910cf19e5431ca9fb2e52be0d3705b1732ab8f73f6"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2FluentWinUI3StyleImpl.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2FluentWinUI3StyleImpl.dll",
-      "payloadSha256": "57ce41e428e86fda22cf712184face83553a7248146e49e06ae81c48a426933d"
+      "payloadSha256": "6c81bdd6eae684989c07b85968b66928b9a9cd529b900c31e54bf9d420ef183f"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2Fusion.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2Fusion.dll",
-      "payloadSha256": "65a7bb26944ddf87cf6d2cf8265954732e21a1c01c6b0ce74f6f77a32daaf8bb"
+      "payloadSha256": "6f47e8bc638253db4f3f118c17c4f917d6a22a603758fa68cede38ad4e081122"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2FusionStyleImpl.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2FusionStyleImpl.dll",
-      "payloadSha256": "37deed2f30a8a27dc393207b7d11fcdabc456c32e7ee04dcd0df38337f90ad5e"
+      "payloadSha256": "2c594d34a11ed14f0525cf2e8dc58fcf5011cb90cd4d61cff8a6da58cce4b3c3"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2Imagine.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2Imagine.dll",
-      "payloadSha256": "6fbf04a500c2638a3b9d26f87e05d36d4e233d4ae706ca4ad01865388cb199c0"
+      "payloadSha256": "2c83aa63bf85d8e29978b7e5ab9d8bbe2a2671b0d702b9ade2c5dcc11401f27d"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2ImagineStyleImpl.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2ImagineStyleImpl.dll",
-      "payloadSha256": "8332505d7b740516a82fa2fe5b7289268cbfe802fb3c32e4dd4a4884ed79e4ed"
+      "payloadSha256": "51a70762ac13d46fce2931ce2cccf8f857daeeb5be89700f04c1babf7deaa33f"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2Impl.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2Impl.dll",
-      "payloadSha256": "35875c7ab561d9273e876bcf9869686ada7104ea5723ce07a5e0be8fed386fff"
+      "payloadSha256": "0fbb077bc3dcc110bb4b9db6ae7ab331e00a58e569858230ab23bff34147ff4e"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2Material.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2Material.dll",
-      "payloadSha256": "b30b69932510f67fb2279eed01d88733db6806cd74f5954621cb990d63389387"
+      "payloadSha256": "9b0fe964781586a62aa8f1873d9a3d04618eac8427a7daddf3231624f8f07a61"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2MaterialStyleImpl.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2MaterialStyleImpl.dll",
-      "payloadSha256": "67f945bf76703cf1791c2c9b7e4dff05abf465a247f916b78a0a86235dfc18bd"
+      "payloadSha256": "7693e677c70c9647c1274071bdc36109fb4d64c19b60ddb2825def33b4958c05"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2Universal.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2Universal.dll",
-      "payloadSha256": "3f31a00047becc573ddc6ab9f65c1771137e3d204d93653b12e0955d4cc293b2"
+      "payloadSha256": "551b96458f53a2e6e59e3c594dbc93564e4d3577322f64a413fc71f31416ff90"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2UniversalStyleImpl.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2UniversalStyleImpl.dll",
-      "payloadSha256": "2a8c1c2be066fddb7af73c7c119f9ca65cf1f35a3344a7f079bfa2e3b94f7a26"
+      "payloadSha256": "14360e7dd9ae2a21477068a8a96d728272aabaf82863c1913ea7fb82c1df626f"
+    },
+    {
+      "id": "qt-file:payload/Qt6QuickControls2Windows.dll",
+      "version": "6.12.1",
+      "source": "https://download.qt.io/",
+      "license": "LGPL-3.0-only",
+      "classification": "runtime payload",
+      "payloadPath": "payload/Qt6QuickControls2Windows.dll",
+      "payloadSha256": "1ab7ffa3cafd3c66c97b50ae55684405dc5d757f4e122cb637c8f4fbc2dc870a"
     },
     {
       "id": "qt-file:payload/Qt6QuickControls2WindowsStyleImpl.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickControls2WindowsStyleImpl.dll",
-      "payloadSha256": "0ffb13c0800c817990bda3e36b1881a0ea908f29228bdee339da2ad07ee4d689"
+      "payloadSha256": "7e999caf089e8686618b5d2110032f00f5e2fab29561285411839cdbbfc36f02"
     },
     {
       "id": "qt-file:payload/Qt6QuickDialogs2.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickDialogs2.dll",
-      "payloadSha256": "a0b9b7eb55d364857bede19156570081844d330fa763b8c815ee41a1f2efbeeb"
+      "payloadSha256": "b91b71cf4350b2963b3807f60ac90172d40f8813ea68440b3a3dde2394417f7c"
     },
     {
       "id": "qt-file:payload/Qt6QuickDialogs2QuickImpl.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickDialogs2QuickImpl.dll",
-      "payloadSha256": "e052cd8f7bd934a4cc535fcfa914e5523e4f0b60a1e714546f337cf376b6ea57"
+      "payloadSha256": "13d517d9ee1845e3b1d0bc07948db0bdda99947c3aacefd94ea274ed06e2f6ea"
     },
     {
       "id": "qt-file:payload/Qt6QuickDialogs2Utils.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickDialogs2Utils.dll",
-      "payloadSha256": "718408c947fdf879912840dcd0c003a3b982a13838edb037141bfcb749c1a36f"
+      "payloadSha256": "40a495cb025937516d11d9fb7c176d01ae4b4f5a4f5b52a7c9b7dc84a352b36e"
     },
     {
       "id": "qt-file:payload/Qt6QuickEffects.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickEffects.dll",
-      "payloadSha256": "a76285e830a33ad4c46db964b1d9f30d3e0f6b42f2a75489c713dae1a1596291"
+      "payloadSha256": "3cf639778256557644e3fcf79b2149f2a96fa984b45296df3da0f838f6748e23"
     },
     {
       "id": "qt-file:payload/Qt6QuickLayouts.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickLayouts.dll",
-      "payloadSha256": "624991493d6f8642bdd9bcea486e2b47d87dfac96fc35880435068f4a3ddfa6c"
+      "payloadSha256": "d83cb425878fa05a7c6b115e52b46e6a35c974be7071824a9f542c35de0f15a6"
+    },
+    {
+      "id": "qt-file:payload/Qt6QuickNativeStyle.dll",
+      "version": "6.12.1",
+      "source": "https://download.qt.io/",
+      "license": "LGPL-3.0-only",
+      "classification": "runtime payload",
+      "payloadPath": "payload/Qt6QuickNativeStyle.dll",
+      "payloadSha256": "501d1c479688f8def8bdcc0717e370263051327e830b09643210ae190ac99821"
     },
     {
       "id": "qt-file:payload/Qt6QuickShapes.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickShapes.dll",
-      "payloadSha256": "3f76673ab32390660b2cd9d014631a0bad6e3cda4e658d37b741143d94737c10"
+      "payloadSha256": "d907cde58aea76c822594892746af8a65ec60c9b4b62746317face3f46719ecd"
     },
     {
       "id": "qt-file:payload/Qt6QuickTemplates2.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6QuickTemplates2.dll",
-      "payloadSha256": "7fe6898aee4e44e749ef69bf3db253ce9f3d8dc0d91798cd41845382a2752693"
+      "payloadSha256": "534db8ad453f6e9bad2f743c7665a385ae71682f85950fcf879036bc95393069"
     },
     {
       "id": "qt-file:payload/Qt6Svg.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6Svg.dll",
-      "payloadSha256": "a52de2726685a955d70a07e865afa217fbea256fb815009102d0de04c40d5ec8"
+      "payloadSha256": "8fb5c2f56d3d181ebda9b46713cbfcd2391d283755644155db2bbbed4e6375b5"
     },
     {
       "id": "qt-file:payload/Qt6Widgets.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/Qt6Widgets.dll",
-      "payloadSha256": "82a31d8770391bdef7ddb71e374d6ca3dfce4584c7b453595150ec0730c529ae"
+      "payloadSha256": "6bad5cb160b00467e2e41f30312509bc148dae259cbf4d7050ed62464f899aa9"
     },
     {
       "id": "qt-file:payload/plugins/generic/qtuiotouchplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/generic/qtuiotouchplugin.dll",
-      "payloadSha256": "0dccccd1dda8135d1ac1d7d9fcc5237565b4425e54f60b7653a36c3fbc882c6a"
+      "payloadSha256": "185ffe94d4060919f36f254baecd50dd0526393a42e7f3ec494f7280fb12f540"
     },
     {
       "id": "qt-file:payload/plugins/iconengines/qsvgicon.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/iconengines/qsvgicon.dll",
-      "payloadSha256": "e9ee3a6308bb583bb2505762dda4c00dee8df736a83b0f53c03c6cd389148bad"
+      "payloadSha256": "3bc33eed194f27889a75e9d17e3c3c52d48688fdac5ced0482d2948f1873b85d"
     },
     {
       "id": "qt-file:payload/plugins/imageformats/qgif.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/imageformats/qgif.dll",
-      "payloadSha256": "6241f2a17754a76ce01a4c22bb6a49e6d5f6d18c91e44fff6be8162524909756"
+      "payloadSha256": "095227acd9df49577ba2e0822d6b71b04a5924868ed70c71554000a9d146b7b8"
     },
     {
       "id": "qt-file:payload/plugins/imageformats/qicns.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/imageformats/qicns.dll",
-      "payloadSha256": "64e94c83adc14e744f91b3953ce6efe81747e0a46f5cb87df528df76db1b8814"
+      "payloadSha256": "3d05303687d2b5a58f8a7f34ea77766027b302148d93224d6afe0163eb0a9496"
     },
     {
       "id": "qt-file:payload/plugins/imageformats/qico.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/imageformats/qico.dll",
-      "payloadSha256": "ef01b0150a5353c221c3e34a9d7265ca5c95ce18c28b2eace7a2506c96137d71"
+      "payloadSha256": "22c206efc97130882ab364f8e9311913efa36edcfe56c301593f14edbf805a6f"
     },
     {
       "id": "qt-file:payload/plugins/imageformats/qjpeg.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/imageformats/qjpeg.dll",
-      "payloadSha256": "7a5dadcdaa5770bce0a4d1670af67431df1a442c86df1a6555cadc5693a9212b"
+      "payloadSha256": "90ff30df6d7e5a074aad2640a6a368ed0ab1984640bd90fd2876b5a87a7f6a95"
     },
     {
       "id": "qt-file:payload/plugins/imageformats/qsvg.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/imageformats/qsvg.dll",
-      "payloadSha256": "0300c690d02874e4fe50e9d69b0114767434005ec0414cf98537c44b46c5d093"
+      "payloadSha256": "5a62f7d1cc6bd439ecb76819d34997123be035d75468210930c90c19f362126b"
     },
     {
       "id": "qt-file:payload/plugins/imageformats/qtga.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/imageformats/qtga.dll",
-      "payloadSha256": "6ec593cf60277aec8f2a239a105fd044da9c451e8a47fbf040f2f4124a5f8909"
+      "payloadSha256": "25358a16fc9edd3d884d5bae89a4c80fd1455a7bc2372c230e8782a7a298dda5"
     },
     {
       "id": "qt-file:payload/plugins/imageformats/qtiff.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/imageformats/qtiff.dll",
-      "payloadSha256": "1da94ba3740ef906557057cbdb7cd55dbb5cf50903ecc3bb6dea744efec4a985"
+      "payloadSha256": "62fa19df707ccdf1baa8659c51233e4666ec611b71742574fd534defc1ea4e59"
     },
     {
       "id": "qt-file:payload/plugins/imageformats/qwbmp.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/imageformats/qwbmp.dll",
-      "payloadSha256": "91d1e3248dbd57e483172d8363810cd054429b1cdba117323a7e9830578dd6b7"
+      "payloadSha256": "32eb1c81ce9e2e3b372fb1e1b71c9a1f75da58db2480306a96f11c8c4c7526b8"
     },
     {
       "id": "qt-file:payload/plugins/imageformats/qwebp.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/imageformats/qwebp.dll",
-      "payloadSha256": "e474baa919a1c0d8e16128cc205034d673fa09b8e7fbc62b7de77980937772ec"
+      "payloadSha256": "d1201f19aa1681fe29a1cc273a4bbd26df75f9b51e5066f0b316c36fea5cc157"
     },
     {
       "id": "qt-file:payload/plugins/networkinformation/qnetworklistmanager.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/networkinformation/qnetworklistmanager.dll",
-      "payloadSha256": "52991edcea633cac7ff6baf2b19c9cd56972f5bba4bb5cfdcbf97951e619c383"
+      "payloadSha256": "b957054c795d11770ecb7d66da7f9b3a4c740f4f762112c16168045dbebfe93a"
     },
     {
       "id": "qt-file:payload/plugins/platforms/qwindows.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/platforms/qwindows.dll",
-      "payloadSha256": "d38af0768b261f5b7a64ff2e344ab7fb52409efb1f0044749d33303c52e84f9c"
+      "payloadSha256": "e6c4a38afdee49baffd207ccd7001bd409141f2c61a3798720350630ae5400ee"
     },
     {
       "id": "qt-file:payload/plugins/qmltooling/qmldbg_debugger.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/qmltooling/qmldbg_debugger.dll",
-      "payloadSha256": "fa7867b688b0af0b8433dd73af8791aba1f3d3672e9aa014d3f934056b31f435"
+      "payloadSha256": "9c9ddaacd6b675fc8d308b2e7832a044c7476238b8785f9bf37644af6736cad2"
     },
     {
       "id": "qt-file:payload/plugins/qmltooling/qmldbg_inspector.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/qmltooling/qmldbg_inspector.dll",
-      "payloadSha256": "fd0501239d5e797afee917935f62fbbf5c991836a1a09fba9e6ecfd6c9d638dd"
+      "payloadSha256": "08217aed1e899df5ae0a953ec8757fab81db7fef134ac83df70fbacc4a3d6f1a"
     },
     {
       "id": "qt-file:payload/plugins/qmltooling/qmldbg_local.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/qmltooling/qmldbg_local.dll",
-      "payloadSha256": "c768563bfbe7208a07e1b4e4ee4a97e96ef8ffedf0dfe09c6c66f0eeec4da250"
+      "payloadSha256": "47ea89ce98c7f41c17f01458548f1a63fe8cc946a150614a1c13dd684a3ccc49"
     },
     {
       "id": "qt-file:payload/plugins/qmltooling/qmldbg_messages.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/qmltooling/qmldbg_messages.dll",
-      "payloadSha256": "ab03a81835e6c5771d786d98fd19636da8cb1d4c049f824af551e90bdb222518"
+      "payloadSha256": "9afc49d82695d3e9224c065cf41e078e0a840bcbbcc51499518ef1cac1330240"
     },
     {
       "id": "qt-file:payload/plugins/qmltooling/qmldbg_native.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/qmltooling/qmldbg_native.dll",
-      "payloadSha256": "e223e032f3eb5e076d72a766dbfd4788c5e0b1a80357c90a58580e296dd904a4"
+      "payloadSha256": "7a8343d653ce4f75a97c3a393a7cbc734cbf97754a8387ea9394dde869f75c1f"
     },
     {
       "id": "qt-file:payload/plugins/qmltooling/qmldbg_nativedebugger.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/qmltooling/qmldbg_nativedebugger.dll",
-      "payloadSha256": "2043f68dd2f2ba2de11fd3e48d3fa46a2ca744f98642040f833080114e70c0af"
+      "payloadSha256": "fa4976b009ead1b6592888191f3519da96fa60d67cec33f536490cba42071001"
     },
     {
       "id": "qt-file:payload/plugins/qmltooling/qmldbg_preview.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/qmltooling/qmldbg_preview.dll",
-      "payloadSha256": "e2eb3bf9ea8b364ac7fea6bf2348dde74159b41893839a526e9260af9c494559"
+      "payloadSha256": "4b3158d116ced0e9d158fc81e1c6344205b9990e08477fcaa5703b7b07fae6ac"
     },
     {
       "id": "qt-file:payload/plugins/qmltooling/qmldbg_profiler.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/qmltooling/qmldbg_profiler.dll",
-      "payloadSha256": "3ac4d8bb0d9e481ea17c98514508051c5469a27529771898bb1ed8dffe93f4c8"
+      "payloadSha256": "27d5d1f37226631360b1de5eb5682e1214e9443a580adb1060fd0804bdd1ddba"
     },
     {
       "id": "qt-file:payload/plugins/qmltooling/qmldbg_quickeventreplay.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/qmltooling/qmldbg_quickeventreplay.dll",
-      "payloadSha256": "b510f0ee076735395d55e434c3c26e6c9b2586c38949797cdbda56b19a47bde1"
+      "payloadSha256": "29a069b66bb748c877bf82a15eb9c1bae0ea95901308c001118e0abe0384e20d"
     },
     {
       "id": "qt-file:payload/plugins/qmltooling/qmldbg_quickprofiler.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/qmltooling/qmldbg_quickprofiler.dll",
-      "payloadSha256": "dd03c4dac401ee9767afeeb933fa74518549ef115854e62d07584b419924252c"
+      "payloadSha256": "c866aa0bcf8360ac545e3b68373ab3dc2837c3192686ea7170e1bcfe9c85e56c"
     },
     {
       "id": "qt-file:payload/plugins/qmltooling/qmldbg_server.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/qmltooling/qmldbg_server.dll",
-      "payloadSha256": "f9e14017c1af4496f1ff06a192ebc2801cb22870a31964015c6f8d31a8733fb8"
+      "payloadSha256": "c9f5629606e66ac813340222b8f84ae9bbd743c1bd4f7731c1398ba6a9a11bac"
     },
     {
       "id": "qt-file:payload/plugins/qmltooling/qmldbg_tcp.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/qmltooling/qmldbg_tcp.dll",
-      "payloadSha256": "0fa5fa3ec79b127d100ad55ce71d3598bf217a0e9abd87254f9ce17462cfcbed"
+      "payloadSha256": "6eed7ddf45c79acda60815fc2cd37ef7541ca38ced65fefd3d2307a694f0957e"
     },
     {
       "id": "qt-file:payload/plugins/styles/qmodernwindowsstyle.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/styles/qmodernwindowsstyle.dll",
-      "payloadSha256": "1f10b9e2dd5ec9f71ad5fb9a1f9281d18f44d68a657229666221ec397b2b6f0a"
+      "payloadSha256": "e81cfe30cb66b36231c2dcb725e1ddfbe2934dba71510836c67d00a6a2ee730d"
     },
     {
       "id": "qt-file:payload/plugins/tls/qcertonlybackend.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/tls/qcertonlybackend.dll",
-      "payloadSha256": "a8cd98ee83364dddafb6abe45e2c8360660648cf9529446fe159627ce1603574"
+      "payloadSha256": "94b8214a5895a9340505123453278fc4f1e0a1dd4b3f0fd4014c66224b625b7c"
     },
     {
       "id": "qt-file:payload/plugins/tls/qschannelbackend.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/plugins/tls/qschannelbackend.dll",
-      "payloadSha256": "3c5dd934fbb5b3c02701c2df31119a69485c2552aadd6f0ddd64bb0193cb8d7c"
+      "payloadSha256": "fabe90f6c4d4d83b711b2c9b9d3dd9392a5ac2a224dfdd1a6260483e28680e40"
     },
     {
       "id": "qt-file:payload/qml/Qt/labs/folderlistmodel/qmlfolderlistmodelplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/Qt/labs/folderlistmodel/qmlfolderlistmodelplugin.dll",
-      "payloadSha256": "009a57ddeb85b969194de9d1ebafa1ee230b7c97d1368b512f1b88a5ad24a486"
+      "payloadSha256": "f5c7dcd710c132b0a66c739bdbf3e3820df47d2f7411e38d6699ae991a677a2d"
     },
     {
       "id": "qt-file:payload/qml/QtQml/Models/modelsplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQml/Models/modelsplugin.dll",
-      "payloadSha256": "e232a46e9a99f132649cb646f99a7a339cc36d39f1338f0523f09ffe15dfd486"
+      "payloadSha256": "f3e9d7cc19aa456f976d7fa6004114e52be343f6c3789f5c59668f92a825fa46"
     },
     {
       "id": "qt-file:payload/qml/QtQml/WorkerScript/workerscriptplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQml/WorkerScript/workerscriptplugin.dll",
-      "payloadSha256": "d0aa7dbc5c9a92acbbd0520f430934c9396a7eb8950ab62c136f6d673adcfa96"
+      "payloadSha256": "6585d3e12dd2649eb031575feaee355421eff8d1b8fb708dba8ec48615b3d6b3"
     },
     {
       "id": "qt-file:payload/qml/QtQml/qmlplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQml/qmlplugin.dll",
-      "payloadSha256": "7b1d191a5062da8e79d62d69499b749dc017b59b7904e8251ae99c1c60ac21f5"
+      "payloadSha256": "096637762ad910c8430b26a058b128259956dd8584b22460204531f74e820bf1"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/Basic/impl/qtquickcontrols2basicstyleimplplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/Basic/impl/qtquickcontrols2basicstyleimplplugin.dll",
-      "payloadSha256": "9c27683489340ceb5d38d8fc9aac18155191eff30f27e2f77d16cff6c949e67f"
+      "payloadSha256": "c3eaca368d5eb5b4dd4f7d3213f839f0cefd50fb9f393cd84a111c11d91b7b97"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/Basic/qtquickcontrols2basicstyleplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/Basic/qtquickcontrols2basicstyleplugin.dll",
-      "payloadSha256": "a564ecbb3b93328d2faab788bd2e0f3638584d43b86aa1feb9f8aeef7ec76e6d"
+      "payloadSha256": "c15ba1f0e3648ac2333b204071587ee9c232f25f79879936f29af2018d08caba"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/FluentWinUI3/impl/qtquickcontrols2fluentwinui3styleimplplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/FluentWinUI3/impl/qtquickcontrols2fluentwinui3styleimplplugin.dll",
-      "payloadSha256": "5ea29d53fe88f5ff131893d67660bf0822c0ce01f6e0d0e843194589820a74dd"
+      "payloadSha256": "c6566dbcfb2d9834d1c3908112d66969ee3b1cc0cc288c1187fee568c6482f78"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/FluentWinUI3/qtquickcontrols2fluentwinui3styleplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/FluentWinUI3/qtquickcontrols2fluentwinui3styleplugin.dll",
-      "payloadSha256": "3e8ceab59260e55cfa10b5a15708f4e4724d0d25dd760742be3c00f5dee362d6"
+      "payloadSha256": "ca575b875b829603cf3c645450d44c67bb18e0bbfdf084fc8fcee8a75e056e9e"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/Fusion/impl/qtquickcontrols2fusionstyleimplplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/Fusion/impl/qtquickcontrols2fusionstyleimplplugin.dll",
-      "payloadSha256": "4850085c72ddd478a988fbbdb589286a9958deb7d8183f2729f70b828de98e1f"
+      "payloadSha256": "c5d876ba5b7d0f0eeced6ec13238b14230ee8d963f0eb3b284c4570712a8a2bb"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/Fusion/qtquickcontrols2fusionstyleplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/Fusion/qtquickcontrols2fusionstyleplugin.dll",
-      "payloadSha256": "935473728ae8e62fca39f5f24a4262318dd587d905ba23abac24af067448ed6b"
+      "payloadSha256": "be7c13a5b62305d8dc0532d96ff0b7925cbe515f2b1ec59785c8f7e02ad06da6"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/Imagine/impl/qtquickcontrols2imaginestyleimplplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/Imagine/impl/qtquickcontrols2imaginestyleimplplugin.dll",
-      "payloadSha256": "1af62213c5fc4139a130b4f2e446db41c8fd1738681c7c686c1db3b0326f3500"
+      "payloadSha256": "296fbb4925a1333abdd2f324d8643531c479ec2549b5be407bbea3ea692f7309"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/Imagine/qtquickcontrols2imaginestyleplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/Imagine/qtquickcontrols2imaginestyleplugin.dll",
-      "payloadSha256": "5e490ce41094961464ed0e9b89108182ce690442f6af4aa1ebe489ea321aebf5"
+      "payloadSha256": "8e363f5c8b0713f58ec78d9aaa615f9f84e4aedf13448bd2f0008a127676f856"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/Material/impl/qtquickcontrols2materialstyleimplplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/Material/impl/qtquickcontrols2materialstyleimplplugin.dll",
-      "payloadSha256": "a996a6ad2d7b261b82a6506f5f26ddc8dbb2af4db7ae6dff403a4a3c6325641d"
+      "payloadSha256": "67f22cc906f6393880ff8cf8fb47b5e938d831bad412dd2562ad0110b9011661"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/Material/qtquickcontrols2materialstyleplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/Material/qtquickcontrols2materialstyleplugin.dll",
-      "payloadSha256": "59890d21a7e1d2b0455285aa54e698a6c6dd8e6a0316daf17e5fce897d1ad227"
+      "payloadSha256": "0b03ea6a2e8d6b4962f81586574dc4e55bfe0f710b9d528f3fc6cc981592c6bd"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/Universal/impl/qtquickcontrols2universalstyleimplplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/Universal/impl/qtquickcontrols2universalstyleimplplugin.dll",
-      "payloadSha256": "0260fca63a846795e7ce614e69709f048fa13af8ca31d823472314f66b6604f4"
+      "payloadSha256": "46dc912995998c8b6588cfadd2cb33f27d6da1126f77551402fc6e0547e0093a"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/Universal/qtquickcontrols2universalstyleplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/Universal/qtquickcontrols2universalstyleplugin.dll",
-      "payloadSha256": "4298a5adc070773f854b37fc8e5af2de5658d7a79821d5f5b358ca95ff8834f2"
+      "payloadSha256": "8240398d1895f9b486e457dcab97f5cf3cf03f1937f921f554bc32b3e0438e12"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/Windows/impl/qtquickcontrols2windowsstyleimplplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/Windows/impl/qtquickcontrols2windowsstyleimplplugin.dll",
-      "payloadSha256": "7743bfa08de1dda33a290f7f7022814e388e4f64a7bfba5e81b7e4aacc361cdb"
+      "payloadSha256": "4973caccee3c20cf6fd80353c5e31de5625f14750202c16fa123f946cf1c164b"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/Windows/qtquickcontrols2windowsstyleplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/Windows/qtquickcontrols2windowsstyleplugin.dll",
-      "payloadSha256": "8418447ddfc48a77c427ba620db682900287cf9421212f969a1d40861c42fb89"
+      "payloadSha256": "57fae92f3f56212ac7cc6668765a9debe2715a70f4d1e61b9161e19dfe55e90d"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/impl/qtquickcontrols2implplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/impl/qtquickcontrols2implplugin.dll",
-      "payloadSha256": "09c165dfb91328352307d06b8f9da1dcae9bdc3e66a07e8c238fb71bd56bda4a"
+      "payloadSha256": "45be8acc402bbbb70cb12ff71372f19b916634879f852edb3874457cae7c5696"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Controls/qtquickcontrols2plugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Controls/qtquickcontrols2plugin.dll",
-      "payloadSha256": "9e441f2677829036fc942465deb57fbeb63e85a0f49d1894e72f0cfb13f7530e"
+      "payloadSha256": "5245ead0dcc05eb15362ddeb3ec0dfd17c2abda1ff6cc98d0d143326373f6424"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Dialogs/qtquickdialogsplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Dialogs/qtquickdialogsplugin.dll",
-      "payloadSha256": "47d753b2ef4141b108cdab00e8a0b0f80e4a97df72a72896e9669f6b313d2780"
+      "payloadSha256": "6146f2ef3eb05bf0d8414132e69d96484430aeb438b9f83e8cc03b6fa112446f"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Dialogs/quickimpl/qtquickdialogs2quickimplplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Dialogs/quickimpl/qtquickdialogs2quickimplplugin.dll",
-      "payloadSha256": "62c924018ec7fa6086d2c39ce753bb6d00a823a799976049fb0ff30af5615173"
+      "payloadSha256": "d7fbab1f57d45d0d5e5338ca255978d6f4fd433f5d375866d603eacd25702df8"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Effects/effectsplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Effects/effectsplugin.dll",
-      "payloadSha256": "75c8299b0f7af1c47601f90969b6eba1c09d98340361109798f49c9e3c5e2231"
+      "payloadSha256": "f4dbe3db2febd06eea6f5b8bf784d83232d1718df2616b01c131726c8b65b587"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Layouts/qquicklayoutsplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Layouts/qquicklayoutsplugin.dll",
-      "payloadSha256": "e0f8cf398eddb47f24cd7837ee704a4b68b2398cf35b169c855d534e1d8ff25b"
+      "payloadSha256": "c6b5e96414b0ac54d853db186fd8c281a0a23fe1a738c96e6126bf6e00671d74"
     },
     {
-      "id": "qt-file:payload/qml/QtQuick/NativeStyle/qtquickcontrols2nativestyleplugin.dll",
-      "version": "6.11.3",
+      "id": "qt-file:payload/qml/QtQuick/NativeStyle/qtquicknativestyleplugin.dll",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
-      "payloadPath": "payload/qml/QtQuick/NativeStyle/qtquickcontrols2nativestyleplugin.dll",
-      "payloadSha256": "234bd99ea95f95238267c94178f2520954c5942249cc46336f768b681aa81dde"
+      "payloadPath": "payload/qml/QtQuick/NativeStyle/qtquicknativestyleplugin.dll",
+      "payloadSha256": "050ac1d4f1d149722846d549aa5dfd4ffb3c1bd767c17fce4aa0fcd158b4d365"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Shapes/qmlshapesplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Shapes/qmlshapesplugin.dll",
-      "payloadSha256": "039672634ea872282849f5db3020f99bd2a2aa96b582412a2fe51ca767257b88"
+      "payloadSha256": "588529b63e0ed4ecef866e29e82a5614a24b0bf48a4a88a564c9277df03c8e8b"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Templates/qtquicktemplates2plugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Templates/qtquicktemplates2plugin.dll",
-      "payloadSha256": "f66ecddfa6b819930811f482bb08ee8dccbf8c8d791674cabec45b3ca07ed16e"
+      "payloadSha256": "844504583953873b9815c7e95cc52b48288456343901bbd634a4d9b8abe7f950"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/Window/quickwindowplugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/Window/quickwindowplugin.dll",
-      "payloadSha256": "f89d4c86471b52fbc31b06dbef10639ddd6e92c1361e90f89d7155ac49b85b04"
+      "payloadSha256": "c48b7f2df701360ce8985dc93620b9e79204662fc2cd653f3ed72629ac36e184"
     },
     {
       "id": "qt-file:payload/qml/QtQuick/qtquick2plugin.dll",
-      "version": "6.11.3",
+      "version": "6.12.1",
       "source": "https://download.qt.io/",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload",
       "payloadPath": "payload/qml/QtQuick/qtquick2plugin.dll",
-      "payloadSha256": "f68b7b353a812340fa530945cfc74757c177cd02e774f5b4e57d1985a3542726"
+      "payloadSha256": "c503cd5d8d7e64d6250a741b953bbe9ff0ea09804520c09a35bf426cbde53975"
     },
     {
       "id": "qt-qtbase",
-      "version": "6.11.3",
-      "source": "https://download.qt.io/official_releases/qt/6.11/6.11.3/submodules/qtbase-everywhere-src-6.11.3.tar.xz",
-      "license": "(AFL-2.1 OR GPL-2.0-or-later) AND (Apache-2.0) AND (Apache-2.0 OR MIT) AND (BSD-2-Clause) AND (BSD-2-Clause AND Imlib2) AND (BSD-3-Clause) AND (BSD-4-Clause) AND (BSL-1.0) AND (Bitstream-Vera) AND (CC0-1.0) AND (CC0-1.0 OR Apache-2.0) AND (FTL OR GPL-2.0-only) AND (GPL-2.0-only) AND (GPL-2.0-only WITH Linux-syscall-note) AND (GPL-3.0-only) AND (HPND) AND (IJG AND BSD-3-Clause) AND (LGPL-2.1-or-later) AND (LGPL-3.0-only) AND (Libpng AND libpng-2.0) AND (LicenseRef-BSD-3-Clause-with-PCRE2-Binary-Like-Packages-Exception) AND (LicenseRef-ICC-License) AND (LicenseRef-Lcs-Telegraphics) AND (LicenseRef-SHA1-Public-Domain) AND (MIT) AND (MIT AND MIT-open-group) AND (MPL-2.0) AND (Unicode-3.0) AND (X11 AND HPND) AND (Zlib) AND (blessing)",
+      "version": "6.12.1",
+      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz",
+      "license": "(AFL-2.1 OR GPL-2.0-or-later) AND (Apache-2.0) AND (Apache-2.0 OR MIT) AND (BSD-2-Clause) AND (BSD-2-Clause AND Imlib2) AND (BSD-3-Clause) AND (BSD-4-Clause) AND (BSL-1.0) AND (Bitstream-Vera) AND (CC0-1.0) AND (CC0-1.0 OR Apache-2.0) AND (FTL OR GPL-2.0-only) AND (GPL-2.0-only) AND (GPL-2.0-only WITH Linux-syscall-note) AND (GPL-3.0-only) AND (HPND) AND (HPND-sell-variant) AND (IJG AND BSD-3-Clause) AND (LGPL-2.1-or-later) AND (LGPL-3.0-only) AND (Libpng AND libpng-2.0) AND (LicenseRef-BSD-3-Clause-with-PCRE2-Binary-Like-Packages-Exception) AND (LicenseRef-ICC-License) AND (LicenseRef-Lcs-Telegraphics) AND (LicenseRef-SHA1-Public-Domain) AND (MIT) AND (MIT AND MIT-open-group) AND (MPL-2.0) AND (Unicode-3.0) AND (X11 AND HPND) AND (Zlib) AND (blessing)",
       "classification": "runtime payload",
-      "sourceSha256": "46de0710b594945a5d446ae44354daa386141c6903c53781b2ca547bc62f8f8f",
+      "sourceSha256": "cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53",
       "applicability": "conservative source module, not linkage evidence"
     },
     {
       "id": "qt-qtdeclarative",
-      "version": "6.11.3",
-      "source": "https://download.qt.io/official_releases/qt/6.11/6.11.3/submodules/qtdeclarative-everywhere-src-6.11.3.tar.xz",
+      "version": "6.12.1",
+      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtdeclarative-everywhere-src-6.12.1.tar.xz",
       "license": "(Apache-2.0) AND (BSD-2-Clause) AND (CC-BY-3.0) AND (GPL-2.0-only) AND (GPL-3.0-only) AND (LGPL-3.0-only) AND (MIT) AND (OFL-1.1)",
       "classification": "runtime payload",
-      "sourceSha256": "6d6db328a02ae3bb0b1e6944aeef8dfe44cd6b55ab59b1708bbf0400f5759cb5",
+      "sourceSha256": "91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc",
       "applicability": "conservative source module, not linkage evidence"
     },
     {
       "id": "qt-qtimageformats",
-      "version": "6.11.3",
-      "source": "https://download.qt.io/official_releases/qt/6.11/6.11.3/submodules/qtimageformats-everywhere-src-6.11.3.tar.xz",
+      "version": "6.12.1",
+      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtimageformats-everywhere-src-6.12.1.tar.xz",
       "license": "(BSD-3-Clause) AND (GPL-2.0-only) AND (GPL-3.0-only) AND (LGPL-3.0-only) AND (libtiff)",
       "classification": "runtime payload",
-      "sourceSha256": "2759929c7abbc5376120394d1ccac1abbb816bc2791b34ece6c1412d323e6213",
+      "sourceSha256": "20a40732228cf0734c5b2335d4a816c1cab97dcdcc6d13073c0b1065e1c6c608",
       "applicability": "conservative source module, not linkage evidence"
     },
     {
       "id": "qt-qtshadertools",
-      "version": "6.11.3",
-      "source": "https://download.qt.io/official_releases/qt/6.11/6.11.3/submodules/qtshadertools-everywhere-src-6.11.3.tar.xz",
+      "version": "6.12.1",
+      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtshadertools-everywhere-src-6.12.1.tar.xz",
       "license": "(Apache-2.0 AND LicenseRef-MIT-Khronos-old) AND (BSD-3-Clause AND LicenseRef-MIT-Khronos-old AND Apache-2.0 AND GPL-3.0-or-later WITH Bison-exception-2.2 AND AML-glslang) AND (GPL-2.0-only) AND (GPL-3.0-only) AND (LGPL-3.0-only)",
       "classification": "build-only",
-      "sourceSha256": "d86079425ec71eecbb05f4d20623b0a403a7d21a5cfa7efb9734ea3d538d801b",
+      "sourceSha256": "f8c5b9c91eca0927198918c537d1b4d515f96dc9a3b178a88a1ff1d2f85c7877",
       "applicability": "conservative source module, not linkage evidence"
     },
     {
       "id": "qt-qtsvg",
-      "version": "6.11.3",
-      "source": "https://download.qt.io/official_releases/qt/6.11/6.11.3/submodules/qtsvg-everywhere-src-6.11.3.tar.xz",
+      "version": "6.12.1",
+      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz",
       "license": "(GPL-2.0-only) AND (GPL-3.0-only) AND (HPND-sell-variant) AND (LGPL-3.0-only)",
       "classification": "runtime payload",
-      "sourceSha256": "9bdf6fa4b5a2d91c3eaa2edd12263fdff0ae19d0ac25d3c99946cd4189a07123",
+      "sourceSha256": "6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1",
       "applicability": "conservative source module, not linkage evidence"
     },
     {
       "id": "qt-qttools",
-      "version": "6.11.3",
-      "source": "https://download.qt.io/official_releases/qt/6.11/6.11.3/submodules/qttools-everywhere-src-6.11.3.tar.xz",
+      "version": "6.12.1",
+      "source": "https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qttools-everywhere-src-6.12.1.tar.xz",
       "license": "(Apache-2.0 AND MIT) AND (Apache-2.0 WITH LLVM-exception) AND (BSD-3-Clause) AND (BSL-1.0) AND (GPL-2.0-only) AND (GPL-3.0-only) AND (LGPL-3.0-only)",
       "classification": "build-only",
-      "sourceSha256": "524ca79ee653fa36d4644ce66a5c0825930ee2550ff1d0987e703a66fd6c61ec",
+      "sourceSha256": "0d3d1a7eba32d1477f36211fb527c2c75f60cb10f3ddc41fdb804fd94147b640",
       "applicability": "conservative source module, not linkage evidence"
     },
     {
