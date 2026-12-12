@@ -46,6 +46,21 @@ function plainPolicy(value) {
     }
 }
 
+function plainCapabilities(value) {
+    const capabilities = {};
+    const source = value && typeof value === "object" ? value : null;
+    if (Array.isArray(Policy.MEDIA_KEYS)) {
+        for (const entry of Policy.MEDIA_KEYS)
+            capabilities[entry.id] = source ? source[entry.id] === true : false;
+        return capabilities;
+    }
+    if (!source)
+        return capabilities;
+    for (const key of Object.keys(source))
+        capabilities[key] = source[key] === true;
+    return capabilities;
+}
+
 // input: {running, shellReady, panelsReady}. A stopped or starting shell keeps
 // every surface on Windows; panel readiness gates the panel-backed surfaces.
 function readiness(input) {
@@ -77,16 +92,29 @@ function create(hotkeys, log) {
             const options = input && typeof input === "object" ? input : {};
             const state = readiness(options);
             const policy = plainPolicy(options.policy);
+            const mediaCapabilities = plainCapabilities(options.mediaCapabilities);
             if (!supported(hotkeys)) {
                 controller.status = "unsupported";
                 controller.applied = false;
-                controller.resolution = Policy.resolve({policy, userBinds: [], defaultBinds: [], readiness: {shell: "stopped"}});
+                controller.resolution = Policy.resolve({
+                    policy,
+                    userBinds: [],
+                    defaultBinds: [],
+                    readiness: {shell: "stopped"},
+                    mediaCapabilities
+                });
                 return controller.resolution;
             }
 
             const loaded = plainBinds(hotkeys.loadedBinds());
             const defaults = loaded.filter(bind => typeof bind.identity === "string" && bind.identity !== "");
-            const resolution = Policy.resolve({policy, userBinds: loaded, defaultBinds: defaults, readiness: state});
+            const resolution = Policy.resolve({
+                policy,
+                userBinds: loaded,
+                defaultBinds: defaults,
+                readiness: state,
+                mediaCapabilities
+            });
             controller.resolution = resolution;
 
             if (state.shell === "stopped") {

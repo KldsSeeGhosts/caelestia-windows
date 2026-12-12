@@ -1,0 +1,10 @@
+module qs.services
+singleton Audio 1.0 Audio.qml
+AudioService 1.0 AudioService.qml
+singleton Players 1.0 Players.qml
+PlayersService 1.0 PlayersService.qml
+singleton WindowsSurfaces 1.0 WindowsSurfaces.qml
+singleton ShellState 1.0 ShellState.qml
+singleton Probe 1.0 Probe.qml
+NativeAudioBackend 1.0 NativeAudioBackend.qml
+NativeMediaBackend 1.0 NativeMediaBackend.qml
