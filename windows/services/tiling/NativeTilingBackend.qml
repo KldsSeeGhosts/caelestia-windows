@@ -46,6 +46,18 @@ QtObject {
     readonly property int failedCount: root.supportsTelemetry
         && typeof Tiling.failedCount === "number" ? Tiling.failedCount : 0
 
+    // Layout and algorithm controls exposed on the pinned backend.
+    readonly property bool supportsLayoutOptions: typeof Tiling.layout === "string"
+        && typeof Tiling.masterFactor === "number"
+        && typeof Tiling.masterOrientation === "string"
+        && typeof Tiling.scrollingColumnWidth === "number"
+        && typeof Tiling.scrollingCenter === "string"
+    readonly property string layout: root.supportsLayoutOptions ? Tiling.layout : "dwindle"
+    readonly property real masterFactor: root.supportsLayoutOptions ? Tiling.masterFactor : 0.55
+    readonly property string masterOrientation: root.supportsLayoutOptions ? Tiling.masterOrientation : "left"
+    readonly property real scrollingColumnWidth: root.supportsLayoutOptions ? Tiling.scrollingColumnWidth : 0.5
+    readonly property string scrollingCenter: root.supportsLayoutOptions ? Tiling.scrollingCenter : "overflow"
+
     // The drop a dragged tiled window would make now, for DragPreview.qml.
     // Rectangles are logical and local to the screen named by dragScreen.
     readonly property bool supportsDragPreview: typeof Tiling.dragActive === "boolean"
@@ -72,8 +84,10 @@ QtObject {
 
     // The service owns the policy; the wrapper applies what the pinned
     // backend accepts. An unsupported `included` list is dropped here, which
-    // the service has already refused interactive enabling for.
-    function applyOptions(excluded, included, gapsIn, gapsOut, singleWindowGapsOut, borderColours): void {
+    // the service has already refused interactive enabling for. Layout options
+    // are written only when explicitly provided so saved runtime layouts in
+    // tiling-layout.json are never clobbered by unspecified defaults.
+    function applyOptions(excluded, included, gapsIn, gapsOut, singleWindowGapsOut, borderColours, layoutOptions): void {
         Tiling.excluded = excluded;
         if (root.supportsIncluded)
             Tiling.included = included;
@@ -81,10 +95,23 @@ QtObject {
         Tiling.gapsOut = gapsOut;
         Tiling.singleWindowGapsOut = singleWindowGapsOut;
         Tiling.borderColours = borderColours;
+        if (root.supportsLayoutOptions && layoutOptions && typeof layoutOptions === "object") {
+            if (layoutOptions.layout !== undefined)
+                Tiling.layout = layoutOptions.layout;
+            if (layoutOptions.masterFactor !== undefined)
+                Tiling.masterFactor = layoutOptions.masterFactor;
+            if (layoutOptions.masterOrientation !== undefined)
+                Tiling.masterOrientation = layoutOptions.masterOrientation;
+            if (layoutOptions.scrollingColumnWidth !== undefined)
+                Tiling.scrollingColumnWidth = layoutOptions.scrollingColumnWidth;
+            if (layoutOptions.scrollingCenter !== undefined)
+                Tiling.scrollingCenter = layoutOptions.scrollingCenter;
+        }
         console.info("CAELESTIA_TILING_OPTIONS gapsIn=" + Tiling.gapsIn
             + " gapsOut=" + Tiling.gapsOut
             + " singleWindowGapsOut=" + Tiling.singleWindowGapsOut
-            + " borderColours=" + Tiling.borderColours);
+            + " borderColours=" + Tiling.borderColours
+            + (root.supportsLayoutOptions ? " layout=" + Tiling.layout : ""));
     }
 
     // Incremental per-field setters. A live option change writes only the field
@@ -110,6 +137,26 @@ QtObject {
     }
     function setBorderColours(enabled): void {
         Tiling.borderColours = enabled;
+    }
+    function setLayout(layout): void {
+        if (root.supportsLayoutOptions)
+            Tiling.layout = layout;
+    }
+    function setMasterFactor(factor): void {
+        if (root.supportsLayoutOptions)
+            Tiling.masterFactor = factor;
+    }
+    function setMasterOrientation(orientation): void {
+        if (root.supportsLayoutOptions)
+            Tiling.masterOrientation = orientation;
+    }
+    function setScrollingColumnWidth(width): void {
+        if (root.supportsLayoutOptions)
+            Tiling.scrollingColumnWidth = width;
+    }
+    function setScrollingCenter(center): void {
+        if (root.supportsLayoutOptions)
+            Tiling.scrollingCenter = center;
     }
 
     // DWM accepts opaque COLORREFs. Match Hyprland's 0xe6 / 0x11

@@ -174,17 +174,29 @@ Scope {
                             Behavior on height { enabled: drops.opacity > 0; Anim { type: Anim.EmphasizedSmall } }
 
                             // What the release does: swap, split on a side, or move.
+                            // Keep the badge centered in the on-screen intersection so
+                            // partially off-screen scrolling columns do not clip it.
                             StyledRect {
                                 id: marker
 
                                 objectName: "tilingDropMarker"
 
                                 readonly property string glyph: win.markerGlyph()
+                                readonly property bool clampToScreen: drops.width > 1 && drops.height > 1
+                                readonly property real visibleLeft: clampToScreen ? Math.max(0, plate.x) : plate.x
+                                readonly property real visibleRight: clampToScreen
+                                    ? Math.min(drops.width, plate.x + plate.width) : plate.x + plate.width
+                                readonly property real visibleTop: clampToScreen ? Math.max(0, plate.y) : plate.y
+                                readonly property real visibleBottom: clampToScreen
+                                    ? Math.min(drops.height, plate.y + plate.height) : plate.y + plate.height
+                                readonly property real visibleWidth: Math.max(0, visibleRight - visibleLeft)
+                                readonly property real visibleHeight: Math.max(0, visibleBottom - visibleTop)
 
-                                anchors.centerIn: parent
+                                x: Math.round((visibleLeft + visibleRight) / 2 - plate.x - width / 2)
+                                y: Math.round((visibleTop + visibleBottom) / 2 - plate.y - height / 2)
                                 implicitWidth: icon.implicitHeight + Tokens.padding.large * 2
                                 implicitHeight: implicitWidth
-                                visible: plate.width >= implicitWidth * 2 && plate.height >= implicitHeight * 2
+                                visible: visibleWidth >= implicitWidth * 2 && visibleHeight >= implicitHeight * 2
                                 radius: Tokens.rounding.full
                                 color: Colours.palette.m3primary
 
