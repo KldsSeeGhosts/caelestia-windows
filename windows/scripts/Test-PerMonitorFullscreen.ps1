@@ -16,7 +16,7 @@ try {
         -Sources @('windows/tests/FullscreenDrawerInputTest.qml', 'windows/tests/FullscreenDrawerScreens.json') `
         -FixtureFile 'windows/tests/FullscreenDrawerInputTest.qml' `
         -Environment @{ QT_QPA_PLATFORM = 'offscreen:configfile=FullscreenDrawerScreens.json' } `
-        -Marker CAELESTIA_FULLSCREEN_DRAWER_INPUT -MinimumAssertions 53 -TimeoutMs 30000
+        -Marker CAELESTIA_FULLSCREEN_DRAWER_INPUT -MinimumAssertions 58 -TimeoutMs 30000
     $drawerInput | ConvertTo-Json -Depth 8
     if (-not $drawerInput.passed) { throw "Fullscreen drawer input fixture failed. See $($drawerInput.stderr)." }
 } finally {

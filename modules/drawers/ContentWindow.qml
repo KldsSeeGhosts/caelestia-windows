@@ -49,6 +49,8 @@ StyledWindow {
             && root.screenState.session && root.contentItem.Config.session.enabled
         readonly property bool sessionFocus: root.interactionEnabled
             && panels.session.usesFocusWindow
+        readonly property bool sessionKeyboardFocus: root.fullscreenHidesDrawers
+            ? sessionActive : sessionFocus
         readonly property bool popoutFocus: root.interactionEnabled
             && panels.popouts.usesFocusWindow
         readonly property string surface: launcherFocus ? "launcher"
@@ -179,7 +181,7 @@ StyledWindow {
         visible: active
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: (launcherFocus || sessionActive)
+        WlrLayershell.keyboardFocus: (launcherFocus || sessionKeyboardFocus)
             ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
         mask: focusInputRegion

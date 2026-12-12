@@ -20,6 +20,17 @@ test("ContentWindow gates fullscreen drawer occlusion to Windows so Linux behavi
     assert.match(contentWindow, /&& hasFullscreen\s*&& !contentItem\.Config\.general\.showOverFullscreen\s*&& WlrLayershell\.layer !== WlrLayer\.Overlay/);
 });
 
+test("ContentWindow limits session keyboardFocus narrowing to occluded fullscreen", () => {
+    assert.match(
+        contentWindow,
+        /readonly property bool sessionKeyboardFocus:\s*root\.fullscreenHidesDrawers\s*\?\s*sessionActive\s*:\s*sessionFocus/
+    );
+    assert.match(
+        contentWindow,
+        /WlrLayershell\.keyboardFocus:\s*\(launcherFocus \|\| sessionKeyboardFocus\)\s*\?\s*WlrKeyboardFocus\.OnDemand\s*:\s*WlrKeyboardFocus\.None/
+    );
+});
+
 test("Shortcuts ordinaryDrawersHidden honors ContentWindow state and per-monitor fallback", () => {
     const screenA = { name: "DP-1" };
     const screenB = { name: "DP-2" };

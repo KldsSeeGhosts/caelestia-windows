@@ -85,6 +85,32 @@ ShellRoot {
     }
 
     property int assertions: 0
+    property var savedPicker: null
+    property var savedGlazier: null
+    property int exitStage: 0
+    property int exitTicks: 0
+
+    function finish(ok, message): void {
+        exitTimer.stop();
+        CaptureUi.picker = savedPicker;
+        CaptureUi.glazierProvider = savedGlazier;
+        Hypr.enabled = false;
+        Hypr.backend = null;
+        if (ok) {
+            console.log("CAELESTIA_FULLSCREEN_DRAWER_INPUT_PASS " + assertions);
+            Qt.quit();
+        } else {
+            console.error("CAELESTIA_FULLSCREEN_DRAWER_INPUT_FAIL " + message);
+            Qt.exit(1);
+        }
+    }
+
+    Timer {
+        id: exitTimer
+        interval: 16
+        repeat: true
+        onTriggered: root.stepSessionExitChecks()
+    }
 
     function check(value, description): void {
         assertions++;
@@ -108,8 +134,8 @@ ShellRoot {
     Component.onCompleted: Qt.callLater(run)
 
     function run(): void {
-        const savedPicker = CaptureUi.picker;
-        const savedGlazier = CaptureUi.glazierProvider;
+        savedPicker = CaptureUi.picker;
+        savedGlazier = CaptureUi.glazierProvider;
         try {
             check(Quickshell.screens.length >= 2 && screenA !== screenB,
                 "two distinct offscreen monitors exist");
@@ -133,6 +159,7 @@ ShellRoot {
             const stateA = contentA.screenState;
             const stateB = contentB.screenState;
             const popoutsA = contentA.interactionWrapper.panels.popouts;
+            const sessionA = contentA.interactionWrapper.panels.session;
             const osdA = contentA.interactionWrapper.panels.osd;
 
             check(ShellState.componentsFor(screenA)?.rootWindow === contentA,
@@ -361,19 +388,87 @@ ShellRoot {
                 && !contentA.focusGrabWanted && !contentA.focusGrab.active,
                 "returning to WlrLayer.Top during fullscreen closes drawer and releases focusGrab");
 
-            CaptureUi.picker = savedPicker;
-            CaptureUi.glazierProvider = savedGlazier;
-            Hypr.enabled = false;
-            Hypr.backend = null;
-            console.log("CAELESTIA_FULLSCREEN_DRAWER_INPUT_PASS " + assertions);
-            Qt.quit();
+            // 6. Animated mid-exit session focus semantics:
+            // Preserve OnDemand keyboardFocus/acceptsInput through exit when not
+            // occluded, and drop them immediately when fullscreenHidesDrawers is true.
+            setMonitorAFullscreen(0, false);
+            GlobalConfig.general.showOverFullscreen = false;
+            stateA.session = true;
+            exitStage = 1;
+            exitTicks = 0;
+            exitTimer.start();
         } catch (error) {
-            CaptureUi.picker = savedPicker;
-            CaptureUi.glazierProvider = savedGlazier;
-            Hypr.enabled = false;
-            Hypr.backend = null;
-            console.error("CAELESTIA_FULLSCREEN_DRAWER_INPUT_FAIL " + error);
-            Qt.exit(1);
+            finish(false, error);
+        }
+    }
+
+    function stepSessionExitChecks(): void {
+        try {
+            exitTicks++;
+            if (exitTicks > 400)
+                throw new Error("timed out in session exit check stage " + exitStage);
+
+            const stateA = contentA.screenState;
+            const sessionA = contentA.interactionWrapper.panels.session;
+
+            if (exitStage === 1) {
+                if (!sessionA.visible || sessionA.offsetScale > 0.5)
+                    return;
+                // Close while non-occluded: companion keeps OnDemand + acceptsInput through exit.
+                stateA.session = false;
+                check(!stateA.session && sessionA.visible && sessionA.usesFocusWindow
+                    && contentA.focusWindow.surface === "session",
+                    "non-occluded session exit keeps companion surface while visible");
+                check(contentA.focusWindow.acceptsInput
+                    && contentA.focusWindow.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand,
+                    "non-occluded session exit preserves companion input and OnDemand keyboard focus");
+                // Entering occluded fullscreen mid-exit drops input and keyboard focus immediately.
+                setMonitorAFullscreen(0, true);
+                check(sessionA.visible && sessionA.usesFocusWindow
+                    && !contentA.focusWindow.acceptsInput
+                    && contentA.focusWindow.maskItem === null
+                    && contentA.focusWindow.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None,
+                    "entering occluded fullscreen mid-exit drops companion input and keyboard focus immediately");
+                exitStage = 2;
+            } else if (exitStage === 2) {
+                if (sessionA.visible || sessionA.usesFocusWindow)
+                    return;
+                // Open recovery session while occluded, wait until visible, then close mid-exit.
+                shortcuts.sessionShortcut.pressed();
+                exitStage = 3;
+            } else if (exitStage === 3) {
+                if (!sessionA.visible || sessionA.offsetScale > 0.5)
+                    return;
+                shortcuts.sessionShortcut.pressed();
+                check(!stateA.session && sessionA.visible && sessionA.usesFocusWindow
+                    && !contentA.focusGrabWanted
+                    && !contentA.focusWindow.acceptsInput
+                    && contentA.focusWindow.maskItem === null
+                    && contentA.focusWindow.WlrLayershell.keyboardFocus === WlrKeyboardFocus.None,
+                    "closing recovery session during occluded fullscreen drops input and keyboard focus while exiting");
+                exitStage = 4;
+            } else if (exitStage === 4) {
+                if (sessionA.visible || sessionA.usesFocusWindow)
+                    return;
+                // Opt-in showOverFullscreen keeps non-occluded session exit focus semantics.
+                GlobalConfig.general.showOverFullscreen = true;
+                stateA.session = true;
+                exitStage = 5;
+            } else if (exitStage === 5) {
+                if (!sessionA.visible || sessionA.offsetScale > 0.5)
+                    return;
+                stateA.session = false;
+                check(!stateA.session && sessionA.visible && sessionA.usesFocusWindow
+                    && !contentA.fullscreenHidesDrawers
+                    && contentA.focusWindow.acceptsInput
+                    && contentA.focusWindow.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand,
+                    "showOverFullscreen preserves session companion input and OnDemand focus through exit");
+                GlobalConfig.general.showOverFullscreen = false;
+                setMonitorAFullscreen(0, false);
+                finish(true, "");
+            }
+        } catch (error) {
+            finish(false, error);
         }
     }
 }
