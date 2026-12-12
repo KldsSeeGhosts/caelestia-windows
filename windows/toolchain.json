@@ -22,11 +22,11 @@
     "url": "https://static.rust-lang.org/dist/channel-rust-1.99.1.toml",
     "sha256": "fb152be80975c194aa5fc684b2aec3a6e14e2b855efe2faa4e5f8ae6e590f463"
   },
-  "qtVersion": "6.11.3",
+  "qtVersion": "6.12.1",
   "qtCompilerFileVersion": "19.44.35227.0",
   "qtLinkerFileVersion": "14.44.35227.0",
   "qtArchitecture": "win64_msvc2022_64",
-  "qtDirectory": "Qt/6.11.3/msvc2022_64",
+  "qtDirectory": "Qt/6.12.1/msvc2022_64",
   "qtModules": ["qtshadertools", "qtimageformats"],
   "qtArchives": ["qtbase", "qtdeclarative", "qtsvg", "qttools"],
   "cmakeVersion": "4.4.4",
@@ -35,15 +35,15 @@
   "pythonVersion": "3.12",
   "llvmDirectory": "clang+llvm-20.1.8-x86_64-pc-windows-msvc",
   "cli11Directory": "deps/CLI11-2.5.0/include",
-  "qtRepository": "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6113/qt6_6113_msvc2022_64",
-  "qtPackageVersion": "6.11.3-0-202610220312",
+  "qtRepository": "https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6121/qt6_6121_msvc2022_64",
+  "qtPackageVersion": "6.12.1-0-202611180427",
   "qtDownloads": [
-    {"component": "qt.qt6.6113.win64_msvc2022_64", "module": "qtbase", "sha256": "68be61b613b963daf206834fdcc57dd3b84baff3082e50679e5846ca4a7a8b86"},
-    {"component": "qt.qt6.6113.win64_msvc2022_64", "module": "qtsvg", "sha256": "e8c789e1a059601dd82114dd9560952891e7c8e94e1cb291166eb61d74800353"},
-    {"component": "qt.qt6.6113.win64_msvc2022_64", "module": "qtdeclarative", "sha256": "7c1bb872495144f154d24931b0b58f817defbfd4099b0ac99372062bdfd2ac81"},
-    {"component": "qt.qt6.6113.win64_msvc2022_64", "module": "qttools", "sha256": "b519f552424d8c748ed37c6b3a7615d29a1e3920383ee8ccf9b2066998341c2c"},
-    {"component": "qt.qt6.6113.addons.qtshadertools.win64_msvc2022_64", "module": "qtshadertools", "sha256": "dd2bfa173037be6c1c5b6e4a3c1b27b19c2c3422b21ff0addc625f5c21cd407f"},
-    {"component": "qt.qt6.6113.addons.qtimageformats.win64_msvc2022_64", "module": "qtimageformats", "sha256": "fb372c6f182a50306aa5321b7063e35644f35356a63d0980f4e67fc579f666fe"}
+    {"component": "qt.qt6.6121.win64_msvc2022_64", "module": "qtbase", "sha256": "7e96dac9569f350c4e328be9f4a53ed18175ebfeec3e997cdd16832582ceb71e"},
+    {"component": "qt.qt6.6121.win64_msvc2022_64", "module": "qtsvg", "sha256": "a45551f4e5876ad1b2cd8d969967f78f5040f3c31cf9991892a3da130b8ee739"},
+    {"component": "qt.qt6.6121.win64_msvc2022_64", "module": "qtdeclarative", "sha256": "00e0c3b59893fdb19379a50d695a795ba0264c5038c99b6f291f5b42752ebbe1"},
+    {"component": "qt.qt6.6121.win64_msvc2022_64", "module": "qttools", "sha256": "38870d9905d612d6801d2b2e0d2a1e48dc84a641f0674ee7106df3a80f820215"},
+    {"component": "qt.qt6.6121.addons.qtshadertools.win64_msvc2022_64", "module": "qtshadertools", "sha256": "3786e83a79860aa5974384466d6245e4a14651b0f2bf8ceeef95f48f92e8df27"},
+    {"component": "qt.qt6.6121.addons.qtimageformats.win64_msvc2022_64", "module": "qtimageformats", "sha256": "5f757033000aba6f7e60b0886333c2baf8fd81b94be0f4d7bd48e4732b094612"}
   ],
   "downloads": {
     "aqt": {

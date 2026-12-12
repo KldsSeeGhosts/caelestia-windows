@@ -69,6 +69,15 @@ Assert-Recipe ($qtReference.toolchain.qt -ceq '2' -and $qtReference.archives.Cou
     @($qtApp.files | Where-Object path -CEQ 'payload/licenses/supplemental/Qt-2/LICENSE').Count -eq 1 -and
     @($qtApp.files | Where-Object path -CLike 'payload/licenses/supplemental/Qt-1/*').Count -eq 0 -and
     @($qtApp.files | Where-Object sha256 -CEQ ('c' * 64)).Count -eq 1) 'Qt review changed unrelated supplier or project rules'
+Assert-Recipe ((Convert-SourceQtPayloadPath 'payload/qml/QtQuick/Controls/Windows/plugins.qmltypes' '6.11.2' '6.12.1') -ceq
+    'payload/qml/QtQuick/Controls/Windows/QuickControls2Windows.qmltypes') 'Qt 6.12.1 Windows style typeinfo rename not tracked'
+Assert-Recipe ((Convert-SourceQtPayloadPath 'payload/qml/QtQuick/NativeStyle/qtquickcontrols2nativestyleplugin.dll' '6.11.2' '6.12.1') -ceq
+    'payload/qml/QtQuick/NativeStyle/qtquicknativestyleplugin.dll') 'Qt 6.12.1 NativeStyle plugin rename not tracked'
+Assert-Recipe ((Convert-SourceQtPayloadPath 'payload/qml/QtQuick/NativeStyle/qtquickcontrols2nativestyleplugin.dll' '6.11.2' '2') -ceq
+    'payload/qml/QtQuick/NativeStyle/qtquickcontrols2nativestyleplugin.dll') 'Qt payload rename leaked outside the reviewed version'
+Assert-Recipe ((@(Get-SourceQtAdditionalPayloadPaths '6.12.1') -join "`n") -ceq
+    (@('payload/Qt6QuickControls2FluentWinUI3.dll', 'payload/Qt6QuickControls2Windows.dll', 'payload/Qt6QuickNativeStyle.dll') -join "`n") -and
+    @(Get-SourceQtAdditionalPayloadPaths '2').Count -eq 0) 'Qt 6.12.1 style dependency closure not tracked'
 $script:cases++
 
 $file = Join-Path $OutputDirectory 'fixture.txt'
@@ -87,7 +96,8 @@ $reviewPath = Join-Path $recipeRoot $currentRecipe.qtServicing.reviewPath
 Assert-Recipe ((Get-SourceRecipeHash $reviewPath) -ceq $currentRecipe.qtServicing.reviewSha256) 'Qt review checksum differs'
 $reviewData = Get-Content -LiteralPath $reviewPath -Raw -Encoding UTF8 | ConvertFrom-Json
 Assert-Recipe ($reviewData.qtVersion -ceq $currentRecipe.qtServicing.version -and
-    @($reviewData.archives).Count -eq 6 -and @($reviewData.noticeProvenance).Count -eq 508) 'Incomplete Qt source review'
+    @($reviewData.archives).Count -eq 6 -and @($reviewData.noticeProvenance).Count -eq 511 -and
+    @($reviewData.supplementalNotices).Count -eq 513) 'Incomplete Qt source review'
 foreach ($notice in $reviewData.supplementalNotices | Where-Object { $_.PSObject.Properties['text'] }) {
     [IO.File]::WriteAllText($file, [string]$notice.text, [Text.UTF8Encoding]::new($false))
     Assert-SourceHash $file $notice.sha256

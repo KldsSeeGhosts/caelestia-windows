@@ -222,6 +222,31 @@ function Assert-SourceToolchain($Toolchain, $Reference) {
     }
 }
 
+function Convert-SourceQtPayloadPath([string]$Path, [string]$ReferenceVersion, [string]$QtVersion) {
+    $updated = $Path.Replace($ReferenceVersion, $QtVersion)
+    if ($QtVersion -cne '6.12.1') { return $updated }
+    if ($updated -ceq 'payload/qml/QtQuick/Controls/Windows/plugins.qmltypes') {
+        return 'payload/qml/QtQuick/Controls/Windows/QuickControls2Windows.qmltypes'
+    }
+    if ($updated -ceq 'payload/qml/QtQuick/NativeStyle/qtquickcontrols2nativestyleplugin.dll') {
+        # QtQuick.NativeStyle is the canonical renamed module. The same old
+        # DLL name under QtQuick/Controls/Native is only the compatibility
+        # shim that forwards to the platform style.
+        return 'payload/qml/QtQuick/NativeStyle/qtquicknativestyleplugin.dll'
+    }
+    return $updated
+}
+
+function Get-SourceQtAdditionalPayloadPaths([string]$QtVersion) {
+    if ($QtVersion -cne '6.12.1') { return @() }
+    # Import-table closure of the reviewed 6.12.1 style plugin DLLs.
+    return @(
+        'payload/Qt6QuickControls2FluentWinUI3.dll',
+        'payload/Qt6QuickControls2Windows.dll',
+        'payload/Qt6QuickNativeStyle.dll'
+    )
+}
+
 function Set-SourceQtReview($Reference, $Application, $Review, $Servicing, $Toolchain) {
     if ($Review.schema -cne 'caelestia-qt-source-review' -or $Review.version -ne 1 -or
         $Review.qtVersion -cne $Servicing.version -or $Review.qtVersion -cne $Toolchain.qtVersion -or
@@ -236,7 +261,9 @@ function Set-SourceQtReview($Reference, $Application, $Review, $Servicing, $Tool
     $oldOwners = Get-SourceReferenceOwners $Application.files
     $expectedPaths = @($Application.files | Where-Object {
         $oldOwners[$_.path] -ceq 'qt' -and $_.path -cne 'payload/qt.conf'
-    } | ForEach-Object { $_.path.Replace($Servicing.referenceVersion, $Review.qtVersion) } | Sort-Object)
+    } | ForEach-Object { Convert-SourceQtPayloadPath $_.path $Servicing.referenceVersion $Review.qtVersion })
+    $expectedPaths = @($expectedPaths + @(Get-SourceQtAdditionalPayloadPaths $Review.qtVersion))
+    $expectedPaths = @($expectedPaths | Sort-Object)
     $actualPaths = @($Review.payloadFiles.path | Sort-Object -Unique)
     if ($actualPaths.Count -ne @($Review.payloadFiles).Count -or
         ($expectedPaths -join "`n") -cne ($actualPaths -join "`n")) { throw 'Qt servicing payload allowlist differs.' }
