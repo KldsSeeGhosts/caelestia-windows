@@ -1,5 +1,13 @@
 # Qt 6.12.1 qualification
 
+## Windows capture regression
+
+Qt 6.12.1 `Canvas.save` passes absolute filenames directly to the image
+writer. For the same 61 by 61 pixel crop, the old `/C:/...` path failed and
+the native `C:/...` path succeeded. The offscreen picker and all six scale
+combinations passed with the native path. The 150% window and 125% capture
+case reopened the saved PNG and checked its size, opaque corners and ink.
+
 ## Advisory review
 
 On 2026-12-11, we compared [Qt's security advisories](https://www.qt.io/security-advisories)

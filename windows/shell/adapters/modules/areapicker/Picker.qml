@@ -214,8 +214,6 @@ MouseArea {
             if (needsResize) {
                 // Not every physical size is attainable using whole logical
                 // pixels at fractional DPR. Correct it before saving the PNG.
-                // Give Canvas.save a file:// base instead of Quickshell's
-                // virtual import URL. This component does not use singletons.
                 exactExport.setSource(FileUrls.fromLocalPath(Quickshell.shellPath("modules/areapicker/ExactPng.qml")),
                     { grab, path, pixels, dpr, complete: ok => {
                         if (session === o.session)
