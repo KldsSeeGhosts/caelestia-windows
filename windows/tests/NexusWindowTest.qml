@@ -1,4 +1,6 @@
 import QtQuick
+import QtTest
+import Caelestia.Config
 import Quickshell
 import qs.modules.nexus
 
@@ -40,6 +42,39 @@ ShellRoot {
                 check(!first.minimized, "reopen restores the minimized window");
                 WindowFactory.openPage(3);
                 check(WindowFactory.windowCount === 1, "page open does not create a second window");
+                WindowFactory.openPage(7);
+                probe.start();
+            } catch (error) {
+                console.error("CAELESTIA_NEXUS_WINDOW_FAIL " + error);
+                Qt.exit(1);
+            }
+        }
+    }
+
+    TestCase { id: input; when: false }
+
+    function find(item, name) {
+        if (item.objectName === name)
+            return item;
+        for (const child of item.children) {
+            const result = find(child, name);
+            if (result)
+                return result;
+        }
+        return null;
+    }
+
+    Timer {
+        id: probe
+        interval: 1000
+        onTriggered: {
+            try {
+                const win = WindowFactory.activeWindow();
+                const row = root.find(win.contentItem, "tilingLayoutSelect");
+                root.check(row && row.visible, "layout row visible");
+                console.log("LAYOUT", row.enabled, row.width, row.height, row.mapToItem(null,0,0), win.width, win.height);
+                input.mouseClick(row, row.width - 38, row.height / 2);
+                root.check(row.enabled, "layout available before enabling tiling");
                 WindowFactory.closeAll();
                 finish.start();
             } catch (error) {
