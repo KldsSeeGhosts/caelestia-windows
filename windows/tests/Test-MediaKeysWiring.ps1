@@ -158,9 +158,10 @@ foreach ($case in $cases) {
         $combined = "$stdout`n$stderr"
         $passMatch = [regex]::Match($combined, 'CAELESTIA_MEDIA_KEYS_WIRING_PASS (\{.*\})')
         $failLines = @($combined -split "`r?`n" | Where-Object { $_ -match 'CAELESTIA_MEDIA_KEYS_WIRING_FAIL|ReferenceError|TypeError|qml: .*Error|file:///.*:\d+:' })
-        $passed = (-not $timedOut) -and ($proc.ExitCode -eq 0) -and $passMatch.Success -and ($failLines.Count -eq 0)
-        if (-not $passed) { $failed = $true }
         $payload = if ($passMatch.Success) { $passMatch.Groups[1].Value | ConvertFrom-Json } else { $null }
+        $passed = (-not $timedOut) -and ($proc.ExitCode -eq 0) -and ($failLines.Count -eq 0) -and
+            ($payload.caseName -eq $case.name) -and ($payload.assertions -gt 0)
+        if (-not $passed) { $failed = $true }
         $results.Add([ordered]@{
             case = $case.name
             passed = $passed
@@ -177,6 +178,9 @@ foreach ($case in $cases) {
 $summary = [ordered]@{
     passed = -not $failed
     cases = $results
+    # Pair receipts count the last assertion marker in each command log.
+    assertions = [int]($results | ForEach-Object { $_.fixture.assertions } | Measure-Object -Sum).Sum
 }
 $summary | ConvertTo-Json -Depth 10
 if ($failed) { exit 1 }
+exit 0
