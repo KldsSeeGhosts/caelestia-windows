@@ -2,11 +2,11 @@
   "schema": "caelestia-dependency-inventory",
   "version": 1,
   "inputs": {
-    "windows/capture/Cargo.lock": "bfaec55217a0bd82b5842d5243362da5cf4c4ea70b81a659161b93cf9cc5ea49",
+    "windows/capture/Cargo.lock": "5d17c832e724306447f9e78d3e12c8ce5244c1b6f67d597093328a89a20053cd",
     "windows/capture/Cargo.toml": "bf530f11a081880ab01f5939545a3305b80b3262fb8600b0735e6f53dc1c06a1",
     "windows/toolchain.json": "9e0700a471680b9274c64ad739c820283937be71c1bd8a20ec20838e4f7fd161",
-    "windows/sources.lock.json": "eeaaae7bfa74a8317acb32ca1ce9397dbd900a467768b15d289c7bd55b32acd0",
-    "windows/release/source-assets.json": "370cbdca53da0c2935f6b470499df3c424dce67b540d40657c443d8dc28739a2",
+    "windows/sources.lock.json": "296271df20f3f2c846b73cdbab5a09d2e40fc70f927af760012fde0a1a0257d0",
+    "windows/release/source-assets.json": "f512571f83a80af5167ef7f93bd89f6c7576af4429ec3bc4f34d2b30260ecc4a",
     "windows/release/qt-source-notices.json": "19ed24d1a2e6cd9dd90dca588be6605ceecdcdfd169db4a8828bb28667832edf",
     "windows/release/vendor-privacy-review.json": "8e0da9ba17c726c5aae43d587babc398f6a909cdc93fe805ed36391e500b398f",
     "windows/release/version.json": "5fdf5a2465f1f9be18afae48cef1670ed1fb7f6a507df8a8e26106ceca090bf0",
@@ -202,12 +202,12 @@
       "applicability": "resolved Cargo graph, static binary linkage not inferred"
     },
     {
-      "id": "crate-serde-1.0.229",
-      "version": "1.0.229",
-      "source": "https://static.crates.io/crates/serde/serde-1.0.229.crate",
+      "id": "crate-serde-1.0.230",
+      "version": "1.0.230",
+      "source": "https://static.crates.io/crates/serde/serde-1.0.230.crate",
       "license": "MIT OR Apache-2.0",
       "classification": "runtime payload",
-      "sourceSha256": "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba",
+      "sourceSha256": "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9",
       "dependencies": [
         "serde_core",
         "serde_derive"
@@ -215,24 +215,24 @@
       "applicability": "resolved Cargo graph, static binary linkage not inferred"
     },
     {
-      "id": "crate-serde_core-1.0.229",
-      "version": "1.0.229",
-      "source": "https://static.crates.io/crates/serde_core/serde_core-1.0.229.crate",
+      "id": "crate-serde_core-1.0.230",
+      "version": "1.0.230",
+      "source": "https://static.crates.io/crates/serde_core/serde_core-1.0.230.crate",
       "license": "MIT OR Apache-2.0",
       "classification": "runtime payload",
-      "sourceSha256": "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48",
+      "sourceSha256": "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28",
       "dependencies": [
         "serde_derive"
       ],
       "applicability": "resolved Cargo graph, static binary linkage not inferred"
     },
     {
-      "id": "crate-serde_derive-1.0.229",
-      "version": "1.0.229",
-      "source": "https://static.crates.io/crates/serde_derive/serde_derive-1.0.229.crate",
+      "id": "crate-serde_derive-1.0.230",
+      "version": "1.0.230",
+      "source": "https://static.crates.io/crates/serde_derive/serde_derive-1.0.230.crate",
       "license": "MIT OR Apache-2.0",
       "classification": "build-only",
-      "sourceSha256": "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348",
+      "sourceSha256": "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e",
       "dependencies": [
         "proc-macro2",
         "quote",
@@ -241,12 +241,12 @@
       "applicability": "resolved Cargo graph, static binary linkage not inferred"
     },
     {
-      "id": "crate-serde_json-1.0.154",
-      "version": "1.0.154",
-      "source": "https://static.crates.io/crates/serde_json/serde_json-1.0.154.crate",
+      "id": "crate-serde_json-1.0.157",
+      "version": "1.0.157",
+      "source": "https://static.crates.io/crates/serde_json/serde_json-1.0.157.crate",
       "license": "MIT OR Apache-2.0",
       "classification": "runtime payload",
-      "sourceSha256": "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6",
+      "sourceSha256": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
       "dependencies": [
         "itoa",
         "memchr",
