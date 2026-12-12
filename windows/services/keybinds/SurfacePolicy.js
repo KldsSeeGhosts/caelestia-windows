@@ -278,12 +278,9 @@ function describeBind(bind) {
     return `a ${action || "custom"} bind`;
 }
 
-// A user bind is explicit unless it is an unchanged copy of a shipped default.
-// Production seeds keybinds.json with the defaults, so a seeded Super tap
-// launcher bind must not count as a user override of the Start policy.
-// Binds tagged with a surface id are the policy's own output. The backend's
-// Hotkeys.loadedBinds() marks inherited defaults with an `identity` string and
-// runtime overlay entries with `policy`.
+// The controller supplies only inherited entries as defaultBinds. A full
+// first-launch copy without "extends" has no inherited identities and stays
+// explicit. Ignore the overlay itself and matches in the supplied defaults.
 function explicitUserBinds(userBinds, defaultBinds) {
     const shipped = new Set((Array.isArray(defaultBinds) ? defaultBinds : []).map(bindIdentity));
     return (Array.isArray(userBinds) ? userBinds : [])
@@ -328,8 +325,7 @@ function surfaceReady(entry, readiness) {
 //
 // Returns:
 //   binds:    keybind entries Caelestia should add for the policy.
-//   release:  shipped default binds on surface chords; the policy replaces
-//             them, so a seeded copy neither fires twice nor blocks Windows.
+//   release:  inherited surface defaults and unavailable hardware key defaults.
 //   surfaces: per-surface status for Settings, with collision notices.
 function resolve(options) {
     const input = options && typeof options === "object" ? options : {};

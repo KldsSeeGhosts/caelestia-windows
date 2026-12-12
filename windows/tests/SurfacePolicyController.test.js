@@ -92,7 +92,7 @@ test("a ready shell applies the default policy with backend release identities",
     assert.equal(superBind.onRelease, true);
     assert.equal(superBind.name, "caelestia:launcher");
     assert.equal(superBind.surface, "start");
-    // The seeded Super tap launcher is released by the exact backend identity.
+    // The inherited Super tap launcher is released by the exact backend identity.
     assert.deepEqual(call.release.find(item => item.keys === "Super"),
         {keys: "Super", identity: "global:caelestia:launcher@Super", surface: "start"});
     assert.deepEqual(call.release.find(item => item.keys === "Super+N"),
@@ -337,6 +337,22 @@ test("controller transitions hardware multimedia keys across disabled, unavailab
     }, READY));
     assert.deepEqual(activeMediaChords(hotkeys),
         nonHardware.concat(["XF86AudioMute", "XF86AudioPlay"]).sort());
+});
+
+test("full first-launch and edited profiles without inherited identities keep their own keys", () => {
+    const hotkeys = fakeHotkeys({loaded: shipped});
+    const controller = C.create(hotkeys);
+    const edited = shipped.filter(bind => bind.keys !== "XF86AudioMute").map(bind =>
+        bind.keys === "XF86AudioPlay" ? {keys: bind.keys, action: "exec", command: "custom.exe"} : bind);
+    for (const profile of [shipped, edited]) {
+        hotkeys.setLoaded(profile);
+        const result = controller.update(READY);
+        assert.deepEqual(lastSet(hotkeys).release, []);
+        assert.deepEqual(chords(lastSet(hotkeys)), ["Ctrl+Escape"], "no duplicate launcher or sidebar");
+        assert.equal(result.mediaKeys.length, 7);
+        assert.ok(result.mediaKeys.every(key => !key.released));
+        assert.deepEqual(plain(P.applyToBinds(profile, result)).filter(bind => !bind.surface), profile);
+    }
 });
 
 test("controller preserves explicit hardware key overrides across Hotkeys reloads and clears on teardown", () => {

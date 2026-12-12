@@ -146,7 +146,7 @@ test("a user who rebinds every surface chord sees the surface as user-owned", ()
     assert.equal(result.binds.filter(b => b.surface === "powerMenu").length, 0);
 });
 
-test("seeded copies of shipped defaults are not explicit user binds", () => {
+test("a matching entry in the supplied defaults ignores description edits", () => {
     assert.equal(P.explicitUserBinds(shipped, shipped).length, 0);
     const seeded = plain(shipped).map(bind => Object.assign(bind, {description: "edited text"}));
     assert.equal(P.explicitUserBinds(seeded, shipped).length, 0);

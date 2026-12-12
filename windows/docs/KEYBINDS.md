@@ -19,20 +19,20 @@ Defaults are staged from `defaults/windows/keybinds.json`. Production seeds `con
 
 ## Extending vs replacing defaults
 
-If you want to keep the default bindings and only override or add a few keys, set `"extends": "defaults"` at the top of your user `keybinds.json`:
+First launch copies the full default list into your profile. Without `"extends": "defaults"`, the backend treats these entries as yours, even if you never edit them. To inherit defaults instead, back up the file and replace the copied list with just your additions and overrides. For example:
 
 ```json
 {
     "extends": "defaults",
     "binds": [
         {
-            "keys": "Super+Space",
+            "keys": "Ctrl+Alt+F9",
             "action": "global",
             "name": "caelestia:launcher",
             "description": "Toggle launcher"
         },
         {
-            "keys": "Super+Q",
+            "keys": "Ctrl+Alt+F10",
             "action": "dispatch",
             "dispatch": "closewindow",
             "description": "Close focused window"
@@ -41,7 +41,9 @@ If you want to keep the default bindings and only override or add a few keys, se
 }
 ```
 
-If you omit `"extends": "defaults"`, your `"binds"` array replaces the default table (except newly introduced default `"global"` binds marked with `"since"` whose key combo and shortcut name are not yet taken in your file).
+Entries without `"base"` append to the inherited list. Do not keep the full copy when adding `"extends"`. To remap an inherited key, use its default identity, for example `{"base":"global:caelestia:mediaToggle@XF86AudioPlay","keys":"Ctrl+Alt+F11"}`. The remap is yours, even if you specify the original key.
+
+Without `"extends": "defaults"`, your `"binds"` array replaces the default table. The backend can still add newly introduced global shortcuts and named commands marked with `"since"` if neither their chord nor their name is taken in the same submap.
 
 ---
 
@@ -107,11 +109,22 @@ Available Caelestia global shortcut names:
 | `caelestia:mediaToggle` | Play/pause active GSMTC media player | `services/Players.qml` |
 | `caelestia:mediaPrev` | Previous track | `services/Players.qml` |
 | `caelestia:mediaNext` | Next track | `services/Players.qml` |
-| `caelestia:mediaStop` | Stop playback (note: GSMTC has no native stop command) | `services/Players.qml` |
+| `caelestia:mediaStop` | Registered for compatibility. The Windows player adapter does not support Stop. | `services/Players.qml` |
+| `caelestia:volumeUp` | Raise the default output volume | `services/Audio.qml` |
+| `caelestia:volumeDown` | Lower the default output volume | `services/Audio.qml` |
+| `caelestia:volumeMute` | Toggle mute on the default output | `services/Audio.qml` |
 | `caelestia:brightnessUp` | Increase monitor brightness | `services/Brightness.qml` |
 | `caelestia:brightnessDown` | Decrease monitor brightness | `services/Brightness.qml` |
 
-All handlers in the table are staged in production, plus `caelestia:volumeUp`, `caelestia:volumeDown`, and `caelestia:volumeMute` from the audio adapter. Service actions retain their control gates. Production targets the focused monitor; bounded previews target their selected screen.
+Service actions require their controls to be enabled. Production targets the focused monitor; bounded previews target their selected screen.
+
+### Hardware media key fallback
+
+On backends with shortcut policy support, Caelestia releases only the seven inherited `XF86Audio*` defaults in the [default keys table](#shipped-default-keys) when it cannot perform the corresponding action. Windows or another application can then handle that key. This does not guarantee that anything will respond.
+
+Play/pause, Next and Previous depend on the active player's controls. Stop stays released. Mute requires a controllable default output. Volume Up and Down also require a finite volume reading and a positive, finite volume step. Caelestia reclaims each inherited key when its action becomes available.
+
+This fallback does not affect the first-launch copy, explicit overrides, added shortcuts or combinations such as `Ctrl+Super+Space` and `Super+Shift+M`. Those bindings can still consume a key when the action is unavailable. To use fallback, [inherit the defaults](#extending-vs-replacing-defaults) and leave the hardware keys you want managed unmodified. Older backends keep their existing routing.
 
 ### Screenshots and recording
 

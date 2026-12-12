@@ -575,7 +575,7 @@ See [the complete tiling schema](../services/tiling/README.md).
 }
 ```
 
-   Every bind in `keybinds.json` is captured globally across all applications
+   The `dispatch` bindings above apply globally across all applications
    while the shell runs, even when tiling is off, the focused window is
    floating or excluded, or a `layoutmsg` does not apply to the active layout.
    Captured chords are consumed by the shell with no automatic passthrough to
@@ -856,7 +856,9 @@ Run the installed `Start-Caelestia.ps1 -Command State` and use each `windows[].s
 
 On Linux, Caelestia relies on Hyprland's `hyprland.conf` / `keybinds.lua` to bind keys to `global` shortcuts and `hyprctl dispatch`. On Windows, `shell.json` does not store keybinds; instead, the Quickshell backend runs its own `HotkeyManager` (`Quickshell.Windows.Hotkeys`), which reads defaults from `defaults/windows/keybinds.json` and your personal overrides from `%LOCALAPPDATA%\caelestia-windows\config\keybinds.json`.
 
-The following table comes from the merged `defaults/windows/keybinds.json`. Window/tiling/workspace dispatch chords are not assigned by default. `caelestia:nexus` and `caelestia:clipboard` are registered but intentionally unbound; add your own `global` binds for them (see [KEYBINDS.md](KEYBINDS.md#1-global--trigger-a-caelestia-customshortcut)). Binding `Super+V` to the clipboard replaces Windows' Win+V panel for that chord.
+The following table lists common shipped shortcuts. Window/tiling/workspace dispatch chords are not assigned by default. `caelestia:nexus` and `caelestia:clipboard` are registered but intentionally unbound; add your own `global` binds for them (see [KEYBINDS.md](KEYBINDS.md#1-global--trigger-a-caelestia-customshortcut)). Binding `Super+V` to the clipboard replaces Windows' Win+V panel for that chord.
+
+The first-launch copy of `keybinds.json` counts as your own bindings. [Hardware media key fallback](KEYBINDS.md#hardware-media-key-fallback) applies only to inherited defaults. When a control is unavailable, Caelestia releases its inherited hardware key, but keeps explicit bindings and keyboard combinations. The Windows player adapter does not support Stop.
 
 | Action | Default keys | Target |
 | --- | --- | --- |
