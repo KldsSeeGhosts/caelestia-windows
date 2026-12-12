@@ -1,6 +1,6 @@
 import QtQuick
 import Quickshell.Windows
-import qs.services
+import qs.services as Services
 
 // Loaded by URL only after CAELESTIA_WINDOWS_TILING=observe|interactive.
 // Referencing the Quickshell.Windows `Tiling` singleton constructs
@@ -170,12 +170,12 @@ QtObject {
     readonly property Binding _activeBorder: Binding {
         target: Tiling
         property: "activeBorderColour"
-        value: root.blend(Colours.current.m3primary, Colours.current.m3surface, 230 / 255)
+        value: root.blend(Services.Colours.current.m3primary, Services.Colours.current.m3surface, 230 / 255)
     }
     readonly property Binding _inactiveBorder: Binding {
         target: Tiling
         property: "inactiveBorderColour"
-        value: root.blend(Colours.current.m3onSurfaceVariant, Colours.current.m3surface, 17 / 255)
+        value: root.blend(Services.Colours.current.m3onSurfaceVariant, Services.Colours.current.m3surface, 17 / 255)
     }
 
     // Use accepted native state, including after a stale lease rejects a write.
