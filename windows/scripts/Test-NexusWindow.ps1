@@ -1,10 +1,11 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$QtPrefix, [Parameter(Mandatory)][string]$BuildRoot, [string]$ScreenshotPath, [string]$WifiScreenshotDir)
+param([Parameter(Mandatory)][string]$QtPrefix, [Parameter(Mandatory)][string]$BuildRoot, [string]$ScreenshotPath, [string]$WifiScreenshotDir, [string]$LayoutScreenshotPath)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Caelestia-QmlFixture.ps1"
 $result = Invoke-QmlFixture -QtPrefix $QtPrefix -BuildRoot $BuildRoot -Name nexus-window -ShellFixture -UseQuickshell `
     -Sources @('windows/tests/NexusWindowTest.qml') -FixtureFile 'windows/tests/NexusWindowTest.qml' `
-    -Marker CAELESTIA_NEXUS_WINDOW -MinimumAssertions 12 -TimeoutMs 30000
+    -Marker CAELESTIA_NEXUS_WINDOW -MinimumAssertions 38 -TimeoutMs 30000 `
+    -Environment @{ CAELESTIA_NEXUS_CAPTURE = $LayoutScreenshotPath; QT_QPA_FONTDIR = "$env:SystemRoot\Fonts" }
 $result | ConvertTo-Json -Depth 8
 if (-not $result.passed) { throw "Nexus window fixture failed. See $($result.stderr)." }
 # Bar popout Open settings routing into Nexus (Network, Connected devices, Audio).

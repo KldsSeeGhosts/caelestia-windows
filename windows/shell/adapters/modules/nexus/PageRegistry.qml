@@ -11,13 +11,13 @@ QtObject {
         {
             label: Tr.tr("Wallpaper & style"),
             icon: "palette",
-            description: Tr.tr("Wallpaper, fonts, colours"),
+            description: Tr.tr("Wallpaper, colours, theme"),
             category: "appearance",
             searchSubPages: [
                 { label: Tr.tr("Wallpaper"), keywords: Tr.tr("Background images"), path: [1] },
                 { label: Tr.tr("Wallpaper displays"), keywords: Tr.tr("Monitor per-display background target"), path: [] },
                 { label: Tr.tr("Wallpaper Engine"), keywords: Tr.tr("Desktop playback integration toggle status"), path: [] },
-                { label: Tr.tr("Colours"), keywords: Tr.tr("Color scheme"), path: [3] }
+                { label: Tr.tr("Colours"), keywords: Tr.tr("Color scheme theme"), path: [] }
             ]
         },
 
@@ -70,7 +70,7 @@ QtObject {
         {
             label: Tr.tr("Plugins"),
             icon: "extension",
-            description: Tr.tr("Manage plugins"),
+            hidden: true, // Keep the reserved page index until a plugin manager exists.
             category: "system"
         },
 
@@ -98,7 +98,10 @@ QtObject {
             label: Tr.tr("Window management"),
             icon: "view_quilt",
             description: Tr.tr("Tiling, layouts, gaps, focus"),
-            category: "shell"
+            category: "shell",
+            searchSubPages: [
+                { label: Tr.tr("Tiling layout"), keywords: Tr.tr("Dwindle Master Scrolling columns"), path: [] }
+            ]
         },
         {
             label: Tr.tr("Apps"),
@@ -112,7 +115,7 @@ QtObject {
         {
             label: Tr.tr("Services"),
             icon: "build",
-            description: Tr.tr("Poll intervals, lyrics backend"),
+            description: Tr.tr("Notifications, media, Windows session"),
             category: "shell",
             searchSubPages: [
                 { label: Tr.tr("Notifications"), keywords: Tr.tr("Alerts"), path: [1] }
@@ -121,7 +124,7 @@ QtObject {
         {
             label: Tr.tr("Language & region"),
             icon: "globe",
-            description: Tr.tr("UI language, weather location, display units"),
+            description: Tr.tr("Language, units, time format"),
             category: "shell"
         },
 

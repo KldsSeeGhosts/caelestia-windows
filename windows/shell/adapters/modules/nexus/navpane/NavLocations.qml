@@ -23,6 +23,8 @@ VerticalFadeFlickable {
         const matches = [];
         for (let i = 0; i < PageRegistry.pages.length; ++i) {
             const page = PageRegistry.pages[i];
+            if (page.hidden)
+                continue;
             if (!term || (page.label + " " + page.description).toLocaleLowerCase().includes(term))
                 matches.push({ pageIndex: i, path: [], label: page.label, description: page.description, icon: page.icon, category: page.category, noFill: page.noFill });
             if (term) {

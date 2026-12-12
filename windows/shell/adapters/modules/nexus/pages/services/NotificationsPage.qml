@@ -84,7 +84,6 @@ PageBase {
         SelectRow {
             first: true
             label: Tr.tr("Show in fullscreen")
-            subtext: Tr.tr("Whether notifications appear over fullscreen apps")
             menuItems: root.notifFullscreenItems
             active: root.notifFullscreenItems[GlobalConfig.notifs.fullscreen]
             onSelected: item => GlobalConfig.notifs.fullscreen = root.notifFullscreenItems.indexOf(item)
@@ -99,7 +98,6 @@ PageBase {
 
         ToggleRow {
             text: Tr.tr("Open expanded")
-            subtext: Tr.tr("Show notifications expanded by default")
             checked: GlobalConfig.notifs.openExpanded
             onToggled: GlobalConfig.notifs.openExpanded = checked
         }
@@ -107,7 +105,7 @@ PageBase {
         StepperRow {
             label: Tr.tr("Default timeout")
             // TRANSLATORS: ms is the millisecond unit, leave it untranslated
-            subtext: Tr.tr("Time before a notification dismisses (ms)")
+            subtext: Tr.tr("Milliseconds")
             value: GlobalConfig.notifs.defaultExpireTimeout
             from: 1000
             to: 60000
@@ -118,7 +116,7 @@ PageBase {
         StepperRow {
             last: true
             label: Tr.tr("Group preview count")
-            subtext: Tr.tr("Notifications shown per group before collapsing")
+            subtext: Tr.tr("Per group before collapse")
             value: GlobalConfig.notifs.groupPreviewNum
             from: 1
             to: 10
@@ -134,7 +132,6 @@ PageBase {
         SelectRow {
             first: true
             label: Tr.tr("Show in fullscreen")
-            subtext: Tr.tr("Whether toasts appear over fullscreen apps")
             menuItems: root.toastFullscreenItems
             active: root.toastFullscreenItems[Math.max(0, root.toastFullscreenValues.indexOf(GlobalConfig.utilities.toasts.fullscreen))]
             onSelected: item => GlobalConfig.utilities.toasts.fullscreen = root.toastFullscreenValues[root.toastFullscreenItems.indexOf(item)]
@@ -143,7 +140,6 @@ PageBase {
         StepperRow {
             last: true
             label: Tr.tr("Visible toasts")
-            subtext: Tr.tr("Maximum number of toasts shown at once")
             value: GlobalConfig.utilities.maxToasts
             from: 1
             to: 10

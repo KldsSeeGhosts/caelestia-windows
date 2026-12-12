@@ -19,30 +19,17 @@ PageBase {
 
         ToggleRow {
             first: true
-            text: Tr.trCtx("Compact", "taskbar active window layout")
-            checked: Config.bar.activeWindow.compact
-            onToggled: GlobalConfig.bar.activeWindow.compact = checked
-        }
-
-        ToggleRow {
-            text: Tr.trCtx("Inverted", "taskbar active window: swap the title and class order")
-            checked: Config.bar.activeWindow.inverted
-            onToggled: GlobalConfig.bar.activeWindow.inverted = checked
-        }
-
-        ToggleRow {
-            text: Tr.tr("Show on hover")
-            subtext: Tr.tr("Only show the active window title while hovering")
-            checked: Config.bar.activeWindow.showOnHover
-            onToggled: GlobalConfig.bar.activeWindow.showOnHover = checked
-        }
-
-        ToggleRow {
             last: true
-            text: Tr.tr("Popout on hover")
-            subtext: Tr.tr("Show a window details popout when hovering")
-            checked: Config.bar.popouts.activeWindow
-            onToggled: GlobalConfig.bar.popouts.activeWindow = checked
+            text: Tr.tr("Show app previews on hover")
+            subtext: Tr.tr("Right-click an app to pin its preview")
+            checked: Config.bar.popouts.activeWindow && Config.bar.activeWindow.showOnHover
+            onToggled: {
+                // Bar.handleHover requires both keys. Right-click is independent.
+                const show = checked;
+                GlobalConfig.bar.activeWindow.showOnHover = show;
+                if (show)
+                    GlobalConfig.bar.popouts.activeWindow = true;
+            }
         }
     }
 }

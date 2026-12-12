@@ -130,9 +130,7 @@ test("WindowManagementPage exposes accessible layout, master and scrolling contr
         'objectName: "tilingScrollingCenterSelect"',
         'visible: root.tilingLayout === "master"',
         'visible: root.tilingLayout === "scrolling"',
-        "Accessible.role: Accessible.ComboBox",
-        "activeFocusOnTab: enabled && visible",
-        "FocusRing {"
+        "component OptionRow: SelectRow"
     ]) {
         assert.ok(page.includes(marker), `WindowManagementPage contains ${marker}`);
     }

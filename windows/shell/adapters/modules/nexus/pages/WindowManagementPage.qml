@@ -17,77 +17,16 @@ import "ElevatedHelperLogic.js" as ElevatedHelperLogic
 PageBase {
     id: root
 
-    component AccessibleSelectRow: SelectRow {
-        id: selectRow
-
+    component OptionRow: SelectRow {
         property var optionValues: []
         property string currentValue: ""
         signal optionSelected(value: string)
 
-        readonly property int currentIndex: Math.max(0, optionValues.indexOf(currentValue))
-
-        function step(delta: int): void {
-            if (!enabled || optionValues.length === 0)
-                return;
-            const next = (currentIndex + delta + optionValues.length) % optionValues.length;
-            optionSelected(optionValues[next]);
-        }
-
-        opacity: enabled ? 1 : 0.38
-        active: menuItems[currentIndex] ?? null
-        activeFocusOnTab: enabled && visible
-        Accessible.role: Accessible.ComboBox
-        Accessible.name: label
-        Accessible.description: (active?.text ?? "") + (subtext ? ", " + subtext : "")
-        Accessible.focusable: enabled && visible
-        Accessible.onPressAction: step(1)
-
+        active: menuItems[Math.max(0, optionValues.indexOf(currentValue))] ?? null
         onSelected: item => {
             const index = menuItems.indexOf(item);
             if (index >= 0 && index < optionValues.length)
                 optionSelected(optionValues[index]);
-            // Menu.onClicked assigns active directly; restore the binding so
-            // external shell.json reloads keep the displayed item in sync.
-            active = Qt.binding(() => menuItems[currentIndex] ?? null);
-        }
-
-        Keys.onPressed: event => {
-            if (!enabled)
-                return;
-            switch (event.key) {
-            case Qt.Key_Left:
-            case Qt.Key_Up:
-                step(-1);
-                break;
-            case Qt.Key_Right:
-            case Qt.Key_Down:
-            case Qt.Key_Space:
-            case Qt.Key_Return:
-            case Qt.Key_Enter:
-                if (!event.isAutoRepeat || event.key === Qt.Key_Left || event.key === Qt.Key_Right
-                        || event.key === Qt.Key_Up || event.key === Qt.Key_Down)
-                    step(1);
-                break;
-            case Qt.Key_Home:
-                if (optionValues.length > 0)
-                    optionSelected(optionValues[0]);
-                break;
-            case Qt.Key_End:
-                if (optionValues.length > 0)
-                    optionSelected(optionValues[optionValues.length - 1]);
-                break;
-            default:
-                return;
-            }
-            event.accepted = true;
-        }
-
-        FocusRing {
-            showing: selectRow.activeFocus && selectRow.enabled
-            topLeftRadius: selectRow.topLeftRadius
-            topRightRadius: selectRow.topRightRadius
-            bottomLeftRadius: selectRow.bottomLeftRadius
-            bottomRightRadius: selectRow.bottomRightRadius
         }
     }
 
@@ -191,7 +130,7 @@ PageBase {
             return Tr.tr("Main window beside a stack");
         if (layout === "scrolling")
             return Tr.tr("Horizontal strip of columns");
-        return Tr.tr("Alternating binary splits");
+        return Tr.tr("Split windows horizontally and vertically");
     }
 
     readonly property var tilingConfig: GlobalConfig.windows?.tiling
@@ -336,26 +275,25 @@ PageBase {
         ToggleRow {
             objectName: "tilingEnabledToggle"
             first: true
-            text: Tr.tr("Tiling")
-            subtext: Tr.tr("Turn the window tiler on")
+            text: Tr.tr("Enable tiling")
+            subtext: !root.tilingEnabled ? Tr.tr("Layout changes are saved while off") : ""
             checked: root.tilingEnabled
             onToggled: root.setWindowsOption("tiling", "enabled", checked)
         }
 
-        AccessibleSelectRow {
+        OptionRow {
             objectName: "tilingModeSelect"
             enabled: root.tilingEnabled
             label: Tr.tr("Mode")
-            subtext: Tr.tr("Interactive tiles only apps in the tiling list")
+            subtext: root.tilingInteractive ? Tr.tr("Tiles only listed apps") : Tr.tr("Observe does not move windows")
             menuItems: root.modeItems
             optionValues: root.modeValues
             currentValue: root.tilingMode
             onOptionSelected: value => root.setWindowsOption("tiling", "mode", value)
         }
 
-        AccessibleSelectRow {
+        OptionRow {
             objectName: "tilingLayoutSelect"
-            enabled: root.tilingEnabled
             label: Tr.tr("Layout")
             subtext: root.layoutSubtext(root.tilingLayout)
             menuItems: root.layoutItems
@@ -364,12 +302,10 @@ PageBase {
             onOptionSelected: value => root.setWindowsOption("tiling", "layout", value)
         }
 
-        AccessibleSelectRow {
+        OptionRow {
             objectName: "tilingMasterOrientationSelect"
             visible: root.tilingLayout === "master"
-            enabled: root.tilingEnabled
             label: Tr.tr("Master side")
-            subtext: Tr.tr("Side for the main window")
             menuItems: root.masterOrientationItems
             optionValues: root.masterOrientationValues
             currentValue: root.masterOrientation
@@ -379,7 +315,6 @@ PageBase {
         StepperRow {
             objectName: "tilingMasterFactorStepper"
             visible: root.tilingLayout === "master"
-            enabled: root.tilingEnabled
             label: Tr.tr("Master size")
             subtext: Tr.tr("Share of screen for the main window (%)")
             value: Math.round(root.masterFactor * 100)
@@ -392,7 +327,6 @@ PageBase {
         StepperRow {
             objectName: "tilingScrollingColumnWidthStepper"
             visible: root.tilingLayout === "scrolling"
-            enabled: root.tilingEnabled
             label: Tr.tr("Column width")
             subtext: Tr.tr("Default width for new columns (%)")
             value: Math.round(root.scrollingColumnWidth * 100)
@@ -402,10 +336,9 @@ PageBase {
             onMoved: v => root.setWindowsOption("tiling", "scrollingColumnWidth", Math.round(v) / 100)
         }
 
-        AccessibleSelectRow {
+        OptionRow {
             objectName: "tilingScrollingCenterSelect"
             visible: root.tilingLayout === "scrolling"
-            enabled: root.tilingEnabled
             label: Tr.tr("Column centering")
             subtext: Tr.tr("When the strip centers the focused column")
             menuItems: root.scrollingCenterItems
@@ -416,7 +349,7 @@ PageBase {
 
         InfoRow {
             label: Tr.tr("Tiling list")
-            subtext: Tr.tr("Apps matched by include rules. Edit in shell.json")
+            subtext: Tr.tr("Edit windows.tiling.include in shell.json")
             value: {
                 const include = GlobalConfig.windows?.tiling?.include;
                 // A QVariantList from GlobalConfig fails Array.isArray, so copy it first.
@@ -426,9 +359,7 @@ PageBase {
 
         ToggleRow {
             last: true
-            disabled: !root.tilingEnabled
-            text: Tr.tr("Border colours")
-            subtext: Tr.tr("Colour window borders by focus")
+            text: Tr.tr("Colour borders by focus")
             checked: root.borderColours
             onToggled: root.setWindowsOption("tiling", "borderColours", checked)
         }
@@ -447,7 +378,7 @@ PageBase {
             objectName: "tilingShortcutPresetToggle"
             first: true
             text: Tr.tr("Tiling shortcut preset")
-            subtext: Tr.tr("Apply the free chords below while Scrolling tiling is active")
+            subtext: Tr.tr("Use free shortcuts in interactive Scrolling mode")
             checked: WindowsSurfaces.tilingActivation
             onToggled: WindowsSurfaces.setTilingActivate(checked)
         }
@@ -475,8 +406,17 @@ PageBase {
             }
         }
 
+        RowButton {
+            id: shortcutDetails
+            property bool expanded: false
+            visible: WindowsTilingShortcuts.entries.length > 0
+            last: !expanded
+            text: expanded ? Tr.tr("Hide shortcuts") : Tr.tr("Show shortcuts")
+            onClicked: expanded = !expanded
+        }
+
         Repeater {
-            model: WindowsTilingShortcuts.entries
+            model: shortcutDetails.expanded ? WindowsTilingShortcuts.entries : []
 
             InfoRow {
                 required property var modelData
@@ -497,9 +437,8 @@ PageBase {
 
         StepperRow {
             first: true
-            enabled: root.tilingEnabled
             label: Tr.tr("Inner gap")
-            subtext: Tr.tr("Space around each window; two windows get double (px)")
+            subtext: Tr.tr("Per window, doubled between tiles (px)")
             value: GlobalConfig.windows?.tiling?.gapsIn ?? 5
             from: 0
             to: 100
@@ -508,9 +447,8 @@ PageBase {
         }
 
         StepperRow {
-            enabled: root.tilingEnabled
             label: Tr.tr("Outer gap")
-            subtext: Tr.tr("Space between windows and the screen edge (px)")
+            subtext: Tr.tr("Screen edge (px)")
             value: GlobalConfig.windows?.tiling?.gapsOut ?? 10
             from: 0
             to: 100
@@ -520,9 +458,8 @@ PageBase {
 
         StepperRow {
             last: true
-            enabled: root.tilingEnabled
             label: Tr.tr("Single window gap")
-            subtext: Tr.tr("Edge space when only one window is tiled (px)")
+            subtext: Tr.tr("Screen edge for one tile (px)")
             value: GlobalConfig.windows?.tiling?.singleWindowGapsOut ?? 20
             from: 0
             to: 100
@@ -538,7 +475,6 @@ PageBase {
         ToggleRow {
             first: true
             text: Tr.tr("Focus follows mouse")
-            subtext: Tr.tr("Focus the window under the pointer")
             checked: root.focusEnabled
             onToggled: root.setWindowsOption("focusFollowsMouse", "enabled", checked)
         }
@@ -558,7 +494,6 @@ PageBase {
             last: true
             disabled: !root.focusEnabled
             text: Tr.tr("Raise on focus")
-            subtext: Tr.tr("Bring the focused window to the front")
             checked: GlobalConfig.windows?.focusFollowsMouse?.raise ?? false
             onToggled: root.setWindowsOption("focusFollowsMouse", "raise", checked)
         }
