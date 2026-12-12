@@ -169,6 +169,10 @@ try {
         Set-SourceQtReview $reference $referenceApp $qtReview $recipe.qtServicing $toolchain
     }
     Assert-SourceToolchain $toolchain $reference.toolchain
+    $servicedCrates = @()
+    if ($recipe.PSObject.Properties['cargoServicing']) {
+        $servicedCrates = @(Set-SourceCargoReview $reference $referenceApp $recipe.cargoServicing)
+    }
     Assert-SourceCargoCoverage $cargo $reference.archives
     $supplierRoot = Join-Path $OutputDirectory 'supplier-source'
     $projectRoot = Join-Path $OutputDirectory 'project-source'
@@ -183,7 +187,7 @@ try {
         if ($archiveLookup.ContainsKey($archive.path)) { throw 'Duplicate supplier archive rule.' }
         $cacheFile = Join-Path $CacheDirectory $archive.sha256
         $reviewedQtArchive = $recipe.PSObject.Properties['qtServicing'] -and $archive.path -clike 'sources/qt/*'
-        if (-not $reviewedQtArchive -and
+        if (-not $reviewedQtArchive -and $archive.path -cnotin $servicedCrates -and
             -not (Test-Path -LiteralPath $cacheFile) -and -not $FetchSuppliersFromOrigin -and
             @($reference.archives | Where-Object path -CEQ $archive.path).Count) {
             Copy-SourceZipEntry $supplierZip $archive.path $cacheFile $archive.sha256
