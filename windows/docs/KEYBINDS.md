@@ -375,7 +375,7 @@ Sends a Hyprland-style dispatcher string to the Windows backend:
 }
 ```
 
-Hotkey `dispatch` actions invoke the backend `Hyprland.dispatch` directly, bypassing the QML HyprService allowlist. No dispatch bindings are shipped by default. Add them only after configuring the intended workspace/tiling behavior, either by appending entries to the first-launch seeded `config/keybinds.json` `"binds"` array or by using `"extends": "defaults"` (entries without `"base"` append and do not replace default chords; avoid OS, reserved, and shipped default chords such as `Super+L`, `Super+H`, and `Super+K`).
+Hotkey `dispatch` actions invoke the backend `Hyprland.dispatch` directly, bypassing the QML HyprService allowlist. No dispatch bindings are shipped by default. Add them only after configuring the intended workspace/tiling behavior, either by appending entries to the first-launch seeded `config/keybinds.json` `"binds"` array or by replacing the file with `"extends": "defaults"` plus only your additions (migrating any prior edits with `"base"`). Note that entries in a full seeded file without `"extends": "defaults"` are treated as user-owned rather than inherited defaults, whereas `"extends": "defaults"` restores inherited default ownership on un-overridden shipped binds (affecting future default updates and runtime surface-policy releases); do not add `"extends": "defaults"` on top of the full copied default list, because entries without `"base"` append and do not replace default chords. Avoid OS, reserved, and shipped default chords such as `Super+L`, `Super+H`, and `Super+K`.
 
 Every `dispatch` bind is captured globally across all applications while the shell runs, even when tiling is disabled, the focused window is floating or excluded, or a `layoutmsg` does not apply to the active layout. Captured chords are consumed by the shell with no automatic passthrough to the focused application. The following backend dispatchers exist:
 
@@ -394,9 +394,9 @@ Every `dispatch` bind is captured globally across all applications while the she
 | `resizeactive exact <width> <height>` | Set the size, using the monitor size for `%` values; a `0` axis keeps its current size |
 | `closewindow` / `killactive` | Close active window (`WM_CLOSE`) |
 | `togglefloating` | Float or retile the active window |
-| `fullscreen` | Toggle fullscreen (`0`) or maximize (`1`); in `scrolling` layout, `fullscreen 1` toggles full column width instead of Win32 maximize |
-| `movefocus l` / `r` / `u` / `d` | Move focus to the tiled neighbor on the left, right, top, or bottom; in `scrolling`, moves across columns/rows without wrapping and falls through to adjacent monitors at strip edges |
-| `movewindow l` / `r` / `u` / `d` | Move or swap the active tiled window in the given direction; in `scrolling`, swaps rows (`u`/`d`), pops a stacked window into a new column (`l`/`r`), or swaps single-window columns (moving across monitors at strip edges) |
+| `fullscreen` | Toggle fullscreen (`0`) or maximize (`1`); on a tiled `scrolling` window, `fullscreen 1` toggles full column width instead, and otherwise (in `dwindle`/`master`, on floating or excluded windows, or with tiling off) toggles Win32 maximize |
+| `movefocus l` / `r` / `u` / `d` | Move focus to the tiled neighbor on the left, right, top, or bottom; in `scrolling`, moves across columns/rows without wrapping and falls through to adjacent monitors at strip edges (falls back to directional focus across visible windows when tiling is inactive or no tiled neighbor exists) |
+| `movewindow l` / `r` / `u` / `d` | Move or swap the active tiled window in the given direction; in `scrolling`, swaps rows (`u`/`d`), pops a stacked window into a new column (`l`/`r`), or swaps single-window columns (moving across monitors at strip edges; falls back to Windows Snap when tiling is inactive) |
 | `swapwindow l` / `r` / `u` / `d` | Swap the active tiled window with its neighbor (keeps column positions/widths in `scrolling`) |
 | `togglesplit` | Toggle split direction (`dwindle` layout) |
 | `splitratio +0.1` / `-0.1` | Adjust split ratio, master factor, or scrolling column width; `layoutmsg splitratio [exact] <value>` is equivalent |

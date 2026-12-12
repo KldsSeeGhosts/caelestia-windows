@@ -534,14 +534,24 @@ See [the complete tiling schema](../services/tiling/README.md).
      columns from the keyboard, add opt-in `"action": "dispatch"` entries to
      `%LOCALAPPDATA%\caelestia-windows\config\keybinds.json`. First launch
      seeds `config/keybinds.json` with a full copy of the default `"binds"`
-     array (without `"extends": "defaults"`). To preserve your existing
-     bindings, append the new entries inside that `"binds"` array, or replace
-     the file with `"extends": "defaults"` plus only your additions as shown
-     below. Replacing the file with a short `"binds"` array and no `"extends":
-     "defaults"` overwrites the shipped defaults (except future `"since"`
-     defaults that do not collide). With `"extends": "defaults"`, entries
-     without `"base"` append rather than replace, so reusing a default chord
-     fires both actions unless you remap or disable the default entry.
+     array (without `"extends": "defaults"`). Entries in a file without
+     `"extends": "defaults"` have no inherited default identity, so the backend
+     treats the copied defaults as user-owned rather than inherited defaults
+     (future default updates other than non-colliding `"since"` entries and
+     runtime surface-policy releases do not govern them). To preserve your
+     existing bindings, either append the new entries inside that seeded
+     `"binds"` array, or replace the file with `"extends": "defaults"` plus
+     only your additions as shown below (migrating any prior edits to default
+     chords with `"base"`). Switching from a full seed to `"extends":
+     "defaults"` restores inherited default ownership on un-overridden shipped
+     entries, so future default updates and Windows surface-policy rules apply
+     to them. Do not add `"extends": "defaults"` on top of the full seeded
+     `"binds"` array without removing the copied defaults: entries without
+     `"base"` append rather than replace, duplicating every default bind as a
+     user-owned entry, and reusing a default chord fires both actions unless
+     you remap or disable the default entry. Replacing the file with a short
+     `"binds"` array and no `"extends": "defaults"` overwrites the shipped
+     defaults (except future `"since"` defaults that do not collide).
    - Avoid Windows OS, reserved, and shipped default chords such as `Super+L`
      (Windows Lock), `Super+H` (voice typing), and `Super+K`
      (`caelestia:showall`). The example below uses non-conflicting right-hand
@@ -560,7 +570,7 @@ See [the complete tiling schema](../services/tiling/README.md).
     { "keys": "Super+Backslash", "action": "dispatch", "dispatch": "layoutmsg promote", "description": "Pop window to its own column" },
     { "keys": "Super+Apostrophe", "action": "dispatch", "dispatch": "layoutmsg center", "description": "Center active column" },
     { "keys": "Super+Alt+BracketRight", "action": "dispatch", "dispatch": "layoutmsg colresize +conf", "description": "Cycle column width preset" },
-    { "keys": "Super+Alt+Backslash", "action": "dispatch", "dispatch": "fullscreen 1", "description": "Toggle full column width" }
+    { "keys": "Super+Alt+Backslash", "action": "dispatch", "dispatch": "fullscreen 1", "description": "Toggle full column width (or maximize outside Scrolling)" }
   ]
 }
 ```
@@ -569,7 +579,14 @@ See [the complete tiling schema](../services/tiling/README.md).
    while the shell runs, even when tiling is off, the focused window is
    floating or excluded, or a `layoutmsg` does not apply to the active layout.
    Captured chords are consumed by the shell with no automatic passthrough to
-   the focused application. Add `movefocus u`/`d` for rows inside a stacked
+   the focused application. Note also that several dispatchers above still act
+   outside `scrolling`: `fullscreen 1` toggles full column width only on a
+   tiled `scrolling` window and toggles Win32 maximize otherwise (in `dwindle`
+   or `master`, on floating or excluded windows, or with tiling off),
+   `layoutmsg movewindowto` falls back to `movewindow` outside `scrolling`,
+   `movefocus` falls back to directional focus across visible windows when
+   tiling has no neighbor or is off, and `movewindow` falls back to Windows
+   Snap when tiling is off. Add `movefocus u`/`d` for rows inside a stacked
    column, `layoutmsg focus l`/`r` if you want focus to wrap around the ends of
    the strip, `layoutmsg move -col`/`+col` to scroll by column, `layoutmsg
    swapcol l`/`r` to swap whole columns, `layoutmsg colresize -conf` to step
