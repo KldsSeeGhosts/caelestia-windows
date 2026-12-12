@@ -275,8 +275,8 @@ PageBase {
         ToggleRow {
             objectName: "tilingEnabledToggle"
             first: true
-            text: Tr.tr("Tiling")
-            subtext: Tr.tr("Choose a layout even when tiling is off")
+            text: Tr.tr("Enable tiling")
+            subtext: !root.tilingEnabled ? Tr.tr("Layout changes are saved while off") : ""
             checked: root.tilingEnabled
             onToggled: root.setWindowsOption("tiling", "enabled", checked)
         }
@@ -285,7 +285,7 @@ PageBase {
             objectName: "tilingModeSelect"
             enabled: root.tilingEnabled
             label: Tr.tr("Mode")
-            subtext: Tr.tr("Observe leaves windows in place. Interactive tiles listed apps.")
+            subtext: root.tilingInteractive ? Tr.tr("Tiles only listed apps") : Tr.tr("Observe does not move windows")
             menuItems: root.modeItems
             optionValues: root.modeValues
             currentValue: root.tilingMode
@@ -349,7 +349,7 @@ PageBase {
 
         InfoRow {
             label: Tr.tr("Tiling list")
-            subtext: Tr.tr("Apps matched by include rules. Edit in shell.json")
+            subtext: Tr.tr("Edit windows.tiling.include in shell.json")
             value: {
                 const include = GlobalConfig.windows?.tiling?.include;
                 // A QVariantList from GlobalConfig fails Array.isArray, so copy it first.
@@ -359,8 +359,7 @@ PageBase {
 
         ToggleRow {
             last: true
-            text: Tr.tr("Border colours")
-            subtext: Tr.tr("Colour window borders by focus")
+            text: Tr.tr("Colour borders by focus")
             checked: root.borderColours
             onToggled: root.setWindowsOption("tiling", "borderColours", checked)
         }
@@ -379,7 +378,7 @@ PageBase {
             objectName: "tilingShortcutPresetToggle"
             first: true
             text: Tr.tr("Tiling shortcut preset")
-            subtext: Tr.tr("Apply the free chords below while Scrolling tiling is active")
+            subtext: Tr.tr("Use free shortcuts in interactive Scrolling mode")
             checked: WindowsSurfaces.tilingActivation
             onToggled: WindowsSurfaces.setTilingActivate(checked)
         }
@@ -407,8 +406,17 @@ PageBase {
             }
         }
 
+        RowButton {
+            id: shortcutDetails
+            property bool expanded: false
+            visible: WindowsTilingShortcuts.entries.length > 0
+            last: !expanded
+            text: expanded ? Tr.tr("Hide shortcuts") : Tr.tr("Show shortcuts")
+            onClicked: expanded = !expanded
+        }
+
         Repeater {
-            model: WindowsTilingShortcuts.entries
+            model: shortcutDetails.expanded ? WindowsTilingShortcuts.entries : []
 
             InfoRow {
                 required property var modelData
@@ -430,7 +438,7 @@ PageBase {
         StepperRow {
             first: true
             label: Tr.tr("Inner gap")
-            subtext: Tr.tr("Space around each window; two windows get double (px)")
+            subtext: Tr.tr("Per window, doubled between tiles (px)")
             value: GlobalConfig.windows?.tiling?.gapsIn ?? 5
             from: 0
             to: 100
@@ -440,7 +448,7 @@ PageBase {
 
         StepperRow {
             label: Tr.tr("Outer gap")
-            subtext: Tr.tr("Space between windows and the screen edge (px)")
+            subtext: Tr.tr("Screen edge (px)")
             value: GlobalConfig.windows?.tiling?.gapsOut ?? 10
             from: 0
             to: 100
@@ -451,7 +459,7 @@ PageBase {
         StepperRow {
             last: true
             label: Tr.tr("Single window gap")
-            subtext: Tr.tr("Edge space when only one window is tiled (px)")
+            subtext: Tr.tr("Screen edge for one tile (px)")
             value: GlobalConfig.windows?.tiling?.singleWindowGapsOut ?? 20
             from: 0
             to: 100
@@ -467,7 +475,6 @@ PageBase {
         ToggleRow {
             first: true
             text: Tr.tr("Focus follows mouse")
-            subtext: Tr.tr("Focus the window under the pointer")
             checked: root.focusEnabled
             onToggled: root.setWindowsOption("focusFollowsMouse", "enabled", checked)
         }
@@ -487,7 +494,6 @@ PageBase {
             last: true
             disabled: !root.focusEnabled
             text: Tr.tr("Raise on focus")
-            subtext: Tr.tr("Bring the focused window to the front")
             checked: GlobalConfig.windows?.focusFollowsMouse?.raise ?? false
             onToggled: root.setWindowsOption("focusFollowsMouse", "raise", checked)
         }

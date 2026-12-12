@@ -43,7 +43,7 @@ PageBase {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.margins: Tokens.padding.large
 
-                text: Tr.tr("Windows asks for a Wi-Fi password in its own secure prompt. This shell connects to saved or open networks directly and hands a new protected network to Windows Settings, so no password is ever typed here.")
+                text: Tr.tr("Connect to saved or open networks here. Only enter Wi-Fi passwords in Windows Settings.")
                 color: Colours.palette.m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap

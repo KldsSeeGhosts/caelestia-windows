@@ -39,38 +39,16 @@ PageBase {
         width: root.cappedWidth
         spacing: Tokens.spacing.extraSmall / 2
 
-        // Default applications
-        SectionHeader {
-            first: true
-            text: Tr.tr("Default applications")
-        }
-
-        InfoRow {
-            first: true
-            last: true
-            icon: "open_in_new"
-            label: Tr.tr("Windows default apps")
-            subtext: Tr.tr("Windows maps protocols and file types to apps itself")
-            value: ""
-        }
-
-        // Library
-        SectionHeader {
-            text: Tr.trCtx("Library", "app library")
-        }
-
         NavRow {
             first: true
-            last: true
             icon: "apps"
             text: Tr.tr("All apps")
-            subtext: Apps.enabled ? Tr.tr("Browse installed apps, set favourites and hidden") : Apps.reason
+            subtext: Apps.enabled ? Tr.tr("Choose favourites or hide apps") : Apps.reason
             disabled: !Apps.enabled
             onClicked: root.nState.openSubPage(1)
         }
 
         NavRow {
-            first: true
             last: true
             icon: "settings"
             text: Tr.tr("Open Windows default apps")

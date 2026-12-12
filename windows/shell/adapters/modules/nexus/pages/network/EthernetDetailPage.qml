@@ -61,7 +61,7 @@ PageBase {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.margins: Tokens.padding.large
 
-                text: Tr.tr("The Windows backend reports whether a wired connection is up. Adapter list, link speed, addresses and data usage are not exposed to the shell, and wired connect/disconnect is not available here. Use Windows Settings for wired configuration.")
+                text: Tr.tr("For wired connection details and setup, open Windows Settings.")
                 color: Colours.palette.m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap

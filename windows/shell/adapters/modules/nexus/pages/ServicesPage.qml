@@ -15,10 +15,10 @@ import qs.modules.nexus.common
 // Three controls are removed because the staged Windows graph has no consumer
 // for the behavior they configure (the native services behind them are excluded
 // from the portable build): the system-stats refresh, the Wi-Fi rescan interval
-// and the GPU selection. Two Linux-only pieces are replaced:
+// and the GPU selection. Media support differs too:
 //   * `Lyrics.preferredBackend` comes from the upstream Caelestia.Services
 //     module, which the portable Windows build excludes (windows/README.md), so
-//     the lyrics-backend select becomes an honest "unavailable" row;
+//     omit the lyrics backend;
 //   * the page keeps the default-player select, because the staged Players
 //     facade is backed by GSMTC and reports real identities.
 PageBase {
@@ -87,18 +87,12 @@ PageBase {
             }
         }
 
-        // Notifications
-        SectionHeader {
-            first: true
-            text: Tr.tr("Notifications")
-        }
-
         NavRow {
             first: true
             last: true
             icon: "notifications"
             text: Tr.tr("Notifications")
-            subtext: Tr.tr("Notifications, toasts, timeouts")
+            subtext: Tr.tr("Banners, toasts and timeouts")
             onClicked: root.nState.openSubPage(1)
         }
 
@@ -194,15 +188,14 @@ PageBase {
 
         // Polling
         SectionHeader {
-            text: Tr.tr("Polling")
+            text: Tr.tr("Media")
         }
 
         StepperRow {
             first: true
-            last: true
             label: Tr.tr("Media refresh")
             // TRANSLATORS: ms is the millisecond unit, leave it untranslated
-            subtext: Tr.tr("How often the media position updates (ms)")
+            subtext: Tr.tr("Position update interval (ms)")
             value: GlobalConfig.dashboard.mediaUpdateInterval
             from: 100
             to: 2000
@@ -210,30 +203,22 @@ PageBase {
             onMoved: v => GlobalConfig.dashboard.mediaUpdateInterval = v
         }
 
-        // Media & lyrics
-        SectionHeader {
-            text: Tr.tr("Media & lyrics")
-        }
-
-        // Upstream selects the synced-lyrics source here. The Windows build has
-        // no lyrics service (no Local/LRCLIB/NetEase backend is compiled or
-        // staged), so the row states that instead of offering a dead choice.
-        InfoRow {
-            first: true
-            label: Tr.tr("Lyrics backend")
-            subtext: Tr.trCtx("Unavailable", "lyrics service state")
-            value: ""
-        }
-
         SelectRow {
+            objectName: "defaultPlayerSelect"
+            MenuItem {
+                id: autoPlayer
+                text: Tr.trCtx("Auto", "default media player")
+                activeIcon: "music_note"
+            }
             last: true
             label: Tr.tr("Default player")
-            subtext: Tr.tr("Preferred media player when several are open")
-            menuItems: playerVariants.instances
-            active: menuItems.find(i => i.text === GlobalConfig.services.defaultPlayer) ?? null
+            subtext: Tr.tr("Open a media app to list it here")
+            menuItems: [autoPlayer, ...playerVariants.instances]
+            active: GlobalConfig.services.defaultPlayer
+                ? playerVariants.instances.find(i => i.text === GlobalConfig.services.defaultPlayer) ?? null : autoPlayer
             fallbackIcon: "music_note"
             fallbackText: GlobalConfig.services.defaultPlayer || Tr.trCtx("Auto", "default media player")
-            onSelected: item => GlobalConfig.services.defaultPlayer = item.text
+            onSelected: item => GlobalConfig.services.defaultPlayer = item === autoPlayer ? "" : item.text
         }
 
         // Input increments
@@ -244,7 +229,7 @@ PageBase {
         StepperRow {
             first: true
             label: Tr.tr("Volume step")
-            subtext: Tr.tr("Amount the volume changes per scroll (%)")
+            subtext: Tr.tr("Per scroll step (%)")
             value: Math.round(GlobalConfig.services.audioIncrement * 100)
             from: 1
             to: 50
@@ -254,7 +239,7 @@ PageBase {
 
         StepperRow {
             label: Tr.tr("Brightness step")
-            subtext: Tr.tr("Amount the brightness changes per scroll (%)")
+            subtext: Tr.tr("Per scroll step (%)")
             value: Math.round(GlobalConfig.services.brightnessIncrement * 100)
             from: 1
             to: 50
@@ -268,7 +253,7 @@ PageBase {
             subtext: Tr.tr("Upper limit for output volume (%)")
             value: Math.round(GlobalConfig.services.maxVolume * 100)
             from: 50
-            to: 200
+            to: 100
             stepSize: 5
             onMoved: v => GlobalConfig.services.maxVolume = v / 100
         }
@@ -282,7 +267,6 @@ PageBase {
             first: true
             // TRANSLATORS: bars of a spectrum analyser, not the taskbar
             label: Tr.tr("Visualiser bars")
-            subtext: Tr.tr("Number of bars in the audio visualisers")
             value: GlobalConfig.services.visualiserBars
             from: 10
             to: 120

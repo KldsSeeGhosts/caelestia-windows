@@ -462,7 +462,7 @@ Caelestia's Windows backend includes a native DWM tiler (`Quickshell.Windows.Til
 - `"master"`: Master-stack layout (`masterFactor`: `0.55`, range `0.05` to `0.95`; `masterOrientation`: `"left"`, `"right"`, `"top"`, `"bottom"`, `"center"`; `"center"` uses a left master visually until at least two stack windows are open).
 - `"scrolling"`: Niri/PaperWM-style horizontal scrolling strip (`scrollingColumnWidth`: `0.5`, range `0.1` to `1.0` for new columns; `scrollingCenter`: `"overflow"`, `"always"`, `"never"`).
 
-Tiling defaults off. Configure `windows.tiling` in `config/shell.json` or in Nexus under **Window management**:
+Tiling defaults off. You can save a layout, its options, gaps and border colours without enabling tiling. Configure `windows.tiling` in `config/shell.json` or in Nexus under **Window management**:
 
 ```json
 {
@@ -522,9 +522,9 @@ See [the complete tiling schema](../services/tiling/README.md).
    `windowinfo` IPC target). Interactive mode refuses to enable without at
    least one valid include selector.
 2. **Switch layout in Nexus (or `shell.json`):** open **Settings > Window
-   management**, turn **Tiling** on, choose **Layout > Scrolling**, adjust
+   management**, choose **Layout > Scrolling**, adjust
    **Column width** (default 50% for new columns) and **Column centering**
-   (`On overflow`, `Always`, or `Never`), then switch **Mode** to
+   (`On overflow`, `Always`, or `Never`), then enable tiling and switch **Mode** to
    **Interactive**. Controls support Tab focus and keyboard navigation; the
    selector rows respond to arrow keys, Home/End, Space, and Enter.
 3. **Navigate, resize, and rearrange columns:**
@@ -919,17 +919,17 @@ Nexus edits that global file, not per-monitor overlays. If a value is overridden
 
 | Page | Status | What works, and what Windows owns |
 | --- | --- | --- |
-| Wallpaper & style | Works | Wallpaper preview, "Wallpapers" (browse/random, featured, local files, Wallpaper Engine items), plus the display-wallpaper and transparency toggles, all persisted to `shell.json`. Theme (Light, Dark or Auto by sunrise and sunset, set times, Windows' app mode or wallpaper brightness) and Colour style (Faithful or Material) persist under `windows.colours`; see [wallpaper-displays.md](wallpaper-displays.md#colour-style). Upstream's "Colours" page is a placeholder. |
+| Wallpaper & style | Works | Wallpaper preview, "Wallpapers" (browse/random, featured, local files, Wallpaper Engine items), plus the display-wallpaper and transparency toggles, all persisted to `shell.json`. Theme (Light, Dark or Auto by sunrise and sunset, set times, Windows' app mode or wallpaper brightness) and Colour style (Faithful or Material) persist under `windows.colours`; see [wallpaper-displays.md](wallpaper-displays.md#colour-style). Search for Colours to open the theme settings on this page. |
 | Network | Partially supported | Wi-Fi on/off, the visible network list with signal and security, connect to saved or open networks, disconnect, forget a saved profile, and honest states for "no adapter" and "location denied". The Wi-Fi switch always shows the radio state Windows reports. If Windows refuses a Wi-Fi on/off request, the popout and this page show why in the error colour, the utilities toggle shows one toast, and this page offers **Open Windows Wi-Fi settings**. A runtime with the Wi-Fi radio request never opens Windows on its own; an older runtime can still open Windows Settings when its radio change fails. New password-protected networks, VPN profiles, static IP/DNS and the wired adapter details live in Windows Settings; the page links to `ms-settings:network`. |
 | Connected devices (Bluetooth) | Partially supported | Radio on/off, paired-device list, connect/disconnect, forget, per-device battery and address, and a gated pair request. Discoverable, pairable, trusted, blocked and wake settings are not exposed by the backend and are shown disabled; a PIN or passkey prompt is completed in Windows Settings (`ms-settings:bluetooth`). |
 | Audio | Works | Output and input volume/mute, device pickers and per-app volumes, through the same WASAPI/PipeWire-compatible facade the bar popout uses. Needs the audio observation and control opt-ins, which a normal Live start enables; a bounded read-only run shows the devices but refuses every write. |
-| Panels (Dashboard, Taskbar, Launcher, Sidebar, Utilities, plus the workspace/active-window/tray/status-icon/clock sub-pages) | Works | Writes the same `bar`, `dashboard`, `launcher`, `sidebar` and `utilities` keys as Linux and applies them live. Linux-only entries stay inert on Windows: `specialWorkspaceIcons`, and the `lockStatus` / `microphone` / `kbLayout` status icons. |
+| Panels (Dashboard, Taskbar, Launcher, Sidebar, Utilities, plus the workspace/active-window/tray/status-icon/clock sub-pages) | Works | Writes the same `bar`, `dashboard`, `launcher`, `sidebar` and `utilities` keys as Linux and applies them live. The Windows app strip has a single hover preview switch. Right-click still pins a preview.
 | Window management | Works | Tiling enable, Observe/Interactive mode, layout (`Dwindle`, `Master`, `Scrolling`), conditional Master side/size and Scrolling column width/centering controls, the tiling-list count, border colours, the three gaps, and focus-follows-mouse enable/delay/raise persist to `windows` in `shell.json`. Tiling changes apply live without stopping an active session. Focus-follows-mouse changes apply live on runtimes that support managed hover focus. The include/exclude/float/monitor rules themselves stay in `shell.json`. The **Tiling shortcuts** preset toggle saves `windows.tilingShortcuts.activate`; on supported backends it applies the free preset chords through the in-memory overlay while interactive Scrolling tiling is active, and the rows show preview ownership before opt-in and Active only once the backend reports each bind. Nexus never edits `keybinds.json`. |
 | Apps | Partially supported | "All apps" browses the Windows `shell:AppsFolder` + Start-menu catalog and sets favourites and hidden apps for the launcher, when the app catalog is enabled for the run. Upstream's default-application pickers write `general.apps.*`, which Windows does not use, so they are replaced by a link to `ms-settings:defaultapps`. |
-| Services | Works, one row unavailable | Poll intervals, input increments, visualiser bars, smart scheme, default player and GPU override persist and apply live. Lyrics are not available on Windows, so the lyrics-backend select states that instead of offering a dead choice. |
-| Language & region | Works | UI language, temperature/data/clock units, and the upstream weather-location placeholder. |
+| Services | Works | Media refresh, default player, input increments, visualiser bars and smart scheme. Select Auto to clear a saved player. Windows caps volume at 100%. The Linux lyrics service is unavailable. |
+| Language & region | Works | UI language, temperature and data units, and clock format. |
 | About | Partially supported | Hero, shell and Qt versions, hostname, platform, board and uptime. Upstream's Linux distro/kernel/firmware rows and the `quickshell` / `caelestia` CLI probes are omitted because those values do not exist on this port. |
-| Updates, Plugins | Not implemented upstream | Caelestia itself shows "under construction"; the entries stay in the navigation with that state. |
+| Updates | Depends on installation | Check installed versions and update or roll back when available. Nexus hides the unfinished Plugins page. |
 
 ### Windows adapter boundary
 

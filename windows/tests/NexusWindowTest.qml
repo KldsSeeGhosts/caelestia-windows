@@ -95,7 +95,8 @@ ShellRoot {
                         box.Window.window.width = win.minimumSize.width;
                         box.Window.window.height = win.minimumSize.height;
                         input.wait(150);
-                        root.check(win.width === win.minimumSize.width && win.height === win.minimumSize.height, "minimum size " + win.width + "x" + win.height + " vs " + win.minimumSize);
+                        root.check(win.width === win.minimumSize.width && win.height === win.minimumSize.height,
+                            "minimum size " + win.width + "x" + win.height + " vs " + win.minimumSize);
                     }
                     if (index === 0) {
                         box.forceActiveFocus();
@@ -128,6 +129,19 @@ ShellRoot {
                     root.check(!config.enabled && config.mode !== "interactive", "selection never activates tiling");
                     root.check(master.visible === (index === 1) && scrolling.visible === (index === 2), "dependent rows");
                 }
+                const nav = root.find(win.contentItem, "nexusSearchResults");
+                root.check(!nav.results.some(item => item.pageIndex === 5), "placeholder hidden");
+                nav.query = "scrolling";
+                root.check(nav.results.some(item => item.pageIndex === 7), "search finds Scrolling");
+                WindowFactory.openPage(9);
+                input.wait(800);
+                const player = root.find(win.contentItem, "defaultPlayerSelect");
+                root.check(player && player.menuItems.length > 0, "Auto exists without running players");
+                GlobalConfig.services.defaultPlayer = "Offline test player";
+                root.check(player.selector.displayText === "Offline test player", "saved player remains visible");
+                player.selector.forceActiveFocus();
+                input.keyClick(Qt.Key_Home);
+                root.check(GlobalConfig.services.defaultPlayer === "", "Auto clears player preference");
                 WindowFactory.closeAll();
                 finish.start();
             } catch (error) {
