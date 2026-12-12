@@ -35,7 +35,7 @@ aside button:first-child svg {width:30px}
 #spaces button,#apps button {width:30px; min-height:30px; font-size:14px}
 #active {writing-mode:vertical-rl; rotate:180deg; font-size:14px; color:var(--muted)}
 #surface {position:relative; flex:1; height:100%; overflow:hidden; border-radius:20px; background:center/cover url(lake.svg)}
-#tiles {position:absolute; inset:5% 3%; overflow:hidden}
+#tiles {position:absolute; inset:5% 3%; overflow:clip}
 .tile {position:absolute; padding:0; overflow:hidden; border:3px solid transparent; border-radius:16px; display:flex; flex-direction:column; background:#1d1d29; color:var(--ink); text-align:left; container-type:inline-size}
 .tile[aria-pressed=false] {background:#1d1d29; color:var(--ink)}
 .tile[aria-pressed=true] {border-color:var(--accent)}
@@ -76,7 +76,9 @@ code {overflow-wrap:anywhere}
 }
 @media(max-width:760px){
   header {padding:18px 0 24px}
-  h1 span,nav a:first-child {display:none}
+  h1 {flex-wrap:wrap; line-height:1.1}
+  h1 span {font-size:15px}
+  nav a:first-child {display:none}
   .toolbar {align-items:stretch; flex-direction:column}
   .toolbar>div {justify-content:space-between}
   .toolbar span {font-size:13px}
