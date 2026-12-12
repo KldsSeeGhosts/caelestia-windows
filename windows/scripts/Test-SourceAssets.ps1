@@ -157,6 +157,69 @@ Assert-SourceCargoCoverage $cargo $archives
 Assert-RecipeRefused { Assert-SourceCargoCoverage $cargo @() } 'inventory differs'
 Assert-RecipeRefused { Assert-SourceCargoCoverage ($cargo.Replace(('a' * 64), ('b' * 64))) $archives } 'not reviewed'
 Assert-RecipeRefused { Assert-SourceCargoCoverage ($cargo.Replace('registry+https://github.com/rust-lang/crates.io-index', 'git+https://example.com/private')) $archives } 'Unreviewed Cargo'
+Assert-RecipeRefused { Assert-SourceCargoCoverage ($cargo + "`n" + $cargo.Replace('fixture', 'other')) ($archives + $archives) } 'not reviewed'
+Assert-RecipeRefused { Assert-SourceCargoCoverage ($cargo.Replace('fixture', 'Fixture')) $archives } 'not reviewed'
+$script:cases++
+
+# Model the immutable Preview 2 rows, with an unrelated crate that must survive.
+$review = $currentRecipe.cargoServicing
+$supplier = [pscustomobject]@{ archives = $archives; noticeProvenance = @() }
+$app = [pscustomobject]@{ supplementalNotices = @(); files = @() }
+foreach ($pin in $review.crates) {
+    $old = "$($pin.name)-$($pin.referenceVersion)"
+    $supplier.archives += [pscustomobject]@{
+        path = "sources/crates/$old.crate"; url = 'old'; bytes = 1; sha256 = 'b' * 64; licenses = @('MIT OR Apache-2.0')
+    }
+    foreach ($member in @('Cargo.toml', 'LICENSE-APACHE', 'LICENSE-MIT')) {
+        $path = "Cargo/$old/$member"
+        $supplier.noticeProvenance += [pscustomobject]@{
+            originalNotice = "notices/$path"; sourceArchive = "sources/crates/$old.crate"
+            sourceMember = "$old/$member"; sourceUrl = 'old'; sha256 = 'c' * 64
+            derivation = 'verbatim bytes from supplier archive'
+        }
+        $app.supplementalNotices += [pscustomobject]@{ path = $path; sha256 = 'c' * 64 }
+    }
+}
+$app.supplementalNotices += @($reviewData.supplementalNotices | Where-Object path -CIn @('README.txt', 'NOTICE-PROVENANCE.md'))
+$app.files = @($app.supplementalNotices | ForEach-Object {
+    [pscustomobject]@{ path = 'payload/licenses/supplemental/' + $_.path; sha256 = $_.sha256 }
+})
+$fixtureJson = $supplier | ConvertTo-Json -Depth 6
+$bad = $fixtureJson | ConvertFrom-Json
+$bad.archives[1].licenses = @('MIT')
+Assert-RecipeRefused { Set-SourceCargoReview $bad $app $review } 'identity differs'
+$bad = $fixtureJson | ConvertFrom-Json
+$bad.noticeProvenance[0].sourceMember = 'wrong/Cargo.toml'
+Assert-RecipeRefused { Set-SourceCargoReview $bad $app $review } 'provenance differs'
+Assert-RecipeRefused { Set-SourceCargoReview $supplier $app ([pscustomobject]@{ crates = $review.crates[0..2] }) } 'allowlist'
+$changed = @(Set-SourceCargoReview $supplier $app $review)
+Assert-Recipe ($changed.Count -eq 4 -and $supplier.archives.Count -eq 5 -and
+    $supplier.archives[0].path -ceq 'sources/crates/fixture-1.2.3.crate') 'Cargo servicing changed unrelated archives'
+$captureLock = Get-Content -LiteralPath (Join-Path $recipeRoot 'windows/capture/Cargo.lock') -Raw
+foreach ($pin in $review.crates) {
+    $id = "$($pin.name)-$($pin.version)"
+    $archive = @($supplier.archives | Where-Object path -CEQ "sources/crates/$id.crate")[0]
+    $block = @($captureLock -split '(?m)^\[\[package\]\]' | Where-Object { $_.Contains("name = `"$($pin.name)`"") })
+    Assert-SourceCargoCoverage ("[[package]]" + $block[0]) @($archive)
+    Assert-Recipe ($archive.path -cin $changed -and $archive.url -ceq "https://static.crates.io/crates/$($pin.name)/$id.crate" -and
+        $archive.bytes -eq $pin.bytes) "Wrong serviced origin: $id"
+    foreach ($member in @('Cargo.toml', 'LICENSE-APACHE', 'LICENSE-MIT')) {
+        $path = "Cargo/$id/$member"
+        $hash = if ($member -ceq 'Cargo.toml') { $pin.manifestSha256 } else { 'c' * 64 }
+        $origin = @($supplier.noticeProvenance | Where-Object originalNotice -CEQ "notices/$path")[0]
+        Assert-Recipe ($origin.sourceArchive -ceq $archive.path -and $origin.sourceUrl -ceq $archive.url -and
+            $origin.sourceMember -ceq "$id/$member" -and $origin.sha256 -ceq $hash -and
+            @($app.supplementalNotices | Where-Object { $_.path -ceq $path -and $_.sha256 -ceq $hash }).Count -eq 1 -and
+            @($app.files | Where-Object { $_.path -ceq "payload/licenses/supplemental/$path" -and $_.sha256 -ceq $hash }).Count -eq 1
+        ) "Wrong serviced notice: $path"
+    }
+}
+foreach ($summary in $app.supplementalNotices | Where-Object path -CIn @('README.txt', 'NOTICE-PROVENANCE.md')) {
+    [IO.File]::WriteAllText($file, $summary.text, [Text.UTF8Encoding]::new($false))
+    Assert-SourceHash $file $summary.sha256
+}
+$script:cases++
+
 $toolchain = [pscustomobject]@{ qtVersion = '1'; rustVersion = '2'; cli11Version = '3'; clangVersion = '4' }
 $reference = [pscustomobject]@{ qt = '1'; rust = '2'; cli11 = '3'; llvm = '4' }
 Assert-SourceToolchain $toolchain $reference
