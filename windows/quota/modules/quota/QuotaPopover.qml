@@ -100,6 +100,9 @@ Item {
 
     visible: open
     z: 10
+    readonly property real maxWidth: root.boundsItem && root.boundsItem.width > 0 ? root.boundsItem.width : 288
+    readonly property real detailImplicitWidth: loader.item ? loader.item.implicitWidth : 0
+    readonly property real boundedWidth: detailImplicitWidth > 0 ? Math.min(detailImplicitWidth, maxWidth) : 0
     width: body.width
     height: body.height + arrowHeight
 
@@ -117,14 +120,18 @@ Item {
             const p = a.mapToItem(root.boundsItem, 0, 0);
             return Qt.rect(p.x, p.y, a.width, a.height);
         }
-        readonly property bool above: anchorRect.y + anchorRect.height + root.height > root.boundsItem.height
-            && anchorRect.y - root.height >= 0
-        readonly property real x: Math.max(0, Math.min(root.boundsItem.width - root.width,
+        readonly property bool above: anchorRect.y + anchorRect.height + root.height + 2 > root.boundsItem.height
+            && anchorRect.y - root.height - 2 >= 0
+        readonly property real x: Math.max(0, Math.min(Math.max(0, root.boundsItem.width - root.width),
             anchorRect.x + anchorRect.width / 2 - root.width / 2))
-        readonly property real arrowX: Math.max(16, Math.min(root.width - 16, anchorRect.x + anchorRect.width / 2 - x))
+        readonly property real rawY: above
+            ? anchorRect.y - root.height - 2
+            : anchorRect.y + anchorRect.height + 2
+        readonly property real y: Math.max(0, Math.min(Math.max(0, root.boundsItem.height - root.height), rawY))
+        readonly property real arrowX: Math.max(16, Math.min(Math.max(16, root.width - 16), anchorRect.x + anchorRect.width / 2 - x))
     }
     x: placement.x
-    y: above ? placement.anchorRect.y - height - 2 : placement.anchorRect.y + placement.anchorRect.height + 2
+    y: placement.y
 
     Elevation {
         anchors.fill: body
@@ -135,8 +142,8 @@ Item {
         id: body
         objectName: "quotaPopoverBody"
         y: root.above ? 0 : root.arrowHeight
-        width: loader.implicitWidth
-        height: loader.implicitHeight
+        width: root.boundedWidth
+        height: loader.item ? loader.item.implicitHeight : 0
         radius: Tokens.rounding.medium
         color: Colours.palette.m3surfaceContainer
         border.width: 1
@@ -154,6 +161,7 @@ Item {
         Loader {
             id: loader
             active: root.open
+            width: body.width
             sourceComponent: root.detail
             // Every detail takes its data through a `detail` property.
             onLoaded: item.detail = Qt.binding(() => root.detailData)

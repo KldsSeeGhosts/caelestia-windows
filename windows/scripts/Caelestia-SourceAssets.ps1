@@ -191,7 +191,7 @@ function Copy-SourceZipEntry($Zip, [string]$Suffix, [string]$Target, [string]$Ha
 }
 
 function Assert-SourceCargoCoverage([string]$Text, [object[]]$Archives) {
-    $expected = @{}
+    $expected = [hashtable]::new([StringComparer]::Ordinal)
     foreach ($block in [regex]::Split($Text, '(?m)^\[\[package\]\]\s*$') | Select-Object -Skip 1) {
         $name = [regex]::Match($block, '(?m)^name = "([^"]+)"').Groups[1].Value
         $version = [regex]::Match($block, '(?m)^version = "([^"]+)"').Groups[1].Value
@@ -211,6 +211,69 @@ function Assert-SourceCargoCoverage([string]$Text, [object[]]$Archives) {
         if (-not $expected.ContainsKey($archive.path) -or $expected[$archive.path] -cne $archive.sha256) {
             throw "Cargo source/checksum not reviewed: $($archive.path)"
         }
+        $expected.Remove($archive.path)
+    }
+}
+
+function Set-SourceCargoReview($Reference, $Application, $Servicing) {
+    # Only these four crates retain the reference licence expression, both
+    # licence files byte-for-byte, and the same three verbatim notice members.
+    if (($Servicing.crates.name -join ',') -cne 'serde,serde_core,serde_derive,serde_json') {
+        throw 'Cargo servicing crate allowlist differs.'
+    }
+    $prefix = 'payload/licenses/supplemental/'
+    foreach ($pin in $Servicing.crates) {
+        $old = "$($pin.name)-$($pin.referenceVersion)"
+        $new = "$($pin.name)-$($pin.version)"
+        $archive = @($Reference.archives | Where-Object path -CEQ "sources/crates/$old.crate")
+        if ($archive.Count -ne 1 -or ($archive[0].licenses -join ',') -cne 'MIT OR Apache-2.0' -or
+            $pin.version -cnotmatch '^\d+\.\d+\.\d+$' -or $pin.version -ceq $pin.referenceVersion -or
+            $pin.sha256 -cnotmatch '^[a-f0-9]{64}$' -or $pin.manifestSha256 -cnotmatch '^[a-f0-9]{64}$' -or
+            $pin.bytes -le 0) { throw "Cargo servicing identity differs: $old" }
+        $archive = $archive[0]
+        $archive.path = "sources/crates/$new.crate"
+        $archive.url = "https://static.crates.io/crates/$($pin.name)/$new.crate"
+        $archive.sha256 = $pin.sha256
+        $archive.bytes = $pin.bytes
+        foreach ($member in @('Cargo.toml', 'LICENSE-APACHE', 'LICENSE-MIT')) {
+            $path = "Cargo/$old/$member"
+            $origin = @($Reference.noticeProvenance | Where-Object originalNotice -CEQ "notices/$path")
+            $notice = @($Application.supplementalNotices | Where-Object path -CEQ $path)
+            $file = @($Application.files | Where-Object path -CEQ "$prefix$path")
+            if ($origin.Count -ne 1 -or $notice.Count -ne 1 -or $file.Count -ne 1 -or
+                $origin[0].sourceArchive -cne "sources/crates/$old.crate" -or $origin[0].sourceMember -cne "$old/$member" -or
+                $origin[0].derivation -cne 'verbatim bytes from supplier archive' -or
+                $origin[0].sha256 -cne $notice[0].sha256 -or $file[0].sha256 -cne $notice[0].sha256) {
+                throw "Cargo notice provenance differs: $path"
+            }
+            $hash = if ($member -ceq 'Cargo.toml') { $pin.manifestSha256 } else { $origin[0].sha256 }
+            $origin[0].originalNotice = "notices/Cargo/$new/$member"
+            $origin[0].sourceArchive = $archive.path
+            $origin[0].sourceUrl = $archive.url
+            $origin[0].sourceMember = "$new/$member"
+            $origin[0].sha256 = $hash
+            $notice[0].path = "Cargo/$new/$member"
+            $notice[0].sha256 = $hash
+            $file[0].path = $prefix + $notice[0].path
+            $file[0].sha256 = $hash
+        }
+        # The immutable supplier ZIP cannot seed a serviced archive.
+        $archive.path
+    }
+    # These two generated summaries are supplied by the Qt review. Pin the
+    # resulting bytes independently; do not edit historical supplier text.
+    foreach ($rule in @(
+        @('README.txt', 'exact public Glazier Cargo.lock', 'in-tree Caelestia capture Cargo.lock', $Servicing.readmeSha256),
+        @('NOTICE-PROVENANCE.md', '32 locked Glazier', '32 locked Caelestia capture', $Servicing.provenanceSha256)
+    )) {
+        $notice = @($Application.supplementalNotices | Where-Object path -CEQ $rule[0])
+        $file = @($Application.files | Where-Object path -CEQ ($prefix + $rule[0]))
+        if ($notice.Count -ne 1 -or $file.Count -ne 1 -or -not $notice[0].text.Contains($rule[1])) {
+            throw "Cargo summary differs: $($rule[0])"
+        }
+        $notice[0].text = $notice[0].text.Replace($rule[1], $rule[2])
+        $notice[0].sha256 = $rule[3]
+        $file[0].sha256 = $rule[3]
     }
 }
 
@@ -220,6 +283,32 @@ function Assert-SourceToolchain($Toolchain, $Reference) {
             throw "Supplier rule update required for $($pair[0]); do not reuse stale notices."
         }
     }
+}
+
+function Convert-SourceQtPayloadPath([string]$Path, [string]$ReferenceVersion, [string]$QtVersion) {
+    $updated = $Path.Replace($ReferenceVersion, $QtVersion)
+    if ($QtVersion -cne '6.12.1') { return $updated }
+    if ($updated -ceq 'payload/qml/QtQuick/Controls/Windows/plugins.qmltypes') {
+        return 'payload/qml/QtQuick/Controls/Windows/QuickControls2Windows.qmltypes'
+    }
+    if ($updated -ceq 'payload/qml/QtQuick/NativeStyle/qtquickcontrols2nativestyleplugin.dll') {
+        # QtQuick.NativeStyle is the canonical renamed module. The same old
+        # DLL name under QtQuick/Controls/Native is only the compatibility
+        # shim that forwards to the platform style.
+        return 'payload/qml/QtQuick/NativeStyle/qtquicknativestyleplugin.dll'
+    }
+    return $updated
+}
+
+function Get-SourceQtAdditionalPayloadPaths([string]$QtVersion) {
+    if ($QtVersion -cne '6.12.1') { return @() }
+    # Style plugin dependencies and the internal QtQuick.Effects QML type.
+    return @(
+        'payload/Qt6QuickControls2FluentWinUI3.dll',
+        'payload/Qt6QuickControls2Windows.dll',
+        'payload/Qt6QuickNativeStyle.dll',
+        'payload/qml/QtQuick/Effects/BlurItem.qml'
+    )
 }
 
 function Set-SourceQtReview($Reference, $Application, $Review, $Servicing, $Toolchain) {
@@ -236,7 +325,9 @@ function Set-SourceQtReview($Reference, $Application, $Review, $Servicing, $Tool
     $oldOwners = Get-SourceReferenceOwners $Application.files
     $expectedPaths = @($Application.files | Where-Object {
         $oldOwners[$_.path] -ceq 'qt' -and $_.path -cne 'payload/qt.conf'
-    } | ForEach-Object { $_.path.Replace($Servicing.referenceVersion, $Review.qtVersion) } | Sort-Object)
+    } | ForEach-Object { Convert-SourceQtPayloadPath $_.path $Servicing.referenceVersion $Review.qtVersion })
+    $expectedPaths = @($expectedPaths + @(Get-SourceQtAdditionalPayloadPaths $Review.qtVersion))
+    $expectedPaths = @($expectedPaths | Sort-Object)
     $actualPaths = @($Review.payloadFiles.path | Sort-Object -Unique)
     if ($actualPaths.Count -ne @($Review.payloadFiles).Count -or
         ($expectedPaths -join "`n") -cne ($actualPaths -join "`n")) { throw 'Qt servicing payload allowlist differs.' }

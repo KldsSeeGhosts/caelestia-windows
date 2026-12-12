@@ -63,10 +63,13 @@ frame timing, GPU load, or memory savings.
 
 ## Workflow 1. Explore and profile
 
-Use a Release build from `Build-Prototype.ps1`, not the installed shell. Main
-uses Qt 6.11.3. On the campaign workstation the tool root is
-`$env:LOCALAPPDATA\caelestia-dev-qt6113`. Pass the Qt prefix ending in
-`Qt\6.11.3\msvc2022_64`. Build output must be separate from the source.
+Use a Release build from `Build-Prototype.ps1`, not the installed shell. The
+current toolchain uses Qt 6.12.1. The campaign measurements in this document
+used Qt 6.11.3 and the workstation root
+`$env:LOCALAPPDATA\caelestia-dev-qt6113`; keep that root only when reproducing
+those measurements. For a new current-toolchain run, pass the Qt prefix ending
+in `Qt\6.12.1\msvc2022_64`. Build output must be
+separate from the source.
 `-SkipCapture` is allowed for these offscreen tests, but that build cannot
 qualify capture or an installable release.
 
@@ -112,7 +115,7 @@ No suite command requests elevation or starts a system-wide trace.
 Example A/A acquisition, from the repository root:
 
 ```powershell
-$qt = "$env:LOCALAPPDATA\caelestia-dev-qt6113\Qt\6.11.3\msvc2022_64"
+$qt = "$env:LOCALAPPDATA\caelestia-dev\Qt\6.12.1\msvc2022_64"
 $build = "$env:LOCALAPPDATA\Temp\caelestia-perf-build"
 $out = "$env:LOCALAPPDATA\Temp\caelestia-perf-aa"
 python -B windows/bench/method.py run --build $build --qt $qt `

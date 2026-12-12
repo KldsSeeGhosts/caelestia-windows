@@ -37,18 +37,22 @@ Item {
         return Qt.alpha(Colours.palette.m3primary, shades[Math.min(index, shades.length - 1)]);
     }
 
+    readonly property bool compact: width > 0 && width < 272
+    readonly property int pad: compact ? 12 : 14
+    readonly property bool singleColumnLegend: compact || parts.length <= 1
+
     implicitWidth: 288
-    implicitHeight: column.implicitHeight + 28
+    implicitHeight: column.implicitHeight + pad * 2
 
     Accessible.role: Accessible.StaticText
     Accessible.name: [detail?.title ?? ""].concat(figures).join(", ")
 
     ColumnLayout {
         id: column
-        x: 14
-        y: 14
-        width: parent.width - 28
-        spacing: 14
+        x: root.pad
+        y: root.pad
+        width: Math.max(0, parent.width - root.pad * 2)
+        spacing: root.compact ? 10 : 14
 
         // UsageSummary
         ColumnLayout {
@@ -72,7 +76,7 @@ Item {
                 elide: Text.ElideRight
                 color: Colours.palette.m3onSurface
                 font.family: root.family
-                font.pixelSize: 26
+                font.pixelSize: root.compact ? 22 : 26
                 font.weight: Font.DemiBold
                 font.letterSpacing: -0.5
                 font.features: ({"tnum": 1})
@@ -97,13 +101,14 @@ Item {
             spacing: 8
             Item {
                 id: mixBar
-                visible: root.detail?.fillsTotal === true && root.partTotal > 0
+                readonly property bool shown: root.detail?.fillsTotal === true && root.partTotal > 0
+                visible: shown
                 Layout.fillWidth: true
                 Layout.preferredHeight: 6
                 Row {
                     spacing: 1
                     Repeater {
-                        model: mixBar.visible ? root.parts : []
+                        model: mixBar.shown ? root.parts : []
                         delegate: Rectangle {
                             required property var modelData
                             required property int index
@@ -119,18 +124,21 @@ Item {
                 }
             }
             RowLayout {
+                objectName: "quotaTokenLegend"
                 Layout.fillWidth: true
                 spacing: 8
                 Repeater {
-                    // Two columns: the first holds the larger half.
-                    model: root.parts.length > 1 ? [0, 1] : [0]
+                    // Two columns when wide (larger half first), one column when narrow.
+                    model: root.singleColumnLegend ? [0] : [0, 1]
                     delegate: ColumnLayout {
                         id: legend
                         required property int modelData
-                        readonly property int split: Math.ceil(root.parts.length / 2)
+                        readonly property int split: root.singleColumnLegend ? root.parts.length : Math.ceil(root.parts.length / 2)
                         readonly property var range: modelData === 0 ? [0, split] : [split, root.parts.length]
+                        objectName: "quotaTokenLegendColumn"
                         Layout.alignment: Qt.AlignTop
-                        Layout.fillWidth: modelData === 0
+                        Layout.fillWidth: modelData === 0 || root.singleColumnLegend
+                        Layout.minimumWidth: 0
                         spacing: 2
                         Repeater {
                             model: root.parts.slice(legend.range[0], legend.range[1])
@@ -138,6 +146,8 @@ Item {
                                 id: part
                                 required property var modelData
                                 required property int index
+                                objectName: "quotaTokenLegendRow"
+                                Layout.fillWidth: true
                                 spacing: 0
                                 Accessible.role: Accessible.StaticText
                                 Accessible.name: modelData.title + ", " + Logic.count(modelData.number)
@@ -149,13 +159,18 @@ Item {
                                     color: root.shade(legend.range[0] + part.index)
                                 }
                                 StyledText {
+                                    objectName: "quotaTokenLegendTitle"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.rightMargin: 6
                                     text: part.modelData.title
+                                    elide: Text.ElideRight
                                     color: Colours.palette.m3onSurfaceVariant
                                     font.family: root.family
                                     font.pixelSize: 11
                                 }
-                                Item { Layout.minimumWidth: 6; Layout.fillWidth: true }
                                 StyledText {
+                                    objectName: "quotaTokenLegendCount"
                                     text: Logic.count(part.modelData.number)
                                     color: Colours.palette.m3onSurface
                                     font.family: root.family
@@ -198,7 +213,9 @@ Item {
                         Accessible.role: Accessible.StaticText
                         Accessible.name: modelData.name + ", " + modelData.value
                         StyledText {
+                            objectName: "quotaTopModelName"
                             Layout.fillWidth: true
+                            Layout.minimumWidth: 0
                             text: model.modelData.name
                             elide: Text.ElideRight
                             color: Colours.palette.m3onSurface
@@ -206,6 +223,7 @@ Item {
                             font.pixelSize: 12
                         }
                         StyledText {
+                            objectName: "quotaTopModelValue"
                             text: model.modelData.value
                             color: Colours.palette.m3onSurface
                             font.family: root.family

@@ -42,14 +42,16 @@ Item {
             : severity === "warning" ? Colours.palette.m3onTertiary : Colours.palette.m3onPrimary;
     }
 
+    readonly property int pad: width > 0 && width < 240 ? 10 : 14
+
     implicitWidth: 250
-    implicitHeight: column.implicitHeight + 28
+    implicitHeight: column.implicitHeight + pad * 2
 
     ColumnLayout {
         id: column
-        x: 14
-        y: 14
-        width: parent.width - 28
+        x: root.pad
+        y: root.pad
+        width: Math.max(0, parent.width - root.pad * 2)
         spacing: 8
 
         // The timeline.
@@ -112,7 +114,9 @@ Item {
                         }
                     }
                     StyledText {
+                        objectName: "quotaResetTime"
                         Layout.fillWidth: true
+                        Layout.minimumWidth: 0
                         text: entry.modelData.time
                         elide: Text.ElideRight
                         color: Colours.palette.m3onSurface
@@ -126,7 +130,7 @@ Item {
                             id: countdown
                             anchors.right: parent.right
                             anchors.verticalCenter: parent.verticalCenter
-                            visible: !use.visible
+                            visible: root.hovered !== entry.index
                             text: entry.modelData.countdown
                             color: Colours.palette.m3onSurfaceVariant
                             font.family: root.family
@@ -186,7 +190,10 @@ Item {
                 fontStyle: Tokens.font.icon.small
             }
             StyledText {
+                Layout.fillWidth: true
                 Layout.alignment: Qt.AlignHCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
                 text: root.count > 0 ? qsTr("%1 available").arg(root.count) : qsTr("You have no rate limit resets")
                 color: root.count > 0 ? Colours.palette.m3onSurface : Colours.palette.m3onSurfaceVariant
                 font.family: root.family
@@ -194,7 +201,10 @@ Item {
             }
             StyledText {
                 visible: root.count > 0
+                Layout.fillWidth: true
                 Layout.alignment: Qt.AlignHCenter
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.WordWrap
                 text: qsTr("Expiry times unavailable")
                 color: Colours.palette.m3onSurfaceVariant
                 font.family: root.family

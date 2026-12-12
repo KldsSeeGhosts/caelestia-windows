@@ -226,8 +226,9 @@ NetworkService {
     readonly property bool wifiEnabled: root.radioOn
     readonly property bool hasAvailableEthernet: root.ethernetConnected
 
-    function enableWifi(enabled): void {
-        root.requestRadio(enabled);
+    // Returns the recorded radio result (see NetworkService.requestRadio).
+    function enableWifi(enabled): var {
+        return root.requestRadio(enabled);
     }
 
     // Upstream returns a typed access point here. The raw projection must not

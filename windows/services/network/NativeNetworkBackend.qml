@@ -59,6 +59,15 @@ QtObject {
     function setWifiRadioEnabled(enabled): void {
         Network.setWifiRadioEnabled(enabled === true);
     }
+    // Newer runtimes answer a radio request synchronously and never open
+    // Windows. Checked on every dispatch; the service uses the older setter
+    // above only when this reports false.
+    function supportsWifiRadioRequest(): bool {
+        return typeof Network.requestWifiRadioEnabled === "function";
+    }
+    function requestWifiRadioEnabled(enabled): var {
+        return Network.requestWifiRadioEnabled(enabled === true);
+    }
     function scanWifiNetworks(): void {
         Network.scanWifiNetworks();
     }

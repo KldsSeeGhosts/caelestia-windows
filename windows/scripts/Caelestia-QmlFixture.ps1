@@ -270,7 +270,7 @@ function Invoke-QmlFixture {
     $diagnostics = @([regex]::Matches(
         $combined,
         '(?im)^.*(?:' + [regex]::Escape("${Marker}_FAIL") +
-        '|ReferenceError|TypeError|SyntaxError|binding loop|Unable to assign|Cannot assign|Cannot read property|is not a type|is not a function|is not defined|Cannot call method|failed to load component|is not installed|Cannot use same item on different windows).*$'
+        '|ReferenceError|TypeError|SyntaxError|binding loop|Unable to assign|Cannot assign|Cannot read property|is not a type|is not a function|is not defined|Cannot call method|failed to load component|is not installed|Cannot use same item on different windows|Invalid write to global property|exception occurred during delayed function evaluation).*$'
     ) | ForEach-Object { $_.Value })
     if ($Render) {
         # Scene ownership warnings are regressions even when Qt exits cleanly.

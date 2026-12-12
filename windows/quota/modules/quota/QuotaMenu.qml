@@ -153,7 +153,7 @@ FocusScope {
                             Text {
                                 objectName: "quotaMenuLabel"
                                 anchors.left: parent.left
-                                anchors.leftMargin: itemIcon.visible ? 52 : 16
+                                anchors.leftMargin: !!item.modelData.icon ? 52 : 16
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: item.modelData.label ?? ""
                                 color: item.lit ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface

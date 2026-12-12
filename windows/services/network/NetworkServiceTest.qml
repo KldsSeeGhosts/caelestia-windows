@@ -82,6 +82,28 @@ QtObject {
         function setWifiRadioEnabled(on): void {
             radioWrites++;
         }
+
+        // Preferred radio route. A facade always declares the method, so
+        // supportsWifiRadioRequest() models an older runtime without it.
+        property bool radioRequestPresent: false
+        property var radioAnswer: ({status: "accepted", reason: ""})
+        property bool radioThrows: false
+        property int radioRequests: 0
+        property var radioRequestArg: undefined
+        // A real accepted request may change the radio later or never.
+        property bool radioAppliesOnAccept: false
+        function supportsWifiRadioRequest(): bool {
+            return radioRequestPresent;
+        }
+        function requestWifiRadioEnabled(on): var {
+            radioRequests++;
+            radioRequestArg = on;
+            if (radioThrows)
+                throw new Error("native radio request threw");
+            if (radioAppliesOnAccept && radioAnswer?.status === "accepted")
+                wifiRadioOn = on;
+            return radioAnswer;
+        }
         function scanWifiNetworks(): void {
             scans++;
         }
@@ -200,6 +222,16 @@ QtObject {
         fixture.lastForgotten = "";
         fixture.wifiSettingsCalls = 0;
         fixture.locationSettingsCalls = 0;
+        fixture.radioRequests = 0;
+        fixture.radioRequestArg = undefined;
+    }
+
+    // One preferred-route radio request: exactly one native call, never the
+    // older setter and never Windows Settings.
+    function expectSingleRadioDispatch(message): void {
+        check(fixture.radioRequests === 1, message + ": native requests " + fixture.radioRequests);
+        check(fixture.radioWrites === 0, message + ": fell back to the older setter");
+        check(fixture.wifiSettingsCalls === 0, message + ": opened Windows Settings");
     }
 
     function run(): void {
@@ -732,6 +764,126 @@ QtObject {
             "radio text states the missing confirmation");
         service.requestRadio(false);
         check(fixture.radioWrites === 2, "radio-off request reached the backend");
+        check(fixture.radioRequests === 0 && fixture.wifiSettingsCalls === 0,
+            "an older runtime uses only its setter");
+        check(!service.resultFailed && !service.resultSucceeded,
+            "an older-runtime request is unknown, not failed");
+        check(!service.radioRecoveryAvailable, "an unknown result offers no recovery");
+
+        // --- Preferred radio route --------------------------------------------
+        fixture.radioRequestPresent = true;
+        fixture.wifiRadioOn = true;
+        expectStatus("connected", "radio route starts connected");
+
+        // Controls off and no adapter still refuse before any native call.
+        service.controlsEnabled = false;
+        resetCommandCounters();
+        service.requestRadio(false);
+        expectResult("refused", false, true, false, "controls-off preferred radio refusal");
+        check(fixture.radioRequests === 0 && fixture.radioWrites === 0,
+            "controls-off preferred radio reached the backend");
+        service.controlsEnabled = true;
+
+        // Accepted is a request, not an observation: wifiRadioOn stays the
+        // authority and the result stays neutral.
+        resetCommandCounters();
+        fixture.radioAnswer = {status: "accepted", reason: ""};
+        let returned = service.requestRadio(false);
+        expectSingleRadioDispatch("accepted request");
+        check(fixture.radioRequestArg === false, "accepted request sends the requested state");
+        expectResult("radio", true, false, null, "accepted request is unverified");
+        check(returned === service.lastResult, "requestRadio returns the recorded result");
+        check(!service.resultFailed && !service.resultSucceeded, "accepted is neither failed nor succeeded");
+        check(service.radioOn && service.status === "connected",
+            "accepted request did not change the observed radio");
+        check(service.resultText.indexOf("failed") < 0, "accepted text claims no failure");
+        check(!service.radioRecoveryAvailable, "accepted request offers no recovery");
+        // An accepted request that Windows never applies stays unverified, and
+        // one that applies is visible only through the observed state.
+        fixture.radioAppliesOnAccept = true;
+        resetCommandCounters();
+        service.requestRadio(false);
+        expectSingleRadioDispatch("applied accepted request");
+        check(!service.radioOn && service.status === "radio-off", "observed radio follows the native change");
+        expectResult("radio", true, false, null, "applied request still reports no claimed result");
+        fixture.radioAppliesOnAccept = false;
+
+        // Every denial is a failure with an actionable text and no retry. The
+        // radio is off here, so the refusal must survive the hidden list.
+        for (const reason of ["no-adapter", "access-denied", "request-failed"]) {
+            resetCommandCounters();
+            fixture.radioAnswer = {status: "denied", reason: reason};
+            returned = service.requestRadio(true);
+            expectSingleRadioDispatch("denied " + reason);
+            expectResult("radio", true, true, false, "denied " + reason);
+            check(service.lastResult.reason === reason, "denial keeps reason " + reason);
+            check(returned.success === false && returned.kind === "radio", "returned denial " + reason);
+            check(service.resultFailed, "denial " + reason + " is a failure");
+            check(service.resultText.indexOf("Windows Wi-Fi settings") >= 0
+                || service.resultText.indexOf("Try again") >= 0, "denial text is actionable: " + reason);
+            check(service.status === "radio-off" && service.listHidden && service.resultText.length > 0,
+                "radio-off keeps the denial visible: " + reason);
+            check(!service.radioOn, "denial did not invent a radio change: " + reason);
+            check(service.radioRecoveryAvailable, "denial offers explicit recovery: " + reason);
+        }
+
+        // Malformed answers and throws are failures and are never re-sent
+        // through either route.
+        const malformed = [undefined, null, "accepted", 1, {}, {status: "accepted", reason: "x"},
+            {status: "denied", reason: ""}, {status: "denied", reason: "busy"},
+            {status: "denied"}, {status: "ok", reason: ""}];
+        for (let i = 0; i < malformed.length; i++) {
+            resetCommandCounters();
+            fixture.radioAnswer = malformed[i];
+            service.requestRadio(true);
+            expectSingleRadioDispatch("malformed answer " + i);
+            expectResult("radio", true, false, false, "malformed answer " + i);
+            check(service.lastResult.reason === "malformed", "malformed reason " + i);
+            check(service.radioRecoveryAvailable, "malformed answer offers recovery " + i);
+        }
+        resetCommandCounters();
+        fixture.radioThrows = true;
+        service.requestRadio(true);
+        expectSingleRadioDispatch("thrown request");
+        expectResult("radio", true, false, false, "thrown request");
+        check(service.lastResult.reason === "request-failed", "thrown request reason");
+        fixture.radioThrows = false;
+
+        // The explicit fallback opens Windows Wi-Fi settings once and replaces
+        // the failure, so it cannot be offered or sent again.
+        resetCommandCounters();
+        fixture.radioAnswer = {status: "denied", reason: "access-denied"};
+        service.requestRadio(true);
+        check(service.radioRecoveryAvailable && fixture.wifiSettingsCalls === 0,
+            "recovery is offered, not launched");
+        service.requestWifiSettings();
+        check(fixture.wifiSettingsCalls === 1, "explicit recovery opened Windows Wi-Fi settings once");
+        check(!service.radioRecoveryAvailable && service.resultKind === "settings" && !service.resultFailed,
+            "recovery is consumed by its own result");
+        check(fixture.radioRequests === 1 && fixture.radioWrites === 0,
+            "recovery did not resend the radio request");
+
+        // A later accepted request clears the failure presentation.
+        resetCommandCounters();
+        fixture.radioAnswer = {status: "accepted", reason: ""};
+        service.requestRadio(true);
+        check(!service.resultFailed && !service.radioRecoveryAvailable, "accepted request clears the failure");
+
+        // A plain backend without the method (older runtime shape) uses the
+        // setter once and never the preferred route.
+        const legacyCalls = [];
+        service.backend = {
+            initialized: true, wifiAdapterPresent: true, wifiRadioOn: false,
+            setWifiRadioEnabled: on => legacyCalls.push(on),
+            openWifiSettings: () => legacyCalls.push("settings")
+        };
+        service.requestRadio(true);
+        check(legacyCalls.length === 1 && legacyCalls[0] === true, "method-less backend used the setter once");
+        expectResult("radio", true, false, null, "method-less backend result is unverified");
+        service.backend = fixture;
+        fixture.radioRequestPresent = false;
+        fixture.radioAnswer = {status: "accepted", reason: ""};
+        fixture.wifiRadioOn = true;
 
         // --- Ethernet boundary ------------------------------------------------
         fixture.ethernetConnected = false;

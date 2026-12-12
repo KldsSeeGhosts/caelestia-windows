@@ -35,4 +35,17 @@ QtObject {
     }
     function forgetNetwork(ssid): void { legacyForgets++; }
     function forgetNetworkById(id): void { idForgets++; lastId = id; }
+    // Newer runtime radio contract. Returns a QVariantMap-shaped answer and
+    // never opens Windows; the older setter and Settings are only counted.
+    property int radioRequests: 0
+    property int radioSetterCalls: 0
+    property int wifiSettingsCalls: 0
+    property var radioAnswer: ({ status: "denied", reason: "access-denied" })
+    function requestWifiRadioEnabled(enabled): var {
+        radioRequests++;
+        return radioAnswer;
+    }
+    function setWifiRadioEnabled(enabled): void { radioSetterCalls++; }
+    function openWifiSettings(): void { wifiSettingsCalls++; }
+    function setWifiListVisible(visible): void {}
 }

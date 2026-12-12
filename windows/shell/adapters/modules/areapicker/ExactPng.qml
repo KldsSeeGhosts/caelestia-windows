@@ -45,9 +45,9 @@ Canvas {
         if (dpr !== canvasDpr)
             ctx.scale(dpr / canvasDpr, dpr / canvasDpr);
         ctx.drawImage(String(grab.url), 0, 0, pixels.width, pixels.height);
-        // Canvas resolves a URL path. Give drive paths the leading slash of
-        // file:///C:/... before saving the exact number of physical pixels.
-        const ok = save(path.startsWith("/") ? path : "/" + path, pixels);
+        // Qt 6.12 passes absolute filenames straight to QImage::save.
+        // Keep the drive letter at the start of the Windows path.
+        const ok = save(path, pixels);
         Qt.callLater(complete, ok);
     }
 }

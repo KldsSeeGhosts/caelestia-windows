@@ -191,33 +191,39 @@ Priority rules, countdown and number formats follow the menu bar panel of
 Robin Ebers); no OpenUsage code or assets are included. Top to bottom, inside a
 12 dp margin:
 
-1. a **Priority | All usage** tab bar like the dashboard's: 48 dp icon and
-   label tabs, the chosen one in primary with a 3 dp indicator that slides on
-   the expressive spatial curve, over a hairline. The choice lasts while the
-   shell runs and starts on **All usage**;
-2. **All usage** is one scroll of tonal cards (`m3surfaceContainer`, 28 dp
-   radius), one per provider in the original codex-first order. The header
-   shows the provider's mark (or initials) on a 44 dp tonal disc, the name over
-   its accounts and plans ("2 accounts · Pro, Plus", or the one plan), two
-   44 dp ring gauges with the window under each ("5h", "Week") and a chevron.
-   CPA routes a provider's requests to any of its accounts, so each gauge is
-   the most any account has left in that window. Activating the header opens
-   the provider: each account as a block of one list (its name, plan chip and
-   the reading's age, or a tinted strip saying why it is not live), with a
-   two-line meter per window (the window, `41% left` and the reset over a 6 dp
-   bar with the M3 gap and stop dot), then **Limit resets** where the data has
-   reset credits. The card ends with the provider's peak hours and its Today /
-   Yesterday / 30 days spend as tiles (API-equivalent cost from the analytics),
-   once for all of its accounts. Windows are never invented;
-3. **Priority** leads with the lowest window as a large gauge with its
-   account and reset, then lists every other window at 30% left or less under
-   **Running out**, least left first, windows with nothing left under **Used
-   up**, and accounts whose usage cannot be read under **Needs attention**
-   (each with a way to Accounts). Rows have a 44 dp gauge round the provider's
-   mark and join into one list per group. With nothing low it shows **All
-   clear** with the tightest window. OpenUsage's "burning fast" tier needs a
-   usage pace that CPA does not report, and pins and the share card have no
-   counterpart here;
+1. a **Priority | Accounts** tab bar like the dashboard's: 48 dp icon and
+   label tabs (persisted internally as `priority` and `all`), the chosen one in
+   primary with a 3 dp indicator that slides on the expressive spatial curve,
+   over a hairline. The choice lasts while the shell runs and starts on
+   **Accounts**;
+2. **Accounts** opens with a fixed 34 dp column header (`Account | Remaining |
+   Resets`) aligned with account rows at both wide and narrow widths (hidden
+   only on empty states and Priority), followed by one vertically
+   scrolling list where every account is visible immediately without an
+   accordion. Each provider has one quiet tonal group (`m3surfaceContainer`,
+   16 dp radius, 7 dp gaps) with a compact ~34 dp header showing the untinted
+   20 dp brand mark directly on the group, the 15 dp semibold provider name
+   (hovering or focusing the heading exposes the best-per-window provider
+   summary), and a small **Spend ›** toggle only when spend or peak data exists
+   (toggling spend never hides accounts). Inside each group, ~50 dp rows
+   separated by inset hairlines pair the 14 dp medium masked account label and
+   12 dp muted plan/age on the left with ~178 dp aligned window meters on the
+   right (each ~21 dp line has a compact window label, 5 dp slim proportional
+   bar, tabular 13 dp remaining percentage and 12 dp reset countdown, reflowing
+   model-scoped labels while preserving column alignment). At narrow widths
+   such as 280 dp, meters move below account identity and plan sits beside the
+   label when room allows. Account notices and **Limit resets** rows stay inline
+   in their account row; toggled spend details show peak hours and Today /
+   Yesterday / 30 days tiles once per provider. Windows are never invented;
+3. **Priority** lists every window at 30% left or less under **Running out**
+   (least left first, no oversized hero), windows with nothing left under
+   **Used up**, and accounts whose usage cannot be read under **Needs
+   attention** (each with a way to Accounts). Every row leads with the untinted
+   provider icon plus provider and account identity, followed by the limit
+   name, remaining figure, reset countdown and a 5 dp severity bar. With
+   nothing low it shows **All clear** with the tightest window. OpenUsage's
+   "burning fast" tier needs a usage pace that CPA does not report, and pins
+   and the share card have no counterpart here;
 4. a 56 dp footer: the status (a ring counting down to the next update, a
    spinner while it updates, or the error and the age of the saved data; a
    click refreshes), **Retry** after a key ban, a round **Refresh** button and
@@ -237,8 +243,9 @@ no reset is ever claimed. A click (or Return on the focused tile or row) opens
 a detail until Escape or another click.
 
 Tab reaches the two tabs, the scrolling content (Up, Down, Page Up, Page Down,
-Home and End scroll it), each provider header and, in an open provider, its
-**Limit resets** row and spend tiles, then **Refresh** and **More**. In the
+Home and End scroll it), each provider heading (which exposes the provider's
+best-per-window summary), optional **Spend ›** toggles, **Limit resets** rows
+and open spend tiles, then **Refresh** and **More**. In the
 menu Up and Down move, Return, Enter and Space act, Escape closes it and
 returns to the button, and Tab leaves it. Every meter keeps an accessible name
 such as "Claude, Weekly, 64 percent left, resets in 4 hours 53 minutes".
@@ -328,6 +335,8 @@ with that key, including refresh and keepalive.
   need a live check.
 - Public source and packages omit third-party provider brand marks because
   redistribution permission was not established. The drawer reads a user's own
-  marks from `<config>\provider-icons\<provider>.svg` (optionally
-  `<provider>-light.svg` for light schemes; `CAELESTIA_PROVIDER_ICONS` names
-  another folder). Without a file, QuotaLogo shows the provider's initials.
+  marks from `<config>\provider-icons\` (`CAELESTIA_PROVIDER_ICONS` names
+  another folder), preferring exact themed/unsuffixed `<provider>-dark.svg`,
+  `<provider>-light.svg` and `<provider>.svg` files before alias marks (such as
+  `opencode-go.svg` before `opencode`). Without a usable file, `QuotaLogo`
+  falls back to the provider's initials without emitting missing-file warnings.

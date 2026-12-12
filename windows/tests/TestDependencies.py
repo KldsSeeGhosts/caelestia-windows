@@ -17,6 +17,72 @@ deps = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(deps)
 
 
+class AdvisoryReviews(unittest.TestCase):
+    def setUp(self):
+        self.inventory = {"components": [{"id": "crate-example-1.0.0", "version": "1.0.0"}]}
+        self.deadline = dt.date(2025, 1, 31)
+        self.entry = {
+            "id": "FIXTURE-1", "component": "crate-example-1.0.0", "reviewedVersion": "1.0.0",
+            "applicability": "accepted-mitigated", "mitigation": "Fixture request limit",
+            "owner": "Fixture", "reason": "Controlled offline review",
+            "source": "https://example.org/fixture", "revisitDate": self.deadline.isoformat(),
+        }
+        self.document = {"schema": "caelestia-advisory-exceptions", "version": 1, "exceptions": [self.entry]}
+
+    def test_mitigation_expires_after_revisit_date(self):
+        deps.validate_exceptions(self.document, self.inventory, today=self.deadline)
+        with self.assertRaisesRegex(ValueError, "Expired exception"):
+            deps.validate_exceptions(self.document, self.inventory, today=self.deadline + dt.timedelta(days=1))
+
+    def test_mitigation_requires_evidence_and_cannot_claim_a_patch(self):
+        for field, value, error in (
+            ("owner", " ", "Missing exception review information"),
+            ("reason", "", "Missing exception review information"),
+            ("source", "http://example.org", "Missing exception review information"),
+            ("mitigation", " ", "Missing exception mitigation"),
+            ("patchedVersions", ["1.0.0"], "must not claim patched"),
+        ):
+            changed = copy.deepcopy(self.document)
+            changed["exceptions"][0][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, error):
+                deps.validate_exceptions(changed, self.inventory, today=self.deadline)
+
+    def test_patched_requires_versions_and_does_not_suppress_a_finding(self):
+        self.entry.update(applicability="patched", patchedVersions=[])
+        del self.entry["mitigation"]
+        with self.assertRaisesRegex(ValueError, "Missing patched versions"):
+            deps.validate_exceptions(self.document, self.inventory, today=self.deadline)
+        self.entry["patchedVersions"] = ["1.0.0"]
+        finding = {"advisory": {"id": self.entry["id"]}, "package": {"name": "example", "version": "1.0.0"}}
+        report = {
+            "database": {"last-commit": "a" * 40, "last-updated": self.deadline.isoformat()},
+            "vulnerabilities": {"count": 1, "list": [finding]},
+        }
+        with self.assertRaisesRegex(ValueError, "Unresolved advisories: FIXTURE-1"):
+            deps.check_audit(report, self.document, self.inventory, today=self.deadline)
+
+    def test_qt_6121_patched_reviews_reject_previous_versions(self):
+        document = deps.read(ROOT / deps.EXCEPTIONS)
+        reviews = [e for e in document["exceptions"] if e["component"] == "qt"]
+        qt_document = dict(document, exceptions=reviews)
+        inventory = {"components": [{"id": "qt", "version": "6.12.1"}]}
+        deps.validate_exceptions(qt_document, inventory)
+        expected = {"CVE-2026-" + n for n in (
+            "95620", "96432", "116337", "95611", "105924", "105943",
+            "121815", "123706", "124670", "126606", "131915",
+        )}
+        self.assertLessEqual(expected, {entry["id"] for entry in reviews})
+        for entry in reviews:
+            with self.subTest(advisory=entry["id"]):
+                self.assertEqual("patched", entry["applicability"])
+                self.assertEqual(["6.12.1"], entry["patchedVersions"])
+                self.assertNotIn("mitigation", entry)
+        for version in ("6.11.3", "6.12.0"):
+            previous = {"components": [{"id": "qt", "version": version}]}
+            with self.subTest(version=version), self.assertRaisesRegex(ValueError, "requires version review"):
+                deps.validate_exceptions(qt_document, previous)
+
+
 class Dependencies(unittest.TestCase):
     def setUp(self):
         self.inventory = deps.read(ROOT / deps.INVENTORY)
@@ -123,42 +189,12 @@ class Dependencies(unittest.TestCase):
         self.assertEqual("1.6", deps.release_sbom(package, coverage, changed, historical=True)["specVersion"])
 
     def test_reviewed_exceptions_are_current_and_expiry_is_required(self):
-        deps.validate_exceptions(self.exceptions, self.inventory, today=dt.date(2026, 11, 12))
-        for index in range(len(self.exceptions["exceptions"])):
+        deps.validate_exceptions(self.exceptions, self.inventory)
+        for index, entry in enumerate(self.exceptions["exceptions"]):
             changed = copy.deepcopy(self.exceptions)
             changed["exceptions"][index]["revisitDate"] = "2000-01-01"
-            with self.assertRaisesRegex(ValueError, "Expired exception"):
-                deps.validate_exceptions(changed, self.inventory, today=dt.date(2026, 11, 12))
-        mitigated = next(e for e in self.exceptions["exceptions"] if e["applicability"] == "accepted-mitigated")
-        # Validation fails once the revisit date has passed.
-        with self.assertRaisesRegex(ValueError, "Expired exception"):
-            deps.validate_exceptions(self.exceptions, self.inventory,
-                                     today=dt.date.fromisoformat(mitigated["revisitDate"]) + dt.timedelta(days=1))
-        for field in ("owner", "reason", "source"):
-            changed = copy.deepcopy(self.exceptions)
-            changed["exceptions"][0][field] = ""
-            with self.assertRaisesRegex(ValueError, "Missing exception"):
-                deps.validate_exceptions(changed, self.inventory, today=dt.date(2026, 11, 12))
-
-    def test_accepted_mitigated_requires_reason_mitigation_and_must_not_claim_patched(self):
-        mitigated = next(e for e in self.exceptions["exceptions"] if e["id"] == "CVE-2026-116337")
-        self.assertEqual("accepted-mitigated", mitigated["applicability"])
-        self.assertEqual("2026-12-10", mitigated["revisitDate"])
-        changed = copy.deepcopy(self.exceptions)
-        target = next(e for e in changed["exceptions"] if e["id"] == "CVE-2026-116337")
-        target["mitigation"] = ""
-        with self.assertRaisesRegex(ValueError, "Missing exception mitigation"):
-            deps.validate_exceptions(changed, self.inventory, today=dt.date(2026, 11, 12))
-        changed = copy.deepcopy(self.exceptions)
-        target = next(e for e in changed["exceptions"] if e["id"] == "CVE-2026-116337")
-        target["reason"] = ""
-        with self.assertRaisesRegex(ValueError, "Missing exception review information"):
-            deps.validate_exceptions(changed, self.inventory, today=dt.date(2026, 11, 12))
-        changed = copy.deepcopy(self.exceptions)
-        target = next(e for e in changed["exceptions"] if e["id"] == "CVE-2026-116337")
-        target["patchedVersions"] = ["6.11.3"]
-        with self.assertRaisesRegex(ValueError, "must not claim patched"):
-            deps.validate_exceptions(changed, self.inventory, today=dt.date(2026, 11, 12))
+            with self.subTest(advisory=entry["id"]), self.assertRaisesRegex(ValueError, "Expired exception"):
+                deps.validate_exceptions(changed, self.inventory)
 
     def audit_fixture(self, vulnerable=False, updated=None):
         # Known vulnerable windows 0.31 fixture, not an assertion about the

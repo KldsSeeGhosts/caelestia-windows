@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import Caelestia.Config
 import Caelestia.I18n
+import qs.components
 import qs.components.controls
+import qs.services
 import qs.modules.nexus.common
 
 // Windows adaptation of modules/nexus/pages/services/NotificationsPage.qml.
@@ -13,6 +15,10 @@ import qs.modules.nexus.common
 // services (there is no battery/audio/keyboard-layout/VPN/now-playing event
 // path, and the Windows Notifs facade never reads dndChanged). Leaving the
 // toggles visible would present saved values as live controls.
+//
+// The banner note reads Notifs.bannerReplacementFailed, a derived facade
+// property. Notifs is already constructed at shell startup, so opening this
+// page starts no service, helper or access request.
 PageBase {
     id: root
 
@@ -58,6 +64,21 @@ PageBase {
         SectionHeader {
             first: true
             text: Tr.tr("Notifications")
+        }
+
+        StyledText {
+            objectName: "notificationBannerFailureNote"
+            Layout.fillWidth: true
+            Layout.leftMargin: Tokens.padding.small
+            Layout.rightMargin: Tokens.padding.small
+            Layout.bottomMargin: Tokens.spacing.extraSmall
+            visible: Notifs.bannerReplacementFailed === true
+            text: Tr.tr("Windows may also show banners because Caelestia couldn't replace them.")
+            font: Tokens.font.body.small
+            color: Colours.palette.m3onSurfaceVariant
+            wrapMode: Text.WordWrap
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
         }
 
         SelectRow {

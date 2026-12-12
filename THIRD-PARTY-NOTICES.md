@@ -74,7 +74,7 @@ license identifiers; they are not a substitute for applicable license texts.
 Before distributing a release, audit deployed Qt modules and their embedded
 third parties against those records and include any additional required texts.
 
-The Windows toolchain pins Qt 6.11.3. The six corresponding source archives,
+The Windows toolchain pins Qt 6.12.1. The six corresponding source archives,
 refreshed supplier notice derivations and exact SDK payload hashes are recorded
 in `windows/release/qt-source-notices.json`, checksum-bound by
 `windows/release/source-assets.json`. The source preparation recipe verifies

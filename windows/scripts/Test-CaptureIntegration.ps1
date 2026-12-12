@@ -17,7 +17,7 @@ function Assert-Rejected([scriptblock]$Action, [string]$Pattern) {
 $source = Get-CaelestiaCaptureSource $repo
 Assert-True ($source.sourceRevision -ceq (& git -C $repo rev-parse HEAD).Trim()) 'Capture revision must be actual shell HEAD.'
 Assert-True ($source.originRevision -cne $source.sourceRevision) 'Origin is not maintained capture revision.'
-Assert-True ($source.cargoLockSha256 -ceq '334db81cddfdb2020dd6738b0acc10a449bfb22178a425ac882501ea61b16f70') 'Imported lock unchanged.'
+Assert-True ($source.cargoLockSha256 -ceq 'd0a51e4a3b8167b06c6e09018f3a6339de2aa57a8d87d1e28c32e462e9eb9ad0') 'Capture must use the reviewed shell lock.'
 foreach ($inputPath in @('windows/capture/src/main.rs', 'windows/capture/assets/tabler-icons.ttf',
     'windows/capture/Source.ps1', 'windows/capture/docs/control-protocol.md', 'windows/deps/quickshell',
     'windows/sources.lock.json', 'elsewhere/implementation.rs', 'windows/toolchain.json',

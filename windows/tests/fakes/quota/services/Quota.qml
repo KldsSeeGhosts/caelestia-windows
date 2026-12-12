@@ -1,30 +1,75 @@
 pragma Singleton
 import QtQuick
-// Stand-in for the quota service in the keyboard fixture: enough accounts that
-// the drawer scrolls, and counters for what the keyboard asked for.
+// Stand-in for the quota service in the keyboard fixture: synthetic providers
+// covering multi-account Codex, scoped Claude limits, missing Antigravity
+// values, OpenCode Go, and Kimi auth errors.
 QtObject {
     id: root
 
-    function account(provider, label, name, tier, used): var {
-        const stamp = new Date().toISOString();
-        const titles = ["5-hour", "Weekly", "Opus · Weekly"];
-        return {
-            id: provider + ":" + name, provider: provider, providerLabel: label, name: name, accountLabel: name,
-            tierLabel: tier, status: "ok", unavailable: false, disabled: false, quotaAuthRequired: false,
-            updatedAt: stamp, quotaUpdatedAt: stamp,
-            limits: used.map((p, i) => ({
-                title: titles[i], label: titles[i], percent: p,
-                resetsAt: new Date(Date.now() + (i + 1) * 3 * 3600000).toISOString()
-            }))
-        };
+    function makeLimits(specs): var {
+        return specs.map((s, i) => ({
+            title: s.title,
+            label: s.title,
+            percent: s.percent,
+            resetsAt: s.hours === null ? "" : new Date(Date.now() + s.hours * 3600000).toISOString()
+        }));
+    }
+
+    function account(provider, label, name, tier, specs, extra): var {
+        const stamp = new Date(Date.now() - 120000).toISOString();
+        return Object.assign({
+            id: provider + ":" + name,
+            provider: provider,
+            providerLabel: label,
+            name: name,
+            accountLabel: name,
+            tierLabel: tier,
+            status: "ok",
+            unavailable: false,
+            disabled: false,
+            quotaAuthRequired: false,
+            updatedAt: stamp,
+            quotaUpdatedAt: stamp,
+            limits: makeLimits(specs)
+        }, extra || {});
     }
 
     property var providers: [
-        account("codex", "Codex", "one", "Pro", [0.4, 0.2]),
-        account("codex", "Codex", "two", "Plus", [0.7, 0.5]),
-        account("claude", "Claude", "three", "Max", [0.7, 0.3, 0.9]),
-        account("claude", "Claude", "four", "Pro", [0.2, 0.6]),
-        account("zai", "Z.ai", "five", "GLM", [0.1, 0.05])
+        account("codex", "Codex", "Personal", "Pro", [
+            { title: "5-hour", percent: 0.4, hours: 3 },
+            { title: "Weekly", percent: 0.2, hours: 140 }
+        ]),
+        account("codex", "Codex", "Work", "Plus", [
+            { title: "5-hour", percent: 0.7, hours: 4.5 },
+            { title: "Weekly", percent: 0.5, hours: 112 }
+        ]),
+        account("codex", "Codex", "Side project", "Team", [
+            { title: "5-hour", percent: 1.0, hours: 2 },
+            { title: "Weekly", percent: 0.85, hours: 96 }
+        ]),
+        account("claude", "Claude", "three", "Max", [
+            { title: "5-hour", percent: 0.7, hours: 3 },
+            { title: "Weekly", percent: 0.3, hours: 120 },
+            { title: "Opus · Weekly", percent: 0.9, hours: 120 }
+        ]),
+        account("claude", "Claude", "four", "Pro", [
+            { title: "5-hour", percent: 0.2, hours: 2.5 },
+            { title: "Weekly", percent: 0.6, hours: 90 }
+        ]),
+        account("antigravity", "Antigravity", "workspace", "Pro", [
+            { title: "Gemini 2.5 Pro · 5-hour", percent: 0.18, hours: 4 },
+            { title: "Claude · Weekly", percent: null, hours: null }
+        ]),
+        account("opencode-go", "OpenCode Go", "studio", "Go", [
+            { title: "5-hour", percent: 0.25, hours: 3.5 },
+            { title: "Monthly", percent: 0.45, hours: 360 }
+        ]),
+        account("kimi", "Kimi", "research", "Allegretto", [
+            { title: "5-hour", percent: 0.92, hours: 1.5 }
+        ], {
+            quotaAuthRequired: true,
+            quotaError: "Reconnect Kimi in CPA Manager."
+        })
     ]
     readonly property var providerGroups: {
         const groups = [];
@@ -52,7 +97,11 @@ QtObject {
     property bool configured: true
     property string status: "ok"
     property var todayCostUsd: null
-    property var spend: ({})
+    property var spend: ({
+        today: { total: 3.06, rows: [{ provider: "codex", cost: 1.62 }, { provider: "claude", cost: 1.44 }] },
+        yesterday: { total: 9.0, rows: [{ provider: "codex", cost: 2.8 }, { provider: "claude", cost: 6.2 }] },
+        month: { total: 312.4, rows: [{ provider: "codex", cost: 130 }, { provider: "claude", cost: 182.4 }] }
+    })
     property bool keepaliveRunning: false
     property bool keyRefused: false
     property bool keyBanExpired: false

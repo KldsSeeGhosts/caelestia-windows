@@ -121,6 +121,6 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: 1
-        color: Colours.palette.m3outlineVariant
+        color: Qt.alpha(Colours.palette.m3outlineVariant, Colours.light ? 0.6 : 0.45)
     }
 }

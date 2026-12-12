@@ -1,32 +1,81 @@
 pragma Singleton
 import QtQuick
-// Stand-in for the quota service in the drawer and popover fixture.
+// Stand-in for the quota service in the drawer and popover fixture:
+// synthetic providers only (Codex Personal/Work/Side project, Claude,
+// Antigravity, OpenCode Go, Kimi) with spend on Codex/Claude and reset credits.
 QtObject {
     id: root
 
-    function account(provider, label, name, tier, used): var {
-        const stamp = new Date().toISOString();
-        const titles = ["5-hour", "Weekly", "Opus · Weekly"];
-        return {
-            id: provider + ":" + name, provider: provider, providerLabel: label, name: name, accountLabel: name,
-            tierLabel: tier, status: "ok", unavailable: false, disabled: false, quotaAuthRequired: false,
-            updatedAt: stamp, quotaUpdatedAt: stamp,
-            limits: used.map((p, i) => ({
-                title: titles[i], label: titles[i], percent: p,
-                resetsAt: new Date(Date.now() + (i + 1) * 3 * 3600000).toISOString()
-            }))
-        };
+    function makeLimits(specs): var {
+        return specs.map(s => ({
+            title: s.title,
+            label: s.title,
+            percent: s.percent,
+            resetsAt: s.hours === null ? "" : new Date(Date.now() + s.hours * 3600000).toISOString()
+        }));
+    }
+
+    function account(provider, label, name, tier, specs, extra): var {
+        const stamp = new Date(Date.now() - 120000).toISOString();
+        return Object.assign({
+            id: provider + ":" + name,
+            provider: provider,
+            providerLabel: label,
+            name: name,
+            accountLabel: name,
+            tierLabel: tier,
+            status: "ok",
+            unavailable: false,
+            disabled: false,
+            quotaAuthRequired: false,
+            updatedAt: stamp,
+            quotaUpdatedAt: stamp,
+            limits: makeLimits(specs)
+        }, extra || {});
     }
 
     property var providers: [
-        account("codex", "Codex", "one", "Pro", [0.4, 0.2]),
-        account("codex", "Codex", "two", "Plus", [0.7, 0.5]),
-        Object.assign(account("claude", "Claude", "three", "Max", [0.7, 0.3, 0.9]), {
-            resetCredits: { count: 3, expiries: [2 * 86400000 + 3600000, 26 * 86400000, 27 * 86400000 + 3 * 3600000]
-                .map(ms => new Date(Date.now() + ms).toISOString()) }
+        account("codex", "Codex", "Personal", "Pro", [
+            { title: "5-hour", percent: 0.4, hours: 3 },
+            { title: "Weekly", percent: 0.2, hours: 140 }
+        ]),
+        account("codex", "Codex", "Work", "Plus", [
+            { title: "5-hour", percent: 0.7, hours: 4.5 },
+            { title: "Weekly", percent: 0.5, hours: 112 }
+        ]),
+        account("codex", "Codex", "Side project", "Team", [
+            { title: "5-hour", percent: 1.0, hours: 2 },
+            { title: "Weekly", percent: 0.85, hours: 96 }
+        ]),
+        account("claude", "Claude", "primary", "Max", [
+            { title: "5-hour", percent: 0.7, hours: 3 },
+            { title: "Weekly", percent: 0.3, hours: 120 },
+            { title: "Opus · Weekly", percent: 0.9, hours: 120 }
+        ], {
+            resetCredits: {
+                count: 3,
+                expiries: [2 * 86400000 + 3600000, 26 * 86400000, 27 * 86400000 + 3 * 3600000]
+                    .map(ms => new Date(Date.now() + ms).toISOString())
+            }
         }),
-        account("claude", "Claude", "four", "Pro", [0.2, 0.6]),
-        account("zai", "Z.ai", "five", "GLM", [0.1, 0.05])
+        account("claude", "Claude", "backup", "Pro", [
+            { title: "5-hour", percent: 0.2, hours: 2.5 },
+            { title: "Weekly", percent: 0.6, hours: 90 }
+        ]),
+        account("antigravity", "Antigravity", "workspace", "Pro", [
+            { title: "Gemini 2.5 Pro · 5-hour", percent: 0.18, hours: 4 },
+            { title: "Claude · Weekly", percent: null, hours: null }
+        ]),
+        account("opencode-go", "OpenCode Go", "studio", "Go", [
+            { title: "5-hour", percent: 0.25, hours: 3.5 },
+            { title: "Monthly", percent: 0.45, hours: 360 }
+        ]),
+        account("kimi", "Kimi", "research", "Allegretto", [
+            { title: "5-hour", percent: 0.92, hours: 1.5 }
+        ], {
+            quotaAuthRequired: true,
+            quotaError: "Reconnect Kimi in CPA Manager."
+        })
     ]
     readonly property var providerGroups: {
         const groups = [];

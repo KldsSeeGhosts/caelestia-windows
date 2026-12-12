@@ -22,21 +22,47 @@
   ],
   "qtServicing": {
     "referenceVersion": "6.11.2",
-    "version": "6.11.3",
+    "version": "6.12.1",
     "reviewPath": "windows/release/qt-source-notices.json",
-    "reviewSha256": "d8984d3933f119c601c94abf2c07c6322fe44df857e1777e00b0df5020300dd3",
+    "reviewSha256": "19ed24d1a2e6cd9dd90dca588be6605ceecdcdfd169db4a8828bb28667832edf",
     "archives": [
-      {"path":"sources/qt/qtbase-everywhere-src-6.11.3.tar.xz","url":"https://download.qt.io/official_releases/qt/6.11/6.11.3/submodules/qtbase-everywhere-src-6.11.3.tar.xz","sha256":"46de0710b594945a5d446ae44354daa386141c6903c53781b2ca547bc62f8f8f"},
-      {"path":"sources/qt/qtdeclarative-everywhere-src-6.11.3.tar.xz","url":"https://download.qt.io/official_releases/qt/6.11/6.11.3/submodules/qtdeclarative-everywhere-src-6.11.3.tar.xz","sha256":"6d6db328a02ae3bb0b1e6944aeef8dfe44cd6b55ab59b1708bbf0400f5759cb5"},
-      {"path":"sources/qt/qtimageformats-everywhere-src-6.11.3.tar.xz","url":"https://download.qt.io/official_releases/qt/6.11/6.11.3/submodules/qtimageformats-everywhere-src-6.11.3.tar.xz","sha256":"2759929c7abbc5376120394d1ccac1abbb816bc2791b34ece6c1412d323e6213"},
-      {"path":"sources/qt/qtshadertools-everywhere-src-6.11.3.tar.xz","url":"https://download.qt.io/official_releases/qt/6.11/6.11.3/submodules/qtshadertools-everywhere-src-6.11.3.tar.xz","sha256":"d86079425ec71eecbb05f4d20623b0a403a7d21a5cfa7efb9734ea3d538d801b"},
-      {"path":"sources/qt/qtsvg-everywhere-src-6.11.3.tar.xz","url":"https://download.qt.io/official_releases/qt/6.11/6.11.3/submodules/qtsvg-everywhere-src-6.11.3.tar.xz","sha256":"9bdf6fa4b5a2d91c3eaa2edd12263fdff0ae19d0ac25d3c99946cd4189a07123"},
-      {"path":"sources/qt/qttools-everywhere-src-6.11.3.tar.xz","url":"https://download.qt.io/official_releases/qt/6.11/6.11.3/submodules/qttools-everywhere-src-6.11.3.tar.xz","sha256":"524ca79ee653fa36d4644ce66a5c0825930ee2550ff1d0987e703a66fd6c61ec"}
+      {"path":"sources/qt/qtbase-everywhere-src-6.12.1.tar.xz","url":"https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz","sha256":"cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53"},
+      {"path":"sources/qt/qtdeclarative-everywhere-src-6.12.1.tar.xz","url":"https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtdeclarative-everywhere-src-6.12.1.tar.xz","sha256":"91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc"},
+      {"path":"sources/qt/qtimageformats-everywhere-src-6.12.1.tar.xz","url":"https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtimageformats-everywhere-src-6.12.1.tar.xz","sha256":"20a40732228cf0734c5b2335d4a816c1cab97dcdcc6d13073c0b1065e1c6c608"},
+      {"path":"sources/qt/qtshadertools-everywhere-src-6.12.1.tar.xz","url":"https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtshadertools-everywhere-src-6.12.1.tar.xz","sha256":"f8c5b9c91eca0927198918c537d1b4d515f96dc9a3b178a88a1ff1d2f85c7877"},
+      {"path":"sources/qt/qtsvg-everywhere-src-6.12.1.tar.xz","url":"https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtsvg-everywhere-src-6.12.1.tar.xz","sha256":"6a7157a9a0556a129ae6582c7fbe57a0d6c0b83083cfcbd38d5d4a93b30c46e1"},
+      {"path":"sources/qt/qttools-everywhere-src-6.12.1.tar.xz","url":"https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qttools-everywhere-src-6.12.1.tar.xz","sha256":"0d3d1a7eba32d1477f36211fb527c2c75f60cb10f3ddc41fdb804fd94147b640"}
     ]
+  },
+  "cargoServicing": {
+    "crates": [
+      {
+        "name": "serde", "referenceVersion": "1.0.229", "version": "1.0.230", "bytes": 83171,
+        "sha256": "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9",
+        "manifestSha256": "e9bd81091f24a6854c6bc8660e4dd93c3162606334e70020898b2bca981744fe"
+      },
+      {
+        "name": "serde_core", "referenceVersion": "1.0.229", "version": "1.0.230", "bytes": 62430,
+        "sha256": "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28",
+        "manifestSha256": "20b20dba96c5a7df893c0e0c7c636dafe8188dd762c08b4312044d83b98eee3a"
+      },
+      {
+        "name": "serde_derive", "referenceVersion": "1.0.229", "version": "1.0.230", "bytes": 59724,
+        "sha256": "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e",
+        "manifestSha256": "32c9c216ca8c09939914a32e058fef2e127e43999be768e0e71132da024ca621"
+      },
+      {
+        "name": "serde_json", "referenceVersion": "1.0.154", "version": "1.0.157", "bytes": 160492,
+        "sha256": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
+        "manifestSha256": "eb2ec9a4646cb8f29a48474fdcf89a88db77934ffc8ecc137dde42c0487b337a"
+      }
+    ],
+    "readmeSha256": "7d50ba07a921a37212960762ba1971d8379b809f08a488bef451f6a7650d2cbd",
+    "provenanceSha256": "b172aa8a19835f255100fa37666192559210c2ad9cf1976f7088f8b6c4651688"
   },
   "rules": [
     "Reuse the hash-identified public supplier manifest as acquisition and notice provenance data, not as the identity of a new candidate.",
-    "Require exact toolchain versions and every registry package/checksum in the candidate capture Cargo.lock to match the recorded supplier data, with Qt replaced only by the hash-pinned reviewed Qt servicing data.",
+    "Apply only the reviewed Qt and Cargo replacements. Require exact toolchain versions and every registry package/checksum in the candidate capture Cargo.lock to match the resulting supplier data.",
     "Extract verbatim notices from their exact supplier members. Preserve previously published hash-verified derived notice bytes and their recorded derivations.",
     "Verify the committed non-staged shell build inputs, including the Windows executable icon and its source. The exact shell bundle retains the full candidate commit and its history.",
     "Keep all six recorded Qt source modules and all locked Cargo sources conservatively; source inclusion alone does not mean runtime deployment.",
