@@ -97,7 +97,7 @@ QtObject {
         {
             label: Tr.tr("Window management"),
             icon: "view_quilt",
-            description: Tr.tr("Tiling, gaps, focus"),
+            description: Tr.tr("Tiling, layouts, gaps, focus"),
             category: "shell"
         },
         {
