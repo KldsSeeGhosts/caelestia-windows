@@ -21,6 +21,7 @@
         "Test-QuotaProviderKeyboard": 3,
         "Test-SessionSwitchBack": 5,
         "Test-ShellReadiness": 4,
+        "Test-TilingLayoutControls": 2,
         "Test-WallpaperColours": 2,
         "Test-WallpaperDefaults": 22.4,
         "Test-WallpaperFolder": 13.9,
