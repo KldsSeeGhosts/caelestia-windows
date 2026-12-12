@@ -459,8 +459,8 @@ See [CONFIGURATION.md](CONFIGURATION.md) for a full annotated reference. Below a
 Caelestia's Windows backend includes a native DWM tiler (`Quickshell.Windows.Tiling`) supporting three layouts:
 
 - `"dwindle"` (default): Binary space partitioning that alternates split directions as you open windows.
-- `"master"`: Master-stack layout (`masterFactor`: `0.55`, range `0.05`–`0.95`; `masterOrientation`: `"left"`, `"right"`, `"top"`, `"bottom"`, `"center"` — `"center"` uses a left master visually until at least two stack windows are open).
-- `"scrolling"`: Niri/PaperWM-style horizontal scrolling strip (`scrollingColumnWidth`: `0.5`, range `0.1`–`1.0` for new columns; `scrollingCenter`: `"overflow"`, `"always"`, `"never"`).
+- `"master"`: Master-stack layout (`masterFactor`: `0.55`, range `0.05` to `0.95`; `masterOrientation`: `"left"`, `"right"`, `"top"`, `"bottom"`, `"center"`; `"center"` uses a left master visually until at least two stack windows are open).
+- `"scrolling"`: Niri/PaperWM-style horizontal scrolling strip (`scrollingColumnWidth`: `0.5`, range `0.1` to `1.0` for new columns; `scrollingCenter`: `"overflow"`, `"always"`, `"never"`).
 
 Tiling defaults off. Configure `windows.tiling` in `config/shell.json` or in Nexus under **Window management**:
 
@@ -477,7 +477,7 @@ Tiling defaults off. Configure `windows.tiling` in `config/shell.json` or in Nex
       "gapsOut": 10,
       "singleWindowGapsOut": 20,
       "borderColours": true,
-      "include": ["exe:notepad.exe", "exe:wt.exe"],
+      "include": ["exe:notepad.exe", "exe:WindowsTerminal.exe"],
       "exclude": [],
       "float": ["title:*Dialog*"],
       "monitors": {}
@@ -495,7 +495,7 @@ stopping an active session (switching `layout` rebuilds the layout tree in
 place while keeping allowlists, explicit floats, and single-owner protection).
 Omitted layout keys (`layout`, `masterFactor`, `masterOrientation`,
 `scrollingColumnWidth`, `scrollingCenter`) leave saved runtime layout choices
-in `tiling-layout.json` untouched. The KSG importer maps its gap and padding
+in `%LOCALAPPDATA%\caelestia-windows\state\tiling-layout.json` untouched. The KSG importer maps its gap and padding
 preferences, defaulting to 10/10 DIPs, and selects Observe.
 `gapsIn` defaults to 5 DIPs per window side, making 10 DIPs between windows;
 explicit saved values keep their existing meaning. `gapsOut` defaults to 10 DIPs.
@@ -515,46 +515,66 @@ See [the complete tiling schema](../services/tiling/README.md).
 
 1. **Allowlist the apps you want tiled:** add an `include` list under
    `windows.tiling` in `%LOCALAPPDATA%\caelestia-windows\config\shell.json`
-   (for example `"include": ["exe:notepad.exe", "exe:wt.exe"]`). Interactive mode
-   refuses to enable without at least one valid include selector.
+   (for example `"include": ["exe:notepad.exe", "exe:WindowsTerminal.exe"]`).
+   `exe:` matches the executable that owns the window: for Windows Terminal,
+   `wt.exe` is only the launcher alias while `WindowsTerminal.exe` typically
+   owns the window (you can inspect any window's executable name with the
+   `windowinfo` IPC target). Interactive mode refuses to enable without at
+   least one valid include selector.
 2. **Switch layout in Nexus (or `shell.json`):** open **Settings > Window
    management**, turn **Tiling** on, choose **Layout > Scrolling**, adjust
    **Column width** (default 50% for new columns) and **Column centering**
    (`On overflow`, `Always`, or `Never`), then switch **Mode** to
-   **Interactive**. All controls support Tab focus and arrow/Space/Enter keys.
+   **Interactive**. Controls support Tab focus and keyboard navigation; the
+   selector rows respond to arrow keys, Home/End, Space, and Enter.
 3. **Navigate, resize, and rearrange columns:**
    - Clicking any visible tiled window (or switching to it with Alt+Tab)
      focuses it and scrolls the strip according to `scrollingCenter`.
-   - No tiling navigation hotkeys are bound by default. Add `"action": "dispatch"`
-     bindings to `%LOCALAPPDATA%\caelestia-windows\config\keybinds.json` to
-     navigate and edit columns from the keyboard:
+   - No tiling navigation hotkeys are bound by default. To navigate and edit
+     columns from the keyboard, add opt-in `"action": "dispatch"` entries to
+     `%LOCALAPPDATA%\caelestia-windows\config\keybinds.json`. First launch
+     seeds `config/keybinds.json` with a full copy of the default `"binds"`
+     array (without `"extends": "defaults"`). To preserve your existing
+     bindings, append the new entries inside that `"binds"` array, or replace
+     the file with `"extends": "defaults"` plus only your additions as shown
+     below. Replacing the file with a short `"binds"` array and no `"extends":
+     "defaults"` overwrites the shipped defaults (except future `"since"`
+     defaults that do not collide). With `"extends": "defaults"`, entries
+     without `"base"` append rather than replace, so reusing a default chord
+     fires both actions unless you remap or disable the default entry.
+   - Avoid Windows OS, reserved, and shipped default chords such as `Super+L`
+     (Windows Lock), `Super+H` (voice typing), and `Super+K`
+     (`caelestia:showall`). The example below uses non-conflicting right-hand
+     punctuation chords (adjust if your keyboard layout places them on AltGr):
 
 ```json
 {
   "extends": "defaults",
   "binds": [
-    { "keys": "Super+H", "action": "dispatch", "dispatch": "movefocus l", "description": "Focus column left" },
-    { "keys": "Super+L", "action": "dispatch", "dispatch": "movefocus r", "description": "Focus column right" },
-    { "keys": "Super+J", "action": "dispatch", "dispatch": "movefocus d", "description": "Focus row down" },
-    { "keys": "Super+K", "action": "dispatch", "dispatch": "movefocus u", "description": "Focus row up" },
-    { "keys": "Super+Shift+H", "action": "dispatch", "dispatch": "movewindow l", "description": "Move window or column left" },
-    { "keys": "Super+Shift+L", "action": "dispatch", "dispatch": "movewindow r", "description": "Move window or column right" },
-    { "keys": "Super+Ctrl+H", "action": "dispatch", "dispatch": "layoutmsg movewindowto l", "description": "Stack into left column" },
-    { "keys": "Super+Ctrl+L", "action": "dispatch", "dispatch": "layoutmsg movewindowto r", "description": "Stack into right column" },
-    { "keys": "Super+P", "action": "dispatch", "dispatch": "layoutmsg promote", "description": "Pop window to its own column" },
-    { "keys": "Super+C", "action": "dispatch", "dispatch": "layoutmsg center", "description": "Center active column" },
-    { "keys": "Super+R", "action": "dispatch", "dispatch": "layoutmsg colresize +conf", "description": "Cycle column width preset" },
-    { "keys": "Super+F", "action": "dispatch", "dispatch": "fullscreen 1", "description": "Toggle full column width" }
+    { "keys": "Super+BracketLeft", "action": "dispatch", "dispatch": "movefocus l", "description": "Focus column left" },
+    { "keys": "Super+BracketRight", "action": "dispatch", "dispatch": "movefocus r", "description": "Focus column right" },
+    { "keys": "Super+Shift+BracketLeft", "action": "dispatch", "dispatch": "movewindow l", "description": "Move window or column left" },
+    { "keys": "Super+Shift+BracketRight", "action": "dispatch", "dispatch": "movewindow r", "description": "Move window or column right" },
+    { "keys": "Ctrl+Super+BracketLeft", "action": "dispatch", "dispatch": "layoutmsg movewindowto l", "description": "Stack into left column" },
+    { "keys": "Ctrl+Super+BracketRight", "action": "dispatch", "dispatch": "layoutmsg movewindowto r", "description": "Stack into right column" },
+    { "keys": "Super+Backslash", "action": "dispatch", "dispatch": "layoutmsg promote", "description": "Pop window to its own column" },
+    { "keys": "Super+Apostrophe", "action": "dispatch", "dispatch": "layoutmsg center", "description": "Center active column" },
+    { "keys": "Super+Alt+BracketRight", "action": "dispatch", "dispatch": "layoutmsg colresize +conf", "description": "Cycle column width preset" },
+    { "keys": "Super+Alt+Backslash", "action": "dispatch", "dispatch": "fullscreen 1", "description": "Toggle full column width" }
   ]
 }
 ```
 
-   Note that the example above rebinds `Super+L` (lock) and `Super+K` (showall)
-   from defaults; pick other chords if you want to keep those defaults. Use
-   `layoutmsg focus l`/`r` instead of `movefocus l`/`r` if you want focus to
-   wrap around the ends of the strip, `layoutmsg move -col`/`+col` to scroll by
-   column, `layoutmsg swapcol l`/`r` to swap whole columns, and `layoutmsg
-   colresize all 0.5` to resize already-open columns. See
+   Every bind in `keybinds.json` is captured globally across all applications
+   while the shell runs, even when tiling is off, the focused window is
+   floating or excluded, or a `layoutmsg` does not apply to the active layout.
+   Captured chords are consumed by the shell with no automatic passthrough to
+   the focused application. Add `movefocus u`/`d` for rows inside a stacked
+   column, `layoutmsg focus l`/`r` if you want focus to wrap around the ends of
+   the strip, `layoutmsg move -col`/`+col` to scroll by column, `layoutmsg
+   swapcol l`/`r` to swap whole columns, `layoutmsg colresize -conf` to step
+   presets backward, or `layoutmsg colresize all 0.5` to resize already-open
+   columns. See
    [KEYBINDS.md](KEYBINDS.md#2-dispatch--run-a-window-or-workspace-dispatcher).
 4. **Revert at any time:** switch **Layout** back to **Dwindle** (or **Master**)
    in Nexus or `shell.json`, or turn **Tiling** off (or switch **Mode** to
@@ -575,21 +595,26 @@ See [the complete tiling schema](../services/tiling/README.md).
   defaults to `0.5` (50%, compared to 45% in the website demo) and sets the
   width for newly created columns. Already-open columns keep their current
   widths until resized by dragging a border or running `layoutmsg colresize`.
-- **Drag edge-insertion is Dwindle-only:** dragging a tile near another tile's
-  edge inserts/splits on that side only in **Dwindle** (with a displaced-tile
-  outline). In **Master** and **Scrolling**, dragging onto any part of another
-  tile always **swaps** (with no displaced-tile outline). Use `layoutmsg
-  movewindowto l`/`r` to stack into a column or `layoutmsg promote` to split a
-  window out.
+- **Displaced-tile drag outline is Dwindle-only:** center swaps and edge-band
+  insertions work in all three layouts (**Dwindle** splits the target tile on
+  that side, **Master** inserts before or after the target in layout order, and
+  **Scrolling** inserts a new column on left/right edges or stacks into that
+  column on top/bottom edges). The thin outline showing where the displaced
+  tile moves appears only in **Dwindle** when exactly one other tiled window
+  moves on that screen; **Master** and **Scrolling** reflow the layout and show
+  only the landing plate and marker.
 
 To rearrange tiles, drag a window by its title bar or with Super+drag; both
-work the same way. Release in the middle of another tile to swap the two, or
-near one of its edges to put the window on that side (dwindle only; master
-and scrolling always swap). While you drag, a tinted outline shows exactly
-where the window will land, with a swap, split or move marker on it, and a
-thin one shows where the other window goes (dwindle only). The release does
-what the outline last showed. Releasing on the window's own slot or the bar
-puts it back; releasing on another monitor's empty area moves it there. See
+work the same way. Release in the middle of another tile to swap the two in any
+layout, or near one of its edges to insert on that side (splitting the tile in
+Dwindle, inserting before or after it in Master, or inserting a new column on
+left/right edges and stacking in the column on top/bottom edges in Scrolling).
+While you drag, a tinted outline shows where the window will land, with a swap,
+insert/split, or move marker on it, and in Dwindle a thin outline shows where
+the displaced window goes when exactly one other tiled window moves on that
+screen. The release does what the outline last showed. Releasing on the
+window's own slot or the bar puts it back; releasing on another monitor's empty
+area moves it there. See
 [dragging tiled windows](../services/tiling/README.md#dragging-tiled-windows).
 
 Windows shell windows are recognised generically, and the taskbar's tool,

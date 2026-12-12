@@ -47,7 +47,8 @@ The Windows-only `windows` map holds service extensions; the facade validates
   to 0..100 integer DIPs; invalid/missing gaps use their defaults below.
 - `layout`: `"dwindle"` (default), `"master"`, or `"scrolling"` (case-insensitive).
   Invalid values fall back to `"dwindle"`. Omitting `layout` leaves the backend's
-  saved runtime layout in `tiling-layout.json` untouched; explicitly setting it
+  saved runtime layout in `state/tiling-layout.json`
+  (`$CAELESTIA_STATE_DIR/tiling-layout.json`) untouched; explicitly setting it
   overrides the saved choice, and removing a previously configured key reverts
   live to `"dwindle"`.
 - `masterOrientation`: `"left"` (default), `"right"`, `"top"`, `"bottom"`, or
@@ -64,7 +65,7 @@ The Windows-only `windows` map holds service extensions; the facade validates
   values fall back to `"overflow"`).
 - Omitted layout fields (`layout`, `masterFactor`, `masterOrientation`,
   `scrollingColumnWidth`, `scrollingCenter`) are never written to the native
-  backend, so existing profiles and saved `tiling-layout.json` layout state
+  backend, so existing profiles and saved `state/tiling-layout.json` layout state
   (including `layoutmsg togglefit`) are not clobbered.
 - `gapsIn`: default 5 DIPs per window side, giving 10 DIPs total between two
   tiled windows. Existing explicit values retain their per-side meaning.
@@ -83,7 +84,9 @@ The Windows-only `windows` map holds service extensions; the facade validates
 - `include`, `exclude`, `float`: arrays of wildcard strings or
   semicolon-separated strings. Case-insensitive whole-value wildcard matching
   (`*`, `?`, character classes), not regular expressions. `exe:` matches
-  executable filename/basename, `class:` matches Win32 class, `title:` matches
+  executable filename/basename of the process that owns the window (for example
+  `exe:WindowsTerminal.exe` rather than the `wt.exe` launcher alias), `class:`
+  matches Win32 class, `title:` matches
   title. Unprefixed rules retain the shared app ID/exe/class match. A selector
   that does not compile is ignored and logged by index, never by pattern text.
 - `float` is an exclusion alias: matching windows stay unmanaged. Exclude,
@@ -222,18 +225,20 @@ and a Super+drag follow the same rule:
 
 | cursor over | release |
 | --- | --- |
-| another tile's centre | the two windows swap |
+| another tile's centre | the two windows swap (all layouts) |
 | another tile's edge band (dwindle) | the window splits that tile and goes on that side |
-| another tile (master, scrolling) | the two windows swap; these layouts have no sides |
+| another tile's edge band (master) | the window inserts before (`left`/`top`) or after (`right`/`bottom`) that tile in layout order |
+| another tile's edge band (scrolling) | `left`/`right` inserts a new column before or after that column; `top`/`bottom` stacks the window above or below that tile in the same column |
 | its own slot, a gap or the bar | back home |
 | another monitor's empty area | moves to that monitor |
 
-Each split target extends a quarter of the way in from that edge, up to
-160 DIPs at the target monitor's scale. Aim at the middle to swap. Near a
-corner, the edge you're deeper into relative to its band width wins. On a
-fresh drop, an exact tie goes to the left or right edge. The preview holds
-its choice across small movements at a boundary, up to 8 DIPs, so slight
-pointer jitter doesn't switch a split back to a swap.
+Each insert band extends a quarter of the target tile inward along that axis,
+with a minimum of 4 DIPs at the target monitor's scale (capped at a third of
+the tile on very narrow tiles). Aim at the middle to swap. Near a corner, the
+edge you're deeper into relative to its band width wins. On a fresh drop, an
+exact tie goes to the left or right edge. The preview holds its choice across
+small movements at a boundary, up to 8 DIPs, so slight pointer jitter doesn't
+switch an insert back to a swap.
 
 The release does what the preview last showed. Windows reports the end of
 a drag late, and the cursor may have moved on without a new preview, so the
@@ -253,11 +258,14 @@ layout trees and publishes it on the `Tiling` facade (`dragActive`,
 local to that screen). `NativeTilingBackend.qml` and `TilingService.qml`
 forward it, feature-detected, and `modules/tiling/DragPreview.qml` draws it:
 a primary-tinted plate where the window lands, including on another monitor
-for a move, with a marker for what the release does (a swap glyph, a split
-glyph that points to the side when the split tile is outlined, or a move
-glyph; clamped to the on-screen portion of partially visible scrolling columns)
-and, in dwindle when exactly one other window moves, an outline where
-that one goes. A drop that changes nothing draws nothing. The preview only
+for a move, with a marker for what the release does (a swap glyph, an insert
+glyph that switches to a directional split glyph when the displaced tile is
+outlined, or a move glyph; clamped to the on-screen portion of partially
+visible scrolling columns). In dwindle, when exactly one other tiled window
+moves and stays on that screen, `dragDisplaced` is also published and drawn as
+a thin outline where that window goes; master and scrolling reflow the layout
+and never publish a displaced outline. A drop that changes nothing draws
+nothing. The preview only
 reads the plan; it decides nothing. The preview needs window contents shown
 while dragging (the Windows default); with outline dragging there are no
 location events and no preview, and the release plans once by the same rule
