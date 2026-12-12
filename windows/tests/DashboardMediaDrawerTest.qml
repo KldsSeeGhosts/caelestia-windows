@@ -417,6 +417,14 @@ ShellRoot {
             checkHost("hover close");
             check(hostActiveSamples.every(active => active === hostActiveBaseline), "host activation differed in a sample");
 
+            // Keep a capable synthetic session selected through Qt.quit().
+            // The fixture also checks diagnostics emitted after the pass marker.
+            Players.active.canControl = true;
+            Players.active.canTogglePlaying = true;
+            check(Players.activeCanTogglePlaying === false, "read-only player claimed the play key");
+            Players.controlsEnabled = true;
+            check(Players.activeCanTogglePlaying === true, "play capability not observed before teardown");
+
             console.log("CAELESTIA_DASHBOARD_MEDIA_DRAWER_PASS " + JSON.stringify({
                 assertions: assertions,
                 screenWidth: content.screen.width,

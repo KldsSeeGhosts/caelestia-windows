@@ -17,6 +17,80 @@ import "ElevatedHelperLogic.js" as ElevatedHelperLogic
 PageBase {
     id: root
 
+    component AccessibleSelectRow: SelectRow {
+        id: selectRow
+
+        property var optionValues: []
+        property string currentValue: ""
+        signal optionSelected(value: string)
+
+        readonly property int currentIndex: Math.max(0, optionValues.indexOf(currentValue))
+
+        function step(delta: int): void {
+            if (!enabled || optionValues.length === 0)
+                return;
+            const next = (currentIndex + delta + optionValues.length) % optionValues.length;
+            optionSelected(optionValues[next]);
+        }
+
+        opacity: enabled ? 1 : 0.38
+        active: menuItems[currentIndex] ?? null
+        activeFocusOnTab: enabled && visible
+        Accessible.role: Accessible.ComboBox
+        Accessible.name: label
+        Accessible.description: (active?.text ?? "") + (subtext ? ", " + subtext : "")
+        Accessible.focusable: enabled && visible
+        Accessible.onPressAction: step(1)
+
+        onSelected: item => {
+            const index = menuItems.indexOf(item);
+            if (index >= 0 && index < optionValues.length)
+                optionSelected(optionValues[index]);
+            // Menu.onClicked assigns active directly; restore the binding so
+            // external shell.json reloads keep the displayed item in sync.
+            active = Qt.binding(() => menuItems[currentIndex] ?? null);
+        }
+
+        Keys.onPressed: event => {
+            if (!enabled)
+                return;
+            switch (event.key) {
+            case Qt.Key_Left:
+            case Qt.Key_Up:
+                step(-1);
+                break;
+            case Qt.Key_Right:
+            case Qt.Key_Down:
+            case Qt.Key_Space:
+            case Qt.Key_Return:
+            case Qt.Key_Enter:
+                if (!event.isAutoRepeat || event.key === Qt.Key_Left || event.key === Qt.Key_Right
+                        || event.key === Qt.Key_Up || event.key === Qt.Key_Down)
+                    step(1);
+                break;
+            case Qt.Key_Home:
+                if (optionValues.length > 0)
+                    optionSelected(optionValues[0]);
+                break;
+            case Qt.Key_End:
+                if (optionValues.length > 0)
+                    optionSelected(optionValues[optionValues.length - 1]);
+                break;
+            default:
+                return;
+            }
+            event.accepted = true;
+        }
+
+        FocusRing {
+            showing: selectRow.activeFocus && selectRow.enabled
+            topLeftRadius: selectRow.topLeftRadius
+            topRightRadius: selectRow.topRightRadius
+            bottomLeftRadius: selectRow.bottomLeftRadius
+            bottomRightRadius: selectRow.bottomRightRadius
+        }
+    }
+
     readonly property list<MenuItem> modeItems: [
         MenuItem {
             text: Tr.tr("Observe")
@@ -25,10 +99,116 @@ PageBase {
             text: Tr.tr("Interactive")
         }
     ]
+    readonly property var modeValues: ["observe", "interactive"]
 
-    readonly property bool tilingEnabled: GlobalConfig.windows?.tiling?.enabled ?? false
-    readonly property bool tilingInteractive: (GlobalConfig.windows?.tiling?.mode ?? "observe") === "interactive"
-    readonly property bool borderColours: GlobalConfig.windows?.tiling?.borderColours ?? true
+    readonly property list<MenuItem> layoutItems: [
+        MenuItem {
+            text: Tr.tr("Dwindle")
+        },
+        MenuItem {
+            text: Tr.tr("Master")
+        },
+        MenuItem {
+            text: Tr.tr("Scrolling")
+        }
+    ]
+    readonly property var layoutValues: ["dwindle", "master", "scrolling"]
+
+    readonly property list<MenuItem> masterOrientationItems: [
+        MenuItem {
+            text: Tr.tr("Left")
+        },
+        MenuItem {
+            text: Tr.tr("Right")
+        },
+        MenuItem {
+            text: Tr.tr("Top")
+        },
+        MenuItem {
+            text: Tr.tr("Bottom")
+        },
+        MenuItem {
+            text: Tr.tr("Center")
+        }
+    ]
+    readonly property var masterOrientationValues: ["left", "right", "top", "bottom", "center"]
+
+    readonly property list<MenuItem> scrollingCenterItems: [
+        MenuItem {
+            text: Tr.tr("On overflow")
+        },
+        MenuItem {
+            text: Tr.tr("Always")
+        },
+        MenuItem {
+            text: Tr.tr("Never")
+        }
+    ]
+    readonly property var scrollingCenterValues: ["overflow", "always", "never"]
+
+    function normalizedLayout(value: var): string {
+        if (typeof value === "string") {
+            const normalized = value.trim().toLowerCase();
+            if (normalized === "dwindle" || normalized === "master" || normalized === "scrolling")
+                return normalized;
+        }
+        return "dwindle";
+    }
+
+    function normalizedMasterOrientation(value: var): string {
+        if (typeof value === "string") {
+            const normalized = value.trim().toLowerCase();
+            if (normalized === "left" || normalized === "right" || normalized === "top"
+                    || normalized === "bottom" || normalized === "center")
+                return normalized;
+        }
+        return "left";
+    }
+
+    function normalizedMasterFactor(value: var): real {
+        return typeof value === "number" && Number.isFinite(value)
+            ? Math.max(0.05, Math.min(0.95, value)) : 0.55;
+    }
+
+    function normalizedScrollingColumnWidth(value: var): real {
+        return typeof value === "number" && Number.isFinite(value)
+            ? Math.max(0.1, Math.min(1.0, value)) : 0.5;
+    }
+
+    function normalizedScrollingCenter(value: var): string {
+        if (typeof value === "string") {
+            const normalized = value.trim().toLowerCase();
+            if (normalized === "overflow" || normalized === "on-overflow")
+                return "overflow";
+            if (normalized === "always" || normalized === "never")
+                return normalized;
+        }
+        return "overflow";
+    }
+
+    function layoutSubtext(layout: string): string {
+        if (layout === "master")
+            return Tr.tr("Main window beside a stack");
+        if (layout === "scrolling")
+            return Tr.tr("Horizontal strip of columns");
+        return Tr.tr("Alternating binary splits");
+    }
+
+    readonly property var tilingConfig: GlobalConfig.windows?.tiling
+    readonly property bool tilingEnabled: tilingConfig?.enabled ?? false
+    readonly property string tilingMode: (tilingConfig?.mode ?? "observe") === "interactive" ? "interactive" : "observe"
+    readonly property bool tilingInteractive: tilingMode === "interactive"
+    readonly property string tilingLayout: tilingConfig?.layout !== undefined
+        ? normalizedLayout(tilingConfig.layout) : Tiling.layout
+    readonly property string masterOrientation: tilingConfig?.masterOrientation !== undefined
+        ? normalizedMasterOrientation(tilingConfig.masterOrientation) : Tiling.masterOrientation
+    readonly property real masterFactor: tilingConfig?.masterFactor !== undefined
+        ? normalizedMasterFactor(tilingConfig.masterFactor) : Tiling.masterFactor
+    readonly property real scrollingColumnWidth: tilingConfig?.scrollingColumnWidth !== undefined
+        ? normalizedScrollingColumnWidth(tilingConfig.scrollingColumnWidth) : Tiling.scrollingColumnWidth
+    readonly property string scrollingCenter: tilingConfig?.scrollingCenter !== undefined
+        ? normalizedScrollingCenter(tilingConfig.scrollingCenter) : Tiling.scrollingCenter
+    readonly property bool borderColours: tilingConfig?.borderColours ?? true
     readonly property bool focusEnabled: GlobalConfig.windows?.focusFollowsMouse?.enabled ?? false
     readonly property int focusDelay: GlobalConfig.windows?.focusFollowsMouse?.delay ?? 100
     readonly property bool helperSupported: Hotkeys["elevatedHelperSupported"] === true
@@ -91,7 +271,9 @@ PageBase {
     // nested member does not persist, so copy the map and write it back whole.
     function setWindowsOption(group: string, key: string, value: var): void {
         const windows = JSON.parse(JSON.stringify(GlobalConfig.windows ?? {}));
-        windows[group] = Object.assign(windows[group] ?? {}, { [key]: value });
+        const current = windows[group] && typeof windows[group] === "object" && !Array.isArray(windows[group])
+            ? windows[group] : {};
+        windows[group] = Object.assign({}, current, { [key]: value });
         GlobalConfig.windows = windows;
     }
 
@@ -136,6 +318,7 @@ PageBase {
         }
 
         ToggleRow {
+            objectName: "tilingEnabledToggle"
             first: true
             text: Tr.tr("Tiling")
             subtext: Tr.tr("Turn the window tiler on")
@@ -143,14 +326,76 @@ PageBase {
             onToggled: root.setWindowsOption("tiling", "enabled", checked)
         }
 
-        SelectRow {
+        AccessibleSelectRow {
+            objectName: "tilingModeSelect"
             enabled: root.tilingEnabled
-            opacity: enabled ? 1 : 0.38
             label: Tr.tr("Mode")
             subtext: Tr.tr("Interactive tiles only apps in the tiling list")
             menuItems: root.modeItems
-            active: root.tilingInteractive ? root.modeItems[1] : root.modeItems[0]
-            onSelected: item => root.setWindowsOption("tiling", "mode", item === root.modeItems[1] ? "interactive" : "observe")
+            optionValues: root.modeValues
+            currentValue: root.tilingMode
+            onOptionSelected: value => root.setWindowsOption("tiling", "mode", value)
+        }
+
+        AccessibleSelectRow {
+            objectName: "tilingLayoutSelect"
+            enabled: root.tilingEnabled
+            label: Tr.tr("Layout")
+            subtext: root.layoutSubtext(root.tilingLayout)
+            menuItems: root.layoutItems
+            optionValues: root.layoutValues
+            currentValue: root.tilingLayout
+            onOptionSelected: value => root.setWindowsOption("tiling", "layout", value)
+        }
+
+        AccessibleSelectRow {
+            objectName: "tilingMasterOrientationSelect"
+            visible: root.tilingLayout === "master"
+            enabled: root.tilingEnabled
+            label: Tr.tr("Master side")
+            subtext: Tr.tr("Side for the main window")
+            menuItems: root.masterOrientationItems
+            optionValues: root.masterOrientationValues
+            currentValue: root.masterOrientation
+            onOptionSelected: value => root.setWindowsOption("tiling", "masterOrientation", value)
+        }
+
+        StepperRow {
+            objectName: "tilingMasterFactorStepper"
+            visible: root.tilingLayout === "master"
+            enabled: root.tilingEnabled
+            label: Tr.tr("Master size")
+            subtext: Tr.tr("Share of screen for the main window (%)")
+            value: Math.round(root.masterFactor * 100)
+            from: 5
+            to: 95
+            stepSize: 5
+            onMoved: v => root.setWindowsOption("tiling", "masterFactor", Math.round(v) / 100)
+        }
+
+        StepperRow {
+            objectName: "tilingScrollingColumnWidthStepper"
+            visible: root.tilingLayout === "scrolling"
+            enabled: root.tilingEnabled
+            label: Tr.tr("Column width")
+            subtext: Tr.tr("Default width for new columns (%)")
+            value: Math.round(root.scrollingColumnWidth * 100)
+            from: 10
+            to: 100
+            stepSize: 5
+            onMoved: v => root.setWindowsOption("tiling", "scrollingColumnWidth", Math.round(v) / 100)
+        }
+
+        AccessibleSelectRow {
+            objectName: "tilingScrollingCenterSelect"
+            visible: root.tilingLayout === "scrolling"
+            enabled: root.tilingEnabled
+            label: Tr.tr("Column centering")
+            subtext: Tr.tr("When the strip centers the focused column")
+            menuItems: root.scrollingCenterItems
+            optionValues: root.scrollingCenterValues
+            currentValue: root.scrollingCenter
+            onOptionSelected: value => root.setWindowsOption("tiling", "scrollingCenter", value)
         }
 
         InfoRow {

@@ -1,0 +1,2 @@
+module Quickshell.Windows
+singleton Hotkeys 1.0 Hotkeys.qml

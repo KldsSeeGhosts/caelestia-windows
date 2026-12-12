@@ -63,6 +63,13 @@ QtObject {
     }
 
     readonly property AudioService service: AudioService {}
+    property int outputControlsNotifyCount: 0
+    property int outputVolumeControlsNotifyCount: 0
+    readonly property Connections serviceCapabilitySignals: Connections {
+        target: test.service
+        function onOutputControlsAvailableChanged(): void { test.outputControlsNotifyCount++; }
+        function onOutputVolumeControlsAvailableChanged(): void { test.outputVolumeControlsNotifyCount++; }
+    }
     readonly property FakeBackend fixture: FakeBackend {}
     readonly property QtObject unverifiedAudio: QtObject {
         property real volume: 0.4
@@ -141,6 +148,7 @@ QtObject {
         check(service.enabled === false && service.controlsEnabled === false && service.backend === null, "safe construction defaults");
         check(service.status === "disabled" && service.reason.length > 0, "explicit disabled state");
         check(!service.outputAvailable && !service.inputAvailable && !service.available, "disabled availability");
+        check(!service.outputControlsAvailable && !service.outputVolumeControlsAvailable, "disabled control capabilities");
         check(service.sinks.length === 0 && service.sources.length === 0 && service.streams.length === 0, "disabled lists");
         check(service.sink === null && service.source === null, "disabled defaults");
         check(!service.cava.available && !service.beatTracker.available && service.cava.values.length === 0, "analysis capabilities unavailable");
@@ -297,12 +305,39 @@ QtObject {
         close(service.volume, 0.4, "explicit output decrement");
         close(service.sourceVolume, 0.7, "explicit input increment");
         service.audioIncrement = NaN;
+        check(service.outputControlsAvailable && !service.outputVolumeControlsAvailable,
+            "invalid configured increment disables volume capability while keeping mute capability");
         denied(() => service.incrementVolume(), "invalid configured increment");
+        service.audioIncrement = 0;
+        check(service.outputControlsAvailable && !service.outputVolumeControlsAvailable,
+            "zero increment disables volume step capability");
+        service.audioIncrement = -0.05;
+        check(service.outputControlsAvailable && !service.outputVolumeControlsAvailable,
+            "negative increment disables volume step capability");
         service.audioIncrement = 0.1;
+        check(service.outputControlsAvailable && service.outputVolumeControlsAvailable,
+            "restored positive increment restores volume step capability");
         speaker.audio.volume = NaN;
+        check(service.outputControlsAvailable && !service.outputVolumeControlsAvailable,
+            "invalid native volume disables volume step capability while keeping mute capability");
         close(service.volume, 0, "invalid native volume reads safely");
         denied(() => service.incrementVolume(), "invalid native volume cannot be incremented");
         check(service.setVolume(0.4), "explicit finite volume repairs invalid fixture value");
+        check(service.outputControlsAvailable && service.outputVolumeControlsAvailable,
+            "repaired finite volume restores volume step capability");
+
+        // Ordinary volume ticks and mute toggles must not emit capability notify signals.
+        const beforeMuteSignals = outputControlsNotifyCount;
+        const beforeVolumeSignals = outputVolumeControlsNotifyCount;
+        for (let step = 0; step < 10; ++step) {
+            check(service.incrementVolume(0.05), "volume tick up " + step);
+            check(service.decrementVolume(0.05), "volume tick down " + step);
+            check(service.setMuted(step % 2 === 0), "mute toggle " + step);
+        }
+        check(outputControlsNotifyCount === beforeMuteSignals,
+            "volume ticks and mute toggles emit zero outputControlsAvailable signals");
+        check(outputVolumeControlsNotifyCount === beforeVolumeSignals,
+            "volume ticks and mute toggles emit zero outputVolumeControlsAvailable signals");
 
         check(service.cycleNextAudioOutput() && fixture.preferredDefaultAudioSink === headset && service.sink === headset, "cycle selects next ready output");
         check(service.cycleNextAudioOutput() && fixture.preferredDefaultAudioSink === speaker, "cycle skips unready output and wraps");

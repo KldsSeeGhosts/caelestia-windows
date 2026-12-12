@@ -104,6 +104,7 @@ TilingService {
         root.configureProfile(settings, overrides,
             Quickshell.env("CAELESTIA_SHELL_SMOKE") === "1");
         console.log("CAELESTIA_TILING_CONFIG tiling=" + root.mode
+            + " layout=" + root.layout
             + " gapsIn=" + root.gapsIn + " gapsOut=" + root.gapsOut
             + " status=" + root.status);
     }
@@ -125,6 +126,7 @@ TilingService {
             return;
         root.statusLogged = true;
         console.log("CAELESTIA_TILING_STATUS tiling=" + root.mode
+            + " layout=" + root.layout
             + " included=" + root.includedPatterns.length
             + " excluded=" + root.excludedPatterns.length
             + " gapsIn=" + root.gapsIn + " gapsOut=" + root.gapsOut

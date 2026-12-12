@@ -477,17 +477,28 @@ Controls the desktop wallpaper surface, desktop clock, and desktop audio visuali
 
 The Windows extension `windows.tiling` is validated by the tiling facade and
 watched through `GlobalConfig`. Defaults are disabled, Observe mode when enabled,
-5 DIP inner gaps per window side (10 total), 10 DIP outer gaps, 20 DIP outer
-gaps for a single tiled window, and `borderColours: true`. Example:
+`dwindle` layout, 5 DIP inner gaps per window side (10 total), 10 DIP outer gaps,
+20 DIP outer gaps for a single tiled window, and `borderColours: true`. Example:
 
 ```json
-{"windows":{"tiling":{"enabled":false,"mode":"observe","gapsIn":5,"gapsOut":10,"singleWindowGapsOut":20,"borderColours":true,"include":["exe:notepad.exe"],"exclude":[],"float":["title:*Dialog*"],"monitors":{"*DISPLAY2":false}}}}
+{"windows":{"tiling":{"enabled":false,"mode":"observe","layout":"scrolling","scrollingColumnWidth":0.5,"scrollingCenter":"overflow","gapsIn":5,"gapsOut":10,"singleWindowGapsOut":20,"borderColours":true,"include":["exe:notepad.exe"],"exclude":[],"float":["title:*Dialog*"],"monitors":{"*DISPLAY2":false}}}}
 ```
 
 Rules are wildcard arrays or semicolon-separated strings. `exe:`, `class:` and
-`title:` select individual window facts. `float` and disabled-monitor patterns
+`title:` select individual window facts (`exe:` matches the executable that owns
+the window, for example `exe:WindowsTerminal.exe` rather than the `wt.exe`
+launcher alias). `float` and disabled-monitor patterns
 are exclusions and win over inclusions. Interactive requires a non-empty include
-list; live changes stop the session before applying new rules/gaps. A malformed
+list. Live changes apply incrementally without stopping an active session
+(switching `layout` rebuilds layout trees in place while preserving allowlists,
+explicit floats, and single-owner protection); only disabling tiling, switching
+to Observe, or removing all valid include rules stops the session. Omitted
+layout keys (`layout`, `masterFactor`, `masterOrientation`,
+`scrollingColumnWidth`, `scrollingCenter`) are not written to the backend, so
+saved runtime layout choices in
+`%LOCALAPPDATA%\caelestia-windows\state\tiling-layout.json` are preserved;
+removing a previously configured layout key from `shell.json` reverts that
+field live to its default. A malformed
 selector is ignored and logged by index, never by pattern text.
 `singleWindowGapsOut` replaces `gapsOut` when exactly one window is tiled on a
 monitor/workspace, excluding minimized and maximized windows. Maximized windows
@@ -496,8 +507,8 @@ and dim onSurfaceVariant borders on Windows 11 build 22000+, following focus
 and scheme changes. Colours use upstream 0xe6/0x11 alpha blended against surface.
 Disabling colouring/tiling, leaving management or normal shell exit restores
 the system default border. Older Windows skips colouring.
-See [the full schema](../services/tiling/README.md). Nexus exposes these tiling
-and focus-follows-mouse options on its **Window management** page.
+See [the full schema](../services/tiling/README.md). Nexus exposes these tiling,
+layout, gap, and focus-follows-mouse options on its **Window management** page.
 
 Explicit launcher switches override environment variables, which override profile
 values. `CAELESTIA_WINDOWS_TILING=off|observe|interactive`,
@@ -508,11 +519,11 @@ remain available. Production accepts `-TilingMode`, `-TilingIncluded` and
 The underlying `Quickshell.Windows.Tiling` singleton exposes the following layout and gap properties:
 
 - `enabled` (`bool`, default `false`)
-- `layout` (`string`, default `"dwindle"`): `"dwindle"`, `"master"`, or `"scrolling"`
-- `gapsIn` (`int`, default `5`): Inner inset per tiled window side in DIPs, 10 total between windows
-- `gapsOut` (`int`, default `10`): Outer gap to the monitor work area in DIPs
-- `singleWindowGapsOut` (`int`, default `20`): Outer gap with exactly one tiled window
-- `borderColours` (`bool`, default `true`): Enable managed-window DWM border colours
+- `layout` (`string`, default `"dwindle"`, in `windows.tiling` and Nexus): `"dwindle"`, `"master"`, or `"scrolling"`
+- `gapsIn` (`int`, default `5`, in `windows.tiling` and Nexus): Inner inset per tiled window side in DIPs, 10 total between windows
+- `gapsOut` (`int`, default `10`, in `windows.tiling` and Nexus): Outer gap to the monitor work area in DIPs
+- `singleWindowGapsOut` (`int`, default `20`, in `windows.tiling` and Nexus): Outer gap with exactly one tiled window
+- `borderColours` (`bool`, default `true`, in `windows.tiling` and Nexus): Enable managed-window DWM border colours
 - `activeBorderColour`, `inactiveBorderColour` (`color`): Supplied live by the facade from the scheme; unset native colours use the system default
 - `preserveSplit` (`bool`, default `true`)
 - `smartSplit` (`bool`, default `false`)
@@ -520,13 +531,15 @@ The underlying `Quickshell.Windows.Tiling` singleton exposes the following layou
 - `defaultSplitRatio` (`double`, default `1.0`, range `0.1`–`1.9`)
 - `masterNewStatus` (`string`, default `"slave"`): `"master"`, `"slave"`, or `"inherit"`
 - `masterNewOnTop` (`bool`, default `false`)
-- `masterOrientation` (`string`, default `"left"`): `"left"`, `"right"`, `"top"`, `"bottom"`, `"center"`
-- `masterFactor` (`double`, default `0.55`, range `0.1`–`0.9`)
-- `scrollingColumnWidth` (`double`, default `0.5`, range `0.1`–`1.0`)
-- `scrollingCenter` (`string`, default `"overflow"`): `"never"`, `"always"`, `"on-overflow"` / `"overflow"`
+- `masterOrientation` (`string`, default `"left"`, in `windows.tiling` and Nexus): `"left"`, `"right"`, `"top"`, `"bottom"`, `"center"`
+- `masterFactor` (`double`, default `0.55`, range `0.05`–`0.95`, in `windows.tiling` and Nexus)
+- `scrollingColumnWidth` (`double`, default `0.5`, range `0.1`–`1.0`, in `windows.tiling` and Nexus): default width for new columns
+- `scrollingCenter` (`string`, default `"overflow"`, in `windows.tiling` and Nexus): `"overflow"` (`"on-overflow"` alias normalized to `"overflow"`), `"always"`, `"never"`
 
 The table above lists native backend defaults, also used by the Windows facade.
-Layout selection remains a backend option outside this profile schema.
+`layout`, `masterOrientation`, `masterFactor`, `scrollingColumnWidth`, and
+`scrollingCenter` persist through `windows.tiling` and Nexus **Window
+management**; the remaining split/master options stay backend-only defaults.
 
 ### Shell-surface selectors
 

@@ -451,8 +451,8 @@ try {
         } else {
             @('Test-AccessibilityLauncher', 'Test-AccessibilityNotifications',
               'Test-AppInfoActions', 'Test-CaptureBackendApi', 'Test-CapturePicker', 'Test-CaptureThumbnail', 'Test-CaptureRecording', 'Test-DashboardMedia', 'Test-DragPreview', 'Test-DrawerFocusWindow', 'Test-HotplugTeardown', 'Test-IdleInhibitStatus', 'Test-IdleWork', 'Test-LauncherHoverClose', 'Test-LauncherModelGeneration',
-              'Test-NexusWindow', 'Test-NotificationBannerNote', 'Test-PerMonitorFullscreen', 'Test-PinnedPopoutFocus', 'Test-QuotaPopovers', 'Test-ShellReadiness',
-              'Test-QuotaProviderKeyboard', 'Test-SessionSwitchBack', 'Test-ToasterIpc', 'Test-WallpaperColours',
+              'Test-MediaKeysWiring', 'Test-NexusWindow', 'Test-NotificationBannerNote', 'Test-PerMonitorFullscreen', 'Test-PinnedPopoutFocus', 'Test-QuotaPopovers', 'Test-ShellReadiness',
+              'Test-QuotaProviderKeyboard', 'Test-SessionSwitchBack', 'Test-TilingLayoutControls', 'Test-ToasterIpc', 'Test-WallpaperColours',
               'Test-WallpaperDefaults', 'Test-WallpaperFolder', 'Test-WallpaperHandback',
               'Test-WallpaperIpc', 'Test-WallpaperPicker', 'Test-WallpaperPreview', 'Test-WindowInfoWindow', 'Test-WindowsBackground', 'Test-WindowsHoverRegions',
               'Test-UpdateManager', 'Test-UpdatesPage', 'Test-FileUrls')

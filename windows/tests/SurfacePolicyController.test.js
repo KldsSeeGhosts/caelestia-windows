@@ -15,7 +15,7 @@ function library(file) {
 }
 
 const P = vm.runInNewContext(library("windows/services/keybinds/SurfacePolicy.js")
-    + "\n;({SURFACES, ELEVATED_NOTE, normalizeChord, resolve})");
+    + "\n;({SURFACES, MEDIA_KEYS, ELEVATED_NOTE, normalizeChord, resolve, applyToBinds})");
 const C = vm.runInNewContext(library("windows/services/keybinds/SurfacePolicyController.js")
     + "\n;({supported, readiness, create})", {Policy: P});
 
@@ -92,7 +92,7 @@ test("a ready shell applies the default policy with backend release identities",
     assert.equal(superBind.onRelease, true);
     assert.equal(superBind.name, "caelestia:launcher");
     assert.equal(superBind.surface, "start");
-    // The seeded Super tap launcher is released by the exact backend identity.
+    // The inherited Super tap launcher is released by the exact backend identity.
     assert.deepEqual(call.release.find(item => item.keys === "Super"),
         {keys: "Super", identity: "global:caelestia:launcher@Super", surface: "start"});
     assert.deepEqual(call.release.find(item => item.keys === "Super+N"),
@@ -247,4 +247,155 @@ test("Settings explains user collisions and surfaces that are not ready", () => 
     result = controller.update({policy: {}, running: true, shellReady: true, panelsReady: false});
     assert.match(note(result.surfaces.find(entry => entry.id === "notifications")), /Waiting for the Caelestia sidebar/);
     assert.equal(note(null), "");
+});
+
+// Mirrors hotkeys.cpp:policyAllows: explicit binds (empty default identity) are
+// never suppressed by policy release entries; inherited defaults are suppressed
+// when a release entry matches both normalized chord and identity.
+function policyAllows(bind, releases) {
+    if (typeof bind.identity !== "string" || bind.identity === "")
+        return true;
+    const chord = P.normalizeChord(bind.keys);
+    return !releases.some(spec => P.normalizeChord(spec.keys) === chord
+        && (spec.identity === "" || spec.identity === undefined || spec.identity === bind.identity));
+}
+
+function activeMediaChords(hotkeys) {
+    const call = lastSet(hotkeys);
+    const releases = call ? call.release : [];
+    const mediaChords = new Set([
+        "XF86AudioPlay", "XF86AudioNext", "XF86AudioPrev", "XF86AudioStop",
+        "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute",
+        "Ctrl+Super+Space", "Ctrl+Super+Equal", "Ctrl+Super+Minus",
+        "Ctrl+Super+Backspace", "Shift+Super+M"
+    ]);
+    return hotkeys.loadedBinds()
+        .filter(bind => mediaChords.has(P.normalizeChord(bind.keys)) && policyAllows(bind, releases))
+        .map(bind => P.normalizeChord(bind.keys))
+        .sort();
+}
+
+test("controller transitions hardware multimedia keys across disabled, unavailable, no-sessions, Stop and capability changes", () => {
+    const hotkeys = fakeHotkeys();
+    const controller = C.create(hotkeys);
+    const nonHardware = ["Ctrl+Super+Backspace", "Ctrl+Super+Equal", "Ctrl+Super+Minus",
+        "Ctrl+Super+Space", "Shift+Super+M"];
+
+    // All controls disabled / unavailable: only non-hardware chords stay active.
+    controller.update(Object.assign({policy: {}, mediaCapabilities: {}}, READY));
+    assert.deepEqual(activeMediaChords(hotkeys), nonHardware);
+    assert.deepEqual(chords(lastSet(hotkeys)), ["Ctrl+Escape", "Super", "Super+N"]);
+
+    // Audio becomes ready with valid increment and mute: volume keys reclaimed; media still released.
+    controller.update(Object.assign({
+        policy: {},
+        mediaCapabilities: {volumeUp: true, volumeDown: true, volumeMute: true}
+    }, READY));
+    assert.deepEqual(activeMediaChords(hotkeys),
+        nonHardware.concat(["XF86AudioLowerVolume", "XF86AudioMute", "XF86AudioRaiseVolume"]).sort());
+
+    // Invalid volume reading or zero increment: volumeUp/Down released while volumeMute stays active.
+    controller.update(Object.assign({
+        policy: {},
+        mediaCapabilities: {volumeUp: false, volumeDown: false, volumeMute: true}
+    }, READY));
+    assert.deepEqual(activeMediaChords(hotkeys), nonHardware.concat(["XF86AudioMute"]).sort());
+
+    // Media player arrives with toggle+next only; Stop remains incapable and released.
+    controller.update(Object.assign({
+        policy: {},
+        mediaCapabilities: {
+            volumeUp: true, volumeDown: true, volumeMute: true,
+            mediaToggle: true, mediaNext: true, mediaPrev: false, mediaStop: false
+        }
+    }, READY));
+    assert.deepEqual(activeMediaChords(hotkeys), nonHardware.concat([
+        "XF86AudioLowerVolume", "XF86AudioMute", "XF86AudioNext",
+        "XF86AudioPlay", "XF86AudioRaiseVolume"
+    ]).sort());
+
+    // Player gains prev, then loses all sessions, then recovers all except Stop.
+    controller.update(Object.assign({
+        policy: {},
+        mediaCapabilities: {
+            volumeUp: true, volumeDown: true, volumeMute: true,
+            mediaToggle: true, mediaNext: true, mediaPrev: true, mediaStop: false
+        }
+    }, READY));
+    assert.ok(activeMediaChords(hotkeys).includes("XF86AudioPrev"));
+    assert.ok(!activeMediaChords(hotkeys).includes("XF86AudioStop"));
+
+    controller.update(Object.assign({
+        policy: {},
+        mediaCapabilities: {volumeUp: false, volumeDown: false, volumeMute: false}
+    }, READY));
+    assert.deepEqual(activeMediaChords(hotkeys), nonHardware);
+
+    controller.update(Object.assign({
+        policy: {},
+        mediaCapabilities: {mediaToggle: true, volumeMute: true}
+    }, READY));
+    assert.deepEqual(activeMediaChords(hotkeys),
+        nonHardware.concat(["XF86AudioMute", "XF86AudioPlay"]).sort());
+});
+
+test("full first-launch and edited profiles without inherited identities keep their own keys", () => {
+    const hotkeys = fakeHotkeys({loaded: shipped});
+    const controller = C.create(hotkeys);
+    const edited = shipped.filter(bind => bind.keys !== "XF86AudioMute").map(bind =>
+        bind.keys === "XF86AudioPlay" ? {keys: bind.keys, action: "exec", command: "custom.exe"} : bind);
+    for (const profile of [shipped, edited]) {
+        hotkeys.setLoaded(profile);
+        const result = controller.update(READY);
+        assert.deepEqual(lastSet(hotkeys).release, []);
+        assert.deepEqual(chords(lastSet(hotkeys)), ["Ctrl+Escape"], "no duplicate launcher or sidebar");
+        assert.equal(result.mediaKeys.length, 7);
+        assert.ok(result.mediaKeys.every(key => !key.released));
+        assert.deepEqual(plain(P.applyToBinds(profile, result)).filter(bind => !bind.surface), profile);
+    }
+});
+
+test("controller preserves explicit hardware key overrides across Hotkeys reloads and clears on teardown", () => {
+    const hotkeys = fakeHotkeys();
+    const controller = C.create(hotkeys);
+    controller.update(Object.assign({policy: {}, mediaCapabilities: {}}, READY));
+    assert.ok(!activeMediaChords(hotkeys).includes("XF86AudioPlay"));
+
+    // User reloads keybinds.json with an explicit override on XF86AudioPlay (no identity)
+    // and an extra custom bind on XF86AudioStop.
+    const reloaded = loadedFrom(shipped)
+        .map(bind => bind.keys === "XF86AudioPlay"
+            ? {keys: "XF86AudioPlay", action: "exec", command: "custom-play.exe"}
+            : bind)
+        .concat([{keys: "XF86AudioStop", action: "exec", command: "custom-stop.exe"}]);
+    hotkeys.setLoaded(reloaded);
+    controller.update(Object.assign({policy: {}, mediaCapabilities: {}}, READY));
+
+    const call = lastSet(hotkeys);
+    assert.equal(call.release.some(spec => spec.keys === "XF86AudioPlay"), false,
+        "overridden XF86AudioPlay is not released");
+    assert.ok(call.release.some(spec => spec.keys === "XF86AudioStop"
+        && spec.identity === "global:caelestia:mediaStop@XF86AudioStop"),
+        "shipped XF86AudioStop default is still released by identity");
+    const activeAfterReload = activeMediaChords(hotkeys);
+    assert.ok(activeAfterReload.includes("XF86AudioPlay"), "explicit XF86AudioPlay stays active");
+    assert.ok(activeAfterReload.includes("XF86AudioStop"), "explicit custom XF86AudioStop stays active");
+
+    // Teardown drops the overlay once.
+    controller.stop();
+    assert.deepEqual(hotkeys.calls.at(-1), {op: "clear"});
+    const callsAfterStop = hotkeys.calls.length;
+    controller.stop();
+    assert.equal(hotkeys.calls.length, callsAfterStop);
+});
+
+test("WindowsSurfaces facade guards Audio and Players observation behind support, readiness and opt-ins", () => {
+    assert.match(facade, /readonly property bool audioControlsOptIn: Quickshell\.env\("CAELESTIA_WINDOWS_AUDIO"\) === "1"/);
+    assert.match(facade, /Quickshell\.env\("CAELESTIA_WINDOWS_AUDIO_CONTROLS"\) === "1"/);
+    assert.match(facade, /readonly property bool mediaControlsOptIn: Quickshell\.env\("CAELESTIA_WINDOWS_MEDIA"\) === "1"/);
+    assert.match(facade, /Quickshell\.env\("CAELESTIA_WINDOWS_MEDIA_CONTROLS"\) === "1"/);
+    assert.match(facade, /readonly property bool _observeAudio: root\.supported && root\.running && root\.shellReady && root\.audioControlsOptIn/);
+    assert.match(facade, /readonly property bool _observeMedia: root\.supported && root\.running && root\.shellReady && root\.mediaControlsOptIn/);
+    assert.match(facade, /onMediaCapabilitiesChanged: root\.schedule\(\)/);
+    assert.match(facade, /mediaCapabilities: root\.mediaCapabilities/);
 });

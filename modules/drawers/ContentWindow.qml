@@ -45,8 +45,12 @@ StyledWindow {
             && root.screenState.launcher && root.contentItem.Config.launcher.enabled
         readonly property bool launcherRetained: root.interactionEnabled
             && (panels.launcher.retainsFocusWindow ?? false)
+        readonly property bool sessionActive: root.interactionEnabled
+            && root.screenState.session && root.contentItem.Config.session.enabled
         readonly property bool sessionFocus: root.interactionEnabled
             && panels.session.usesFocusWindow
+        readonly property bool sessionKeyboardFocus: root.fullscreenHidesDrawers
+            ? sessionActive : sessionFocus
         readonly property bool popoutFocus: root.interactionEnabled
             && panels.popouts.usesFocusWindow
         readonly property string surface: launcherFocus ? "launcher"
@@ -56,7 +60,11 @@ StyledWindow {
             : surface === "session" ? panels.sessionWrapper
             : surface === "popouts" ? panels.popoutsWrapper : null
         readonly property bool active: surface !== "" && target !== null
-        readonly property bool acceptsInput: active && (surface !== "launcher" || launcherFocus)
+        readonly property bool acceptsInput: active
+            && (surface !== "launcher" || launcherFocus)
+            && (!root.fullscreenHidesDrawers
+                || (surface === "session" ? sessionActive
+                    : surface === "popouts" ? panels.popouts.pinned : true))
         readonly property int fullscreenWidthClearance: 64
         readonly property int minimumFullscreenWidthClearance: 32
         readonly property int nonFullscreenWidth: Math.max(1, Math.round(screen.width - fullscreenWidthClearance))
@@ -173,7 +181,7 @@ StyledWindow {
         visible: active
         exclusionMode: ExclusionMode.Ignore
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: (launcherFocus || sessionFocus)
+        WlrLayershell.keyboardFocus: (launcherFocus || sessionKeyboardFocus)
             ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
         mask: focusInputRegion
@@ -257,6 +265,22 @@ StyledWindow {
     // Overlay windows still need a real frame before desktop takeover.
     readonly property bool takeoverOccluded: (monitor?.lastIpcObject.fullscreenOccluder ?? false)
         && WlrLayershell.layer === WlrLayer.Top
+    // Windows: Top-layer ordinary drawers are lowered behind a fullscreen
+    // window and masked out. Opt-in showOverFullscreen or an explicit Overlay
+    // layer keeps them visible over fullscreen; Linux keeps upstream behavior.
+    readonly property bool fullscreenHidesDrawers: Qt.platform.os === "windows"
+        && hasFullscreen
+        && !contentItem.Config.general.showOverFullscreen
+        && WlrLayershell.layer !== WlrLayer.Overlay
+
+    function dismissHiddenDrawers(): void {
+        screenState.dashboard = false;
+        screenState.quota = false;
+        screenState.sidebar = false;
+        screenState.utilities = false;
+        panels.popouts.close();
+        bar.closeTray();
+    }
 
     property real fsTransitionProg: hasFullscreen ? 1 : 0
     readonly property real sdfBorderOffset: 2 * fsTransitionProg // SDFs joins are not exact, so offset by 2px to ensure nothing shows
@@ -289,6 +313,18 @@ StyledWindow {
         // Windows: the quota drawer follows the dashboard's close paths.
         screenState.quota = false;
         panels.popouts.close();
+        if (fullscreenHidesDrawers)
+            dismissHiddenDrawers();
+    }
+
+    onFullscreenHidesDrawersChanged: {
+        if (fullscreenHidesDrawers)
+            dismissHiddenDrawers();
+    }
+
+    Component.onCompleted: {
+        if (fullscreenHidesDrawers)
+            dismissHiddenDrawers();
     }
 
     name: "drawers"
@@ -351,22 +387,28 @@ StyledWindow {
         }
     }
 
+    readonly property bool focusGrabWanted: {
+        if (!root.interactionEnabled)
+            return false;
+        const s = root.screenState;
+        const conf = root.contentItem.Config;
+        if ((s.launcher && conf.launcher.enabled) || (s.session && conf.session.enabled))
+            return true;
+        if (root.fullscreenHidesDrawers)
+            return false;
+        if (s.sidebar && conf.sidebar.enabled)
+            return true;
+        if (!conf.dashboard.showOnHover && s.dashboard && conf.dashboard.enabled)
+            return true;
+        if (panels.popouts.hasCurrent && panels.popouts.currentName.startsWith("traymenu") && (panels.popouts.current as StackView)?.depth > 1)
+            return true;
+        return false;
+    }
+
     HyprlandFocusGrab {
         id: focusGrab
 
-        active: {
-            if (!root.interactionEnabled)
-                return false;
-            const s = root.screenState;
-            const conf = root.contentItem.Config;
-            if ((s.launcher && conf.launcher.enabled) || (s.session && conf.session.enabled) || (s.sidebar && conf.sidebar.enabled))
-                return true;
-            if (!conf.dashboard.showOnHover && s.dashboard && conf.dashboard.enabled)
-                return true;
-            if (panels.popouts.currentName.startsWith("traymenu") && (panels.popouts.current as StackView)?.depth > 1)
-                return true;
-            return false;
-        }
+        active: root.focusGrabWanted
         // The companion is hidden for the sidebar, dashboard and nested tray
         // menus, and takes no input while the launcher exits. Target the
         // monitor-sized host in those cases so the native grab still starts; it
@@ -381,6 +423,50 @@ StyledWindow {
             root.screenState.quota = false;
             panels.popouts.hasCurrent = false;
             bar.closeTray();
+        }
+    }
+
+    // Windows: keep hidden ordinary drawers closed while this monitor is
+    // occluded by fullscreen so shortcuts, IPC or stray writes cannot rearm
+    // invisible drawers or make them pop open after fullscreen exits.
+    Connections {
+        enabled: root.fullscreenHidesDrawers
+        target: root.screenState
+
+        function onDashboardChanged(): void {
+            if (root.screenState.dashboard)
+                root.screenState.dashboard = false;
+        }
+        function onQuotaChanged(): void {
+            if (root.screenState.quota)
+                root.screenState.quota = false;
+        }
+        function onSidebarChanged(): void {
+            if (root.screenState.sidebar)
+                root.screenState.sidebar = false;
+        }
+        function onUtilitiesChanged(): void {
+            if (root.screenState.utilities)
+                root.screenState.utilities = false;
+        }
+    }
+
+    Connections {
+        enabled: root.fullscreenHidesDrawers
+        ignoreUnknownSignals: true
+        target: panels.popouts
+
+        function onHasCurrentChanged(): void {
+            if (panels.popouts.hasCurrent) {
+                panels.popouts.close();
+                bar.closeTray();
+            }
+        }
+        function onPinnedChanged(): void {
+            if (panels.popouts.pinned) {
+                panels.popouts.pinned = false;
+                panels.popouts.close();
+            }
         }
     }
 

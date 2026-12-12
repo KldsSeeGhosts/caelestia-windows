@@ -20,10 +20,17 @@ QtObject {
         property bool enabled: false
         property bool supportsIncluded: true
         property bool supportsScopedRules: true
+        property bool supportsLayoutOptions: true
         property int gapsInApplied: 0
         property int gapsOutApplied: 0
         property int singleWindowGapsOutApplied: 0
         property bool borderColoursApplied: true
+        property string layout: "dwindle"
+        property real masterFactor: 0.55
+        property string masterOrientation: "left"
+        property real scrollingColumnWidth: 0.5
+        property string scrollingCenter: "overflow"
+        property var layoutWrites: []
         property string lastError: ""
         property int managedCount: 0
         property int failedCount: 0
@@ -44,13 +51,14 @@ QtObject {
         }
         function clearCalls(): void {
             calls = [];
+            layoutWrites = [];
             enableRequests = 0;
             disableRequests = 0;
         }
 
         function applyOptions(excluded, included, gapsIn, gapsOut,
-                singleWindowGapsOut, borderColours): void {
-            record("applyOptions", null);
+                singleWindowGapsOut, borderColours, layoutOptions): void {
+            record("applyOptions", layoutOptions ?? null);
             excludedApplied = excluded;
             includedApplied = included;
             includedRuleCount = included.filter(pattern => pattern.indexOf("[") < 0).length;
@@ -58,6 +66,28 @@ QtObject {
             gapsOutApplied = gapsOut;
             singleWindowGapsOutApplied = singleWindowGapsOut;
             borderColoursApplied = borderColours;
+            if (supportsLayoutOptions && layoutOptions && typeof layoutOptions === "object") {
+                if (layoutOptions.layout !== undefined) {
+                    layout = layoutOptions.layout;
+                    layoutWrites.push("layout");
+                }
+                if (layoutOptions.masterFactor !== undefined) {
+                    masterFactor = layoutOptions.masterFactor;
+                    layoutWrites.push("masterFactor");
+                }
+                if (layoutOptions.masterOrientation !== undefined) {
+                    masterOrientation = layoutOptions.masterOrientation;
+                    layoutWrites.push("masterOrientation");
+                }
+                if (layoutOptions.scrollingColumnWidth !== undefined) {
+                    scrollingColumnWidth = layoutOptions.scrollingColumnWidth;
+                    layoutWrites.push("scrollingColumnWidth");
+                }
+                if (layoutOptions.scrollingCenter !== undefined) {
+                    scrollingCenter = layoutOptions.scrollingCenter;
+                    layoutWrites.push("scrollingCenter");
+                }
+            }
         }
         // Incremental setters, mirroring the wrapper's per-field writes.
         function setExcluded(excluded): void {
@@ -84,6 +114,41 @@ QtObject {
         function setBorderColours(enabled): void {
             record("setBorderColours", enabled);
             borderColoursApplied = enabled;
+        }
+        function setLayout(value): void {
+            record("setLayout", value);
+            if (supportsLayoutOptions) {
+                layout = value;
+                layoutWrites.push("layout");
+            }
+        }
+        function setMasterFactor(value): void {
+            record("setMasterFactor", value);
+            if (supportsLayoutOptions) {
+                masterFactor = value;
+                layoutWrites.push("masterFactor");
+            }
+        }
+        function setMasterOrientation(value): void {
+            record("setMasterOrientation", value);
+            if (supportsLayoutOptions) {
+                masterOrientation = value;
+                layoutWrites.push("masterOrientation");
+            }
+        }
+        function setScrollingColumnWidth(value): void {
+            record("setScrollingColumnWidth", value);
+            if (supportsLayoutOptions) {
+                scrollingColumnWidth = value;
+                layoutWrites.push("scrollingColumnWidth");
+            }
+        }
+        function setScrollingCenter(value): void {
+            record("setScrollingCenter", value);
+            if (supportsLayoutOptions) {
+                scrollingCenter = value;
+                layoutWrites.push("scrollingCenter");
+            }
         }
         function requestEnable(): void {
             record("requestEnable", null);
@@ -132,6 +197,18 @@ QtObject {
     readonly property FakeTilingBackend burstBackend: FakeTilingBackend {}
     // F6: a live session that must survive option edits.
     readonly property FakeTilingBackend reconfigBackend: FakeTilingBackend {}
+    // Layout / scrolling option scenarios: preserved saved state, live edits, unsupported backend.
+    readonly property FakeTilingBackend savedLayoutBackend: FakeTilingBackend {
+        layout: "scrolling"
+        masterFactor: 0.62
+        masterOrientation: "top"
+        scrollingColumnWidth: 0.67
+        scrollingCenter: "always"
+    }
+    readonly property FakeTilingBackend layoutObserveBackend: FakeTilingBackend {}
+    readonly property FakeTilingBackend noLayoutBackend: FakeTilingBackend {
+        supportsLayoutOptions: false
+    }
 
     // Startup ordering as the facade sees it: Tiling.qml binds its Loader to
     // nativeRequested, so the backend attaches synchronously inside
@@ -674,6 +751,234 @@ QtObject {
         checkEqual(reconfigBackend.disableRequests, 1,
             "a real switch to off calls requestDisable() exactly once");
         checkEqual(service.mode, "off", "off transition committed");
+
+        // --- Layout, Master and Scrolling defaults, validation and live updates ---
+        service.backend = null;
+        // Disabled mode accepts configured layout options without requesting native backend.
+        service.configureProfile({
+            enabled: false,
+            layout: "scrolling",
+            scrollingColumnWidth: 0.65,
+            scrollingCenter: "always",
+            masterFactor: 0.7,
+            masterOrientation: "right"
+        }, {}, false);
+        check(!service.nativeRequested, "disabled mode with layout options never requests backend");
+        checkEqual(service.layout, "scrolling", "disabled mode stores configured layout");
+        checkEqual(service.scrollingColumnWidth, 0.65, "disabled mode stores scrollingColumnWidth");
+        checkEqual(service.scrollingCenter, "always", "disabled mode stores scrollingCenter");
+        checkEqual(service.masterFactor, 0.7, "disabled mode stores masterFactor");
+        checkEqual(service.masterOrientation, "right", "disabled mode stores masterOrientation");
+
+        // Omitted layout options preserve saved backend layout choices (tiling-layout.json).
+        service.configureProfile({
+            enabled: true,
+            mode: "interactive",
+            include: ["exe:editor.exe"],
+            gapsIn: 5
+        }, {}, false);
+        savedLayoutBackend.clearCalls();
+        service.backend = savedLayoutBackend;
+        savedLayoutBackend.enabled = true;
+        checkJson(savedLayoutBackend.layoutWrites, [],
+            "unspecified profile layout options never write or clobber saved backend layout");
+        checkEqual(savedLayoutBackend.layout, "scrolling", "saved backend layout preserved");
+        checkEqual(service.layout, "scrolling", "unspecified service.layout projects saved backend layout");
+        checkEqual(service.masterFactor, 0.62, "unspecified service.masterFactor projects saved value");
+        checkEqual(service.masterOrientation, "top", "unspecified service.masterOrientation projects saved value");
+        checkEqual(service.scrollingColumnWidth, 0.67, "unspecified service.scrollingColumnWidth projects saved value");
+        checkEqual(service.scrollingCenter, "always", "unspecified service.scrollingCenter projects saved value");
+
+        // Live gap edit with layout keys still omitted never touches layout setters.
+        savedLayoutBackend.clearCalls();
+        service.configureProfile({
+            enabled: true,
+            mode: "interactive",
+            include: ["exe:editor.exe"],
+            gapsIn: 9
+        }, {}, false);
+        checkJson(savedLayoutBackend.calls.map(c => c.name), ["setGapsIn"],
+            "gap edit with omitted layout keys writes only setGapsIn");
+        checkJson(savedLayoutBackend.layoutWrites, [],
+            "gap edit never writes unspecified layout keys");
+        checkEqual(savedLayoutBackend.disableRequests, 0, "gap edit keeps session alive");
+
+        // Live switching between Dwindle, Master, and Scrolling + conditional options.
+        savedLayoutBackend.clearCalls();
+        service.configureProfile({
+            enabled: true,
+            mode: "interactive",
+            include: ["exe:editor.exe"],
+            gapsIn: 9,
+            layout: "Master",
+            masterOrientation: " CENTER ",
+            masterFactor: 0.6
+        }, {}, false);
+        checkJson(savedLayoutBackend.calls.map(c => c.name),
+            ["setLayout", "setMasterFactor", "setMasterOrientation"],
+            "switching to master with factor and orientation writes only changed layout setters");
+        checkEqual(savedLayoutBackend.layout, "master", "layout switched live to master");
+        checkEqual(savedLayoutBackend.masterFactor, 0.6, "masterFactor applied live");
+        checkEqual(savedLayoutBackend.masterOrientation, "center", "masterOrientation applied live");
+        checkEqual(savedLayoutBackend.disableRequests, 0, "layout switch never stops session");
+        checkEqual(savedLayoutBackend.enableRequests, 0, "layout switch never re-enables session");
+        checkEqual(service.status, "tiling", "layout switch keeps tiling status");
+
+        savedLayoutBackend.clearCalls();
+        service.configureProfile({
+            enabled: true,
+            mode: "interactive",
+            include: ["exe:editor.exe"],
+            gapsIn: 9,
+            layout: "scrolling",
+            masterOrientation: "center",
+            masterFactor: 0.6,
+            scrollingColumnWidth: 0.35,
+            scrollingCenter: "on-overflow"
+        }, {}, false);
+        checkJson(savedLayoutBackend.calls.map(c => c.name),
+            ["setLayout", "setScrollingColumnWidth", "setScrollingCenter"],
+            "switching to scrolling writes layout and scrolling options incrementally");
+        checkEqual(savedLayoutBackend.layout, "scrolling", "layout switched live to scrolling");
+        checkEqual(savedLayoutBackend.scrollingColumnWidth, 0.35, "scrollingColumnWidth applied live");
+        checkEqual(savedLayoutBackend.scrollingCenter, "overflow", "on-overflow alias normalized to overflow");
+        checkEqual(savedLayoutBackend.disableRequests, 0, "scrolling switch keeps session alive");
+
+        // Equivalent alias and identical values make zero backend calls.
+        savedLayoutBackend.clearCalls();
+        service.configureProfile({
+            enabled: true,
+            mode: "interactive",
+            include: ["exe:editor.exe"],
+            gapsIn: 9,
+            layout: "scrolling",
+            masterOrientation: "center",
+            masterFactor: 0.6,
+            scrollingColumnWidth: 0.35,
+            scrollingCenter: "overflow"
+        }, {}, false);
+        checkEqual(savedLayoutBackend.calls.length, 0, "equivalent canonical values make zero calls");
+
+        // Removing previously configured layout keys reverts them incrementally to defaults.
+        savedLayoutBackend.clearCalls();
+        service.configureProfile({
+            enabled: true,
+            mode: "interactive",
+            include: ["exe:editor.exe"],
+            gapsIn: 9
+        }, {}, false);
+        checkJson(savedLayoutBackend.calls.map(c => c.name),
+            ["setLayout", "setMasterFactor", "setMasterOrientation",
+                "setScrollingColumnWidth", "setScrollingCenter"],
+            "removing previously configured layout keys reverts them to defaults");
+        checkEqual(savedLayoutBackend.layout, "dwindle", "removed layout reverted to dwindle");
+        checkEqual(savedLayoutBackend.masterFactor, 0.55, "removed masterFactor reverted to 0.55");
+        checkEqual(savedLayoutBackend.masterOrientation, "left", "removed masterOrientation reverted to left");
+        checkEqual(savedLayoutBackend.scrollingColumnWidth, 0.5, "removed scrollingColumnWidth reverted to 0.5");
+        checkEqual(savedLayoutBackend.scrollingCenter, "overflow", "removed scrollingCenter reverted to overflow");
+        checkEqual(savedLayoutBackend.disableRequests, 0, "reverting layout keys keeps session alive");
+
+        // Invalid values and out-of-range clamps fall back cleanly.
+        savedLayoutBackend.clearCalls();
+        service.configureProfile({
+            enabled: true,
+            mode: "interactive",
+            include: ["exe:editor.exe"],
+            gapsIn: 9,
+            layout: "unknown-layout",
+            masterOrientation: "diagonal",
+            masterFactor: -2,
+            scrollingColumnWidth: 5,
+            scrollingCenter: "middle"
+        }, {}, false);
+        checkEqual(service.layout, "dwindle", "invalid layout falls back to dwindle");
+        checkEqual(service.masterOrientation, "left", "invalid masterOrientation falls back to left");
+        checkEqual(service.masterFactor, 0.05, "masterFactor lower clamp");
+        checkEqual(service.scrollingColumnWidth, 1.0, "scrollingColumnWidth upper clamp");
+        checkEqual(service.scrollingCenter, "overflow", "invalid scrollingCenter falls back to overflow");
+
+        service.configureProfile({
+            enabled: true,
+            mode: "interactive",
+            include: ["exe:editor.exe"],
+            gapsIn: 9,
+            layout: null,
+            masterOrientation: 99,
+            masterFactor: 1.5,
+            scrollingColumnWidth: 0.01,
+            scrollingCenter: " NEVER "
+        }, {}, false);
+        checkEqual(service.layout, "dwindle", "null layout falls back to dwindle");
+        checkEqual(service.masterOrientation, "left", "non-string masterOrientation falls back to left");
+        checkEqual(service.masterFactor, 0.95, "masterFactor upper clamp");
+        checkEqual(service.scrollingColumnWidth, 0.1, "scrollingColumnWidth lower clamp");
+        checkEqual(service.scrollingCenter, "never", "trimmed scrollingCenter never accepted");
+
+        service.configureProfile({
+            enabled: true,
+            mode: "interactive",
+            include: ["exe:editor.exe"],
+            gapsIn: 9,
+            masterFactor: "bad",
+            scrollingColumnWidth: NaN
+        }, {}, false);
+        checkEqual(service.masterFactor, 0.55, "non-numeric masterFactor falls back to 0.55");
+        checkEqual(service.scrollingColumnWidth, 0.5, "NaN scrollingColumnWidth falls back to 0.5");
+
+        // Observe mode applies layout options without ever enabling the backend.
+        service.backend = null;
+        layoutObserveBackend.clearCalls();
+        service.configureProfile({
+            enabled: true,
+            mode: "observe",
+            layout: "scrolling",
+            scrollingColumnWidth: 0.45,
+            scrollingCenter: "always"
+        }, {}, false);
+        service.backend = layoutObserveBackend;
+        checkEqual(service.status, "observing", "observe mode stays observing with layout options");
+        checkEqual(layoutObserveBackend.layout, "scrolling", "observe mode applied layout");
+        checkEqual(layoutObserveBackend.scrollingColumnWidth, 0.45, "observe mode applied column width");
+        checkEqual(layoutObserveBackend.scrollingCenter, "always", "observe mode applied center mode");
+        checkEqual(layoutObserveBackend.enableRequests, 0, "observe mode never requests enabling");
+
+        // Backend without layout-option support rejects live layout edit cleanly without stopping session.
+        service.backend = null;
+        noLayoutBackend.clearCalls();
+        service.configureProfile({
+            enabled: true,
+            mode: "interactive",
+            include: ["exe:editor.exe"],
+            gapsIn: 5
+        }, {}, false);
+        service.backend = noLayoutBackend;
+        noLayoutBackend.enabled = true;
+        noLayoutBackend.clearCalls();
+        service.configureProfile({
+            enabled: true,
+            mode: "interactive",
+            include: ["exe:editor.exe"],
+            gapsIn: 8,
+            layout: "scrolling"
+        }, {}, false);
+        checkEqual(service.lastIncrementalError, "layout",
+            "unsupported layout option reports lastIncrementalError");
+        checkEqual(noLayoutBackend.calls.length, 0,
+            "unsupported layout edit aborts before writing any field");
+        checkEqual(noLayoutBackend.disableRequests, 0,
+            "unsupported layout edit keeps running session alive");
+        checkEqual(service.layout, "dwindle",
+            "failed incremental layout edit does not lie about committed layout");
+        // Ordinary gap edit still succeeds on the same older backend.
+        service.configureProfile({
+            enabled: true,
+            mode: "interactive",
+            include: ["exe:editor.exe"],
+            gapsIn: 8
+        }, {}, false);
+        checkJson(noLayoutBackend.calls.map(c => c.name), ["setGapsIn"],
+            "gap edit still works on backend without layout options");
+        checkEqual(service.lastIncrementalError, "", "successful edit clears lastIncrementalError");
 
         console.log("CAELESTIA_TILING_FIXTURE_PASS " + JSON.stringify({
             assertions: assertions

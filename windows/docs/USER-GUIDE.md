@@ -459,26 +459,50 @@ See [CONFIGURATION.md](CONFIGURATION.md) for a full annotated reference. Below a
 Caelestia's Windows backend includes a native DWM tiler (`Quickshell.Windows.Tiling`) supporting three layouts:
 
 - `"dwindle"` (default): Binary space partitioning that alternates split directions as you open windows.
-- `"master"`: Master-stack layout (`masterFactor`: `0.55`, `masterOrientation`: `"left"`, `"right"`, `"top"`, `"bottom"`).
-- `"scrolling"`: Niri/PaperWM-style horizontal scrolling strip (`scrollingColumnWidth`: `0.5`, `scrollingCenter`: `"overflow"`).
+- `"master"`: Master-stack layout (`masterFactor`: `0.55`, range `0.05` to `0.95`; `masterOrientation`: `"left"`, `"right"`, `"top"`, `"bottom"`, `"center"`; `"center"` uses a left master visually until at least two stack windows are open).
+- `"scrolling"`: Niri/PaperWM-style horizontal scrolling strip (`scrollingColumnWidth`: `0.5`, range `0.1` to `1.0` for new columns; `scrollingCenter`: `"overflow"`, `"always"`, `"never"`).
 
 Tiling defaults off. Configure `windows.tiling` in `config/shell.json` or in Nexus under **Window management**:
 
 ```json
-{"windows":{"tiling":{"enabled":false,"mode":"observe","gapsIn":5,"gapsOut":10,"singleWindowGapsOut":20,"borderColours":true,"include":["exe:notepad.exe"],"exclude":[],"float":["title:*Dialog*"],"monitors":{}}}}
+{
+  "windows": {
+    "tiling": {
+      "enabled": true,
+      "mode": "interactive",
+      "layout": "scrolling",
+      "scrollingColumnWidth": 0.5,
+      "scrollingCenter": "overflow",
+      "gapsIn": 5,
+      "gapsOut": 10,
+      "singleWindowGapsOut": 20,
+      "borderColours": true,
+      "include": ["exe:notepad.exe", "exe:WindowsTerminal.exe"],
+      "exclude": [],
+      "float": ["title:*Dialog*"],
+      "monitors": {}
+    }
+  }
+}
 ```
 
 Set `enabled=true` and choose `observe` or `interactive` after reviewing the
 application allowlist. Interactive requires a non-empty `include`. Rules accept
 arrays or semicolon-separated wildcards; `exe:`, `class:` and `title:` select
 specific window facts. Monitor-name wildcards map to booleans. Exclude, float
-and disabled-monitor rules take precedence. Changes reload live. The KSG importer
-maps its gap and padding preferences, defaulting to 10/10 DIPs, and selects Observe.
+and disabled-monitor rules take precedence. Changes reload live without
+stopping an active session (switching `layout` rebuilds the layout tree in
+place while keeping allowlists, explicit floats, and single-owner protection).
+Omitted layout keys (`layout`, `masterFactor`, `masterOrientation`,
+`scrollingColumnWidth`, `scrollingCenter`) leave saved runtime layout choices
+in `%LOCALAPPDATA%\caelestia-windows\state\tiling-layout.json` untouched. The KSG importer maps its gap and padding
+preferences, defaulting to 10/10 DIPs, and selects Observe.
 `gapsIn` defaults to 5 DIPs per window side, making 10 DIPs between windows;
 explicit saved values keep their existing meaning. `gapsOut` defaults to 10 DIPs.
 `singleWindowGapsOut` defaults to 20 DIPs when only one window is tiled on a
 monitor/workspace. Minimized and maximized windows do not count; maximizing
-still fills the Windows work area.
+still fills the Windows work area (in `scrolling`, the `fullscreen 1`
+dispatcher toggles full column width instead).
 
 `borderColours` defaults to true on Windows 11 build 22000+. Focused windows use
 the scheme primary; other managed windows use dim onSurfaceVariant. The upstream
@@ -487,14 +511,121 @@ changes and return to the system default when disabled, unmanaged or on normal
 shell exit. Older Windows skips colouring. These settings reload live.
 See [the complete tiling schema](../services/tiling/README.md).
 
+#### Switching to Scrolling, navigating, and reverting
+
+1. **Allowlist the apps you want tiled:** add an `include` list under
+   `windows.tiling` in `%LOCALAPPDATA%\caelestia-windows\config\shell.json`
+   (for example `"include": ["exe:notepad.exe", "exe:WindowsTerminal.exe"]`).
+   `exe:` matches the executable that owns the window: for Windows Terminal,
+   `wt.exe` is only the launcher alias while `WindowsTerminal.exe` typically
+   owns the window (you can inspect any window's executable name with the
+   `windowinfo` IPC target). Interactive mode refuses to enable without at
+   least one valid include selector.
+2. **Switch layout in Nexus (or `shell.json`):** open **Settings > Window
+   management**, turn **Tiling** on, choose **Layout > Scrolling**, adjust
+   **Column width** (default 50% for new columns) and **Column centering**
+   (`On overflow`, `Always`, or `Never`), then switch **Mode** to
+   **Interactive**. Controls support Tab focus and keyboard navigation; the
+   selector rows respond to arrow keys, Home/End, Space, and Enter.
+3. **Navigate, resize, and rearrange columns:**
+   - Clicking any visible tiled window (or switching to it with Alt+Tab)
+     focuses it and scrolls the strip according to `scrollingCenter`.
+   - Tiling navigation has no default hotkeys. To opt in, back up
+     `%LOCALAPPDATA%\caelestia-windows\config\keybinds.json` first. Use
+     `"extends": "defaults"` to keep hardware key and Windows surface fallback
+     for untouched shortcuts.
+     - If your file still matches the complete current defaults, replace it
+       with the example below. Keep only the navigation entries you want.
+       Appending them to the full copy instead makes every copied key explicit.
+     - If you already extend defaults, copy only the desired `dispatch`
+       objects into your existing `"binds"` array. Keep your other entries.
+     - If you have an edited or older standalone file, [migrate your custom
+       bindings and overrides](KEYBINDS.md#extending-vs-replacing-defaults)
+       before adding navigation. Keep your additions and use `"base"` for
+       remapped or disabled defaults. Adding `"extends"` to the full list
+       duplicates the copied defaults.
+   - Check for conflicts with your own shortcuts. Avoid reserved Windows
+     shortcuts and shipped defaults such as `Super+L`
+     (Windows Lock), `Super+H` (voice typing), and `Super+K`
+     (`caelestia:showall`). The example below uses non-conflicting right-hand
+     punctuation chords (adjust if your keyboard layout places them on AltGr):
+
+```json
+{
+  "extends": "defaults",
+  "binds": [
+    { "keys": "Super+BracketLeft", "action": "dispatch", "dispatch": "movefocus l", "description": "Focus column left" },
+    { "keys": "Super+BracketRight", "action": "dispatch", "dispatch": "movefocus r", "description": "Focus column right" },
+    { "keys": "Super+Shift+BracketLeft", "action": "dispatch", "dispatch": "movewindow l", "description": "Move window or column left" },
+    { "keys": "Super+Shift+BracketRight", "action": "dispatch", "dispatch": "movewindow r", "description": "Move window or column right" },
+    { "keys": "Ctrl+Super+BracketLeft", "action": "dispatch", "dispatch": "layoutmsg movewindowto l", "description": "Stack into left column" },
+    { "keys": "Ctrl+Super+BracketRight", "action": "dispatch", "dispatch": "layoutmsg movewindowto r", "description": "Stack into right column" },
+    { "keys": "Super+Backslash", "action": "dispatch", "dispatch": "layoutmsg promote", "description": "Pop window to its own column" },
+    { "keys": "Super+Apostrophe", "action": "dispatch", "dispatch": "layoutmsg center", "description": "Center active column" },
+    { "keys": "Super+Alt+BracketRight", "action": "dispatch", "dispatch": "layoutmsg colresize +conf", "description": "Cycle column width preset" },
+    { "keys": "Super+Alt+Backslash", "action": "dispatch", "dispatch": "fullscreen 1", "description": "Toggle full column width (or maximize outside Scrolling)" }
+  ]
+}
+```
+
+   The `dispatch` bindings above apply globally across all applications
+   while the shell runs, even when tiling is off, the focused window is
+   floating or excluded, or a `layoutmsg` does not apply to the active layout.
+   Captured chords are consumed by the shell with no automatic passthrough to
+   the focused application. Note also that several dispatchers above still act
+   outside `scrolling`: `fullscreen 1` toggles full column width only on a
+   tiled `scrolling` window and toggles Win32 maximize otherwise (in `dwindle`
+   or `master`, on floating or excluded windows, or with tiling off),
+   `layoutmsg movewindowto` falls back to `movewindow` outside `scrolling`,
+   `movefocus` falls back to directional focus across visible windows when
+   tiling has no neighbor or is off, and `movewindow` falls back to Windows
+   Snap when tiling is off. Add `movefocus u`/`d` for rows inside a stacked
+   column, `layoutmsg focus l`/`r` if you want focus to wrap around the ends of
+   the strip, `layoutmsg move -col`/`+col` to scroll by column, `layoutmsg
+   swapcol l`/`r` to swap whole columns, `layoutmsg colresize -conf` to step
+   presets backward, or `layoutmsg colresize all 0.5` to resize already-open
+   columns. See
+   [KEYBINDS.md](KEYBINDS.md#2-dispatch--run-a-window-or-workspace-dispatcher).
+4. **Revert at any time:** switch **Layout** back to **Dwindle** (or **Master**)
+   in Nexus or `shell.json`, or turn **Tiling** off (or switch **Mode** to
+   **Observe**) to restore window frames. Removing `"layout"` from `shell.json`
+   after setting it also reverts to `"dwindle"` live. To release the navigation
+   keys too, remove the `dispatch` entries you added to `keybinds.json`.
+
+#### Notes on website demo differences and unsupported controls
+
+- **Switching layout via keybind is unsupported:** there is no Hyprland
+  dispatcher (`layoutmsg` or `keyword`) on the Windows backend to switch between
+  `dwindle`, `master`, and `scrolling`; change layout through Nexus **Window
+  management** or `windows.tiling.layout` in `shell.json`.
+- **Master click-to-swap is demo-only:** on the website demo, clicking a stack
+  window in Master swaps it into the main slot. On Windows, clicking a window
+  focuses it; swap with master using a `layoutmsg swapwithmaster` keybind or by
+  dragging the window onto the master tile.
+- **Scrolling column width applies to new columns:** `scrollingColumnWidth`
+  defaults to `0.5` (50%, compared to 45% in the website demo) and sets the
+  width for newly created columns. Already-open columns keep their current
+  widths until resized by dragging a border or running `layoutmsg colresize`.
+- **Displaced-tile drag outline is Dwindle-only:** center swaps and edge-band
+  insertions work in all three layouts (**Dwindle** splits the target tile on
+  that side, **Master** inserts before or after the target in layout order, and
+  **Scrolling** inserts a new column on left/right edges or stacks into that
+  column on top/bottom edges). The thin outline showing where the displaced
+  tile moves appears only in **Dwindle** when exactly one other tiled window
+  moves on that screen; **Master** and **Scrolling** reflow the layout and show
+  only the landing plate and marker.
+
 To rearrange tiles, drag a window by its title bar or with Super+drag; both
-work the same way. Release in the middle of another tile to swap the two, or
-near one of its edges to put the window on that side (dwindle only; master
-and scrolling always swap). While you drag, a tinted outline shows exactly
-where the window will land, with a swap, split or move marker on it, and a
-thin one shows where the other window goes. The release does what the
-outline last showed. Releasing on the window's own slot or the bar puts it
-back; releasing on another monitor's empty area moves it there. See
+work the same way. Release in the middle of another tile to swap the two in any
+layout, or near one of its edges to insert on that side (splitting the tile in
+Dwindle, inserting before or after it in Master, or inserting a new column on
+left/right edges and stacking in the column on top/bottom edges in Scrolling).
+While you drag, a tinted outline shows where the window will land, with a swap,
+insert/split, or move marker on it, and in Dwindle a thin outline shows where
+the displaced window goes when exactly one other tiled window moves on that
+screen. The release does what the outline last showed. Releasing on the
+window's own slot or the bar puts it back; releasing on another monitor's empty
+area moves it there. See
 [dragging tiled windows](../services/tiling/README.md#dragging-tiled-windows).
 
 Windows shell windows are recognised generically, and the taskbar's tool,
@@ -509,8 +640,6 @@ rejected) and apply live; the list is empty by default. See
 Production supports `-TilingMode Disabled|Observe|Interactive`, `-TilingIncluded`
 and `-TilingExcluded`. Explicit switches override environment, which overrides
 profile values. Without an override, the profile applies. Smoke forces tiling off.
-Native layout choices remain backend options; this profile schema configures
-admission and gaps.
 
 ### Focus follows mouse
 
@@ -721,7 +850,11 @@ Run the installed `Start-Caelestia.ps1 -Command State` and use each `windows[].s
 
 On Linux, Caelestia relies on Hyprland's `hyprland.conf` / `keybinds.lua` to bind keys to `global` shortcuts and `hyprctl dispatch`. On Windows, `shell.json` does not store keybinds; instead, the Quickshell backend runs its own `HotkeyManager` (`Quickshell.Windows.Hotkeys`), which reads defaults from `defaults/windows/keybinds.json` and your personal overrides from `%LOCALAPPDATA%\caelestia-windows\config\keybinds.json`.
 
-The following table comes from the merged `defaults/windows/keybinds.json`. Window/tiling/workspace dispatch chords are not assigned by default. `caelestia:nexus` and `caelestia:clipboard` are registered but intentionally unbound; add your own `global` binds for them (see [KEYBINDS.md](KEYBINDS.md#1-global--trigger-a-caelestia-customshortcut)). Binding `Super+V` to the clipboard replaces Windows' Win+V panel for that chord.
+The following table lists common shipped shortcuts. Window/tiling/workspace dispatch chords are not assigned by default. `caelestia:nexus` and `caelestia:clipboard` are registered but intentionally unbound; add your own `global` binds for them (see [KEYBINDS.md](KEYBINDS.md#1-global--trigger-a-caelestia-customshortcut)). Binding `Super+V` to the clipboard replaces Windows' Win+V panel for that chord.
+
+Caelestia recognizes the first-launch copy without `"extends"` as defaults only while the entire file matches the current shipped JSON. Formatting and object field order do not matter, but binding order does. If you edit a binding, append one or keep an older copy that now differs, every entry in that standalone file counts as your own. [Extend defaults](KEYBINDS.md#extending-vs-replacing-defaults) to follow updates while keeping your additions and overrides.
+
+For matching copies and untouched inherited defaults, Caelestia can return `Super` and `Super+N` to Windows according to your Start and Notifications settings or when the corresponding panel is unavailable. [Hardware media key fallback](KEYBINDS.md#hardware-media-key-fallback) releases each default hardware key when its control is unavailable. The Windows player adapter does not support Stop. Explicit bindings take priority, and media key combinations stay bound.
 
 | Action | Default keys | Target |
 | --- | --- | --- |
@@ -777,7 +910,7 @@ Nexus edits that global file, not per-monitor overlays. If a value is overridden
 | Connected devices (Bluetooth) | Partially supported | Radio on/off, paired-device list, connect/disconnect, forget, per-device battery and address, and a gated pair request. Discoverable, pairable, trusted, blocked and wake settings are not exposed by the backend and are shown disabled; a PIN or passkey prompt is completed in Windows Settings (`ms-settings:bluetooth`). |
 | Audio | Works | Output and input volume/mute, device pickers and per-app volumes, through the same WASAPI/PipeWire-compatible facade the bar popout uses. Needs the audio observation and control opt-ins, which a normal Live start enables; a bounded read-only run shows the devices but refuses every write. |
 | Panels (Dashboard, Taskbar, Launcher, Sidebar, Utilities, plus the workspace/active-window/tray/status-icon/clock sub-pages) | Works | Writes the same `bar`, `dashboard`, `launcher`, `sidebar` and `utilities` keys as Linux and applies them live. Linux-only entries stay inert on Windows: `specialWorkspaceIcons`, and the `lockStatus` / `microphone` / `kbLayout` status icons. |
-| Window management | Works | Tiling enable, Observe/Interactive mode, the tiling-list count, border colours, the three gaps, and focus-follows-mouse enable/delay/raise persist to `windows` in `shell.json`. Tiling changes apply live. Focus-follows-mouse changes apply live on runtimes that support managed hover focus. The include/exclude/float/monitor rules themselves stay in `shell.json`. |
+| Window management | Works | Tiling enable, Observe/Interactive mode, layout (`Dwindle`, `Master`, `Scrolling`), conditional Master side/size and Scrolling column width/centering controls, the tiling-list count, border colours, the three gaps, and focus-follows-mouse enable/delay/raise persist to `windows` in `shell.json`. Tiling changes apply live without stopping an active session. Focus-follows-mouse changes apply live on runtimes that support managed hover focus. The include/exclude/float/monitor rules themselves stay in `shell.json`. |
 | Apps | Partially supported | "All apps" browses the Windows `shell:AppsFolder` + Start-menu catalog and sets favourites and hidden apps for the launcher, when the app catalog is enabled for the run. Upstream's default-application pickers write `general.apps.*`, which Windows does not use, so they are replaced by a link to `ms-settings:defaultapps`. |
 | Services | Works, one row unavailable | Poll intervals, input increments, visualiser bars, smart scheme, default player and GPU override persist and apply live. Lyrics are not available on Windows, so the lyrics-backend select states that instead of offering a dead choice. |
 | Language & region | Works | UI language, temperature/data/clock units, and the upstream weather-location placeholder. |
@@ -788,7 +921,7 @@ Nexus edits that global file, not per-monitor overlays. If a value is overridden
 
 Unmodified upstream files are staged directly. Only files that need a Windows service or type live under `windows/shell/adapters/modules/nexus/` (Bluetooth, network, audio controls, wallpaper picker, apps, services, about, the shared network and audio-device lists, the page container and registries, `NexusState`, `WindowFactory` and the Windows-only Window management page), each with a header or inline comment that states exactly what changed and why. See [CONFIGURATION.md](CONFIGURATION.md) for the `shell.json` schema.
 
-The Windows-only **Window management** page exposes `windows.tiling` (`enabled`, `mode`, `gapsIn`, `gapsOut`, `singleWindowGapsOut`, `borderColours`) and `windows.focusFollowsMouse` (`enabled`, `delay`, `raise`). The include, exclude, float and monitor rules remain in `shell.json` as described in [CONFIGURATION.md](CONFIGURATION.md#tiling-and-gaps-configuration).
+The Windows-only **Window management** page exposes `windows.tiling` (`enabled`, `mode`, `layout`, `masterOrientation`, `masterFactor`, `scrollingColumnWidth`, `scrollingCenter`, `gapsIn`, `gapsOut`, `singleWindowGapsOut`, `borderColours`) and `windows.focusFollowsMouse` (`enabled`, `delay`, `raise`). The include, exclude, float and monitor rules remain in `shell.json` as described in [CONFIGURATION.md](CONFIGURATION.md#tiling-and-gaps-configuration).
 
 ---
 
