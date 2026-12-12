@@ -55,6 +55,14 @@ QtObject {
     }
 
     readonly property PlayersService service: PlayersService {}
+    property int activeCapNotifyCount: 0
+    readonly property Connections activeCapSignals: Connections {
+        target: test.service
+        function onActiveCanTogglePlayingChanged(): void { test.activeCapNotifyCount++; }
+        function onActiveCanGoNextChanged(): void { test.activeCapNotifyCount++; }
+        function onActiveCanGoPreviousChanged(): void { test.activeCapNotifyCount++; }
+        function onActiveCanStopChanged(): void { test.activeCapNotifyCount++; }
+    }
     readonly property FakeBackend fixture: FakeBackend {}
     readonly property FakeModel model: FakeModel {}
 
@@ -156,6 +164,9 @@ QtObject {
             && !service.canQuit(spotify) && !service.canOpenUri(spotify)
             && !service.canSetVolume(spotify),
             "unsupported capability gates are false while disabled");
+        check(!service.activeCanTogglePlaying && !service.activeCanGoNext
+            && !service.activeCanGoPrevious && !service.activeCanStop,
+            "active capability projections are false while disabled");
 
         // The adapter is observation-only: no transport/mutating method may
         // exist. QML property enumeration is not reliable, so check the exact
@@ -367,6 +378,34 @@ QtObject {
             && service.canGoNext(spotify) && service.canGoPrevious(spotify)
             && service.canSetShuffle(spotify) && service.canSetLoop(spotify),
             "native positive capabilities pass through");
+        check(service.activeCanTogglePlaying && service.activeCanGoNext
+            && service.activeCanGoPrevious && !service.activeCanStop,
+            "active capability projections match spotify with stop always false");
+
+        // Position, metadata and playback state ticks must not emit capability signals.
+        const beforeTickSignals = activeCapNotifyCount;
+        for (let tick = 1; tick <= 10; ++tick) {
+            spotify.position = 50 + tick;
+            spotify.trackTitle = "Tick Song " + tick;
+            spotify.isPlaying = tick % 2 === 0;
+        }
+        check(activeCapNotifyCount === beforeTickSignals,
+            "position, metadata and playback ticks emit zero active capability signals");
+
+        // Dynamic capability flag changes on the active player propagate reactively.
+        spotify.canGoNext = false;
+        check(service.activeCanTogglePlaying && !service.activeCanGoNext
+            && service.activeCanGoPrevious && !service.activeCanStop,
+            "activeCanGoNext clears when native flag drops");
+        spotify.canControl = false;
+        check(!service.activeCanTogglePlaying && !service.activeCanGoNext
+            && !service.activeCanGoPrevious && !service.activeCanStop,
+            "all active capability projections clear when canControl drops");
+        spotify.canControl = true;
+        spotify.canGoNext = true;
+        check(service.activeCanTogglePlaying && service.activeCanGoNext
+            && service.activeCanGoPrevious && !service.activeCanStop,
+            "active capability projections recover with native flags");
         check(!service.canControl(ytm) && !service.canPlay(ytm),
             "unlisted player cannot be controlled");
         check(!service.canControl(null) && !service.canControl(undefined)
@@ -375,6 +414,9 @@ QtObject {
 
         setPlayers([limited]);
         check(service.canControl(limited), "native canControl alone permits listing");
+        check(!service.activeCanTogglePlaying && !service.activeCanGoNext
+            && !service.activeCanGoPrevious && !service.activeCanStop,
+            "limited active player keeps unsupported capability projections false");
         check(!service.canPlay(limited) && service.canPause(limited)
             && !service.canTogglePlaying(limited) && !service.canSeek(limited),
             "missing native capabilities stay false");
@@ -411,6 +453,9 @@ QtObject {
         expectStatus("no-sessions", "all sessions removed");
         check(service.active === null && !service.canControl(spotify),
             "removed selection clears and cannot be controlled");
+        check(!service.activeCanTogglePlaying && !service.activeCanGoNext
+            && !service.activeCanGoPrevious && !service.activeCanStop,
+            "no-sessions clears every active capability projection");
         setPlayers([spotify]);
         expectStatus("observed", "session re-arrival is reactive");
         check(service.active === spotify, "recovered default selection");

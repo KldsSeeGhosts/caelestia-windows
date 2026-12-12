@@ -79,6 +79,62 @@ const SURFACES = [
     }
 ];
 
+// Shipped physical multimedia keys whose default global shortcuts are released
+// back to Windows while Caelestia cannot perform the requested command.
+// Non-hardware chords (Ctrl+Super+*, Super+Shift+M) and explicit user binds are
+// never listed or released here.
+const MEDIA_KEYS = [
+    {
+        id: "mediaToggle",
+        keys: "XF86AudioPlay",
+        action: "global",
+        name: "caelestia:mediaToggle",
+        identities: ["global:caelestia:mediaToggle@XF86AudioPlay", "global:caelestia:mediaToggle"]
+    },
+    {
+        id: "mediaNext",
+        keys: "XF86AudioNext",
+        action: "global",
+        name: "caelestia:mediaNext",
+        identities: ["global:caelestia:mediaNext@XF86AudioNext", "global:caelestia:mediaNext"]
+    },
+    {
+        id: "mediaPrev",
+        keys: "XF86AudioPrev",
+        action: "global",
+        name: "caelestia:mediaPrev",
+        identities: ["global:caelestia:mediaPrev@XF86AudioPrev", "global:caelestia:mediaPrev"]
+    },
+    {
+        id: "mediaStop",
+        keys: "XF86AudioStop",
+        action: "global",
+        name: "caelestia:mediaStop",
+        identities: ["global:caelestia:mediaStop@XF86AudioStop", "global:caelestia:mediaStop"]
+    },
+    {
+        id: "volumeUp",
+        keys: "XF86AudioRaiseVolume",
+        action: "global",
+        name: "caelestia:volumeUp",
+        identities: ["global:caelestia:volumeUp", "global:caelestia:volumeUp@XF86AudioRaiseVolume"]
+    },
+    {
+        id: "volumeDown",
+        keys: "XF86AudioLowerVolume",
+        action: "global",
+        name: "caelestia:volumeDown",
+        identities: ["global:caelestia:volumeDown", "global:caelestia:volumeDown@XF86AudioLowerVolume"]
+    },
+    {
+        id: "volumeMute",
+        keys: "XF86AudioMute",
+        action: "global",
+        name: "caelestia:volumeMute",
+        identities: ["global:caelestia:volumeMute@XF86AudioMute", "global:caelestia:volumeMute"]
+    }
+];
+
 // Chords the policy never claims, and that a user bind should not take.
 // Windows owns SAS and Lock outright; the others are IME, language,
 // accessibility or recovery shortcuts. Super+Shift+Space is Caelestia's
@@ -119,7 +175,12 @@ const MODIFIER_ALIASES = {
 const KEY_ALIASES = {
     esc: "Escape", enter: "Return", del: "Delete", ins: "Insert", plus: "Equal",
     page_up: "PageUp", prior: "PageUp", page_down: "PageDown", next: "PageDown",
-    print: "PrintScreen", sysrq: "PrintScreen"
+    print: "PrintScreen", sysrq: "PrintScreen",
+    xf86audioplay: "XF86AudioPlay", xf86audionext: "XF86AudioNext",
+    xf86audioprev: "XF86AudioPrev", xf86audiostop: "XF86AudioStop",
+    xf86audioraisevolume: "XF86AudioRaiseVolume",
+    xf86audiolowervolume: "XF86AudioLowerVolume",
+    xf86audiomute: "XF86AudioMute"
 };
 
 // Canonical chord text: modifiers in a fixed order, aliases folded, so
@@ -233,6 +294,22 @@ function explicitUserBinds(userBinds, defaultBinds) {
         .filter(bind => !shipped.has(bindIdentity(bind)));
 }
 
+function isGlobalSubmap(bind) {
+    return bind.submap === undefined || bind.submap === "" || bind.submap === "reset";
+}
+
+function matchesShippedMediaKey(bind, entry) {
+    if (!bind || typeof bind !== "object" || bind.policy === true)
+        return false;
+    if (!isGlobalSubmap(bind))
+        return false;
+    if (typeof bind.identity !== "string" || !entry.identities.includes(bind.identity))
+        return false;
+    if (bind.action !== entry.action || bind.name !== entry.name)
+        return false;
+    return normalizeChord(bind.keys) === entry.keys;
+}
+
 function isTarget(bind, entry) {
     return bind.action === entry.target.action && bind.name === entry.target.name;
 }
@@ -330,6 +407,36 @@ function resolve(options) {
         });
     }
 
+    const mediaCapabilities = input.mediaCapabilities && typeof input.mediaCapabilities === "object"
+        ? input.mediaCapabilities : {};
+    const mediaKeys = [];
+    const releasedSelectors = new Set(release.map(item => `${normalizeChord(item.keys)}|${item.identity ?? ""}`));
+
+    for (const entry of MEDIA_KEYS) {
+        const capable = input.readiness?.shell === "running" && mediaCapabilities[entry.id] === true;
+        let released = false;
+        if (!capable) {
+            for (const bind of defaults) {
+                if (!matchesShippedMediaKey(bind, entry))
+                    continue;
+                const selector = {keys: entry.keys, identity: bind.identity};
+                const token = `${selector.keys}|${selector.identity}`;
+                if (!releasedSelectors.has(token)) {
+                    releasedSelectors.add(token);
+                    release.push(selector);
+                }
+                released = true;
+            }
+        }
+        mediaKeys.push({
+            id: entry.id,
+            keys: entry.keys,
+            name: entry.name,
+            capable,
+            released
+        });
+    }
+
     return {
         binds: binds.map(bind => {
             const copy = Object.assign({}, bind);
@@ -337,7 +444,7 @@ function resolve(options) {
                 delete copy.onRelease;
             return copy;
         }),
-        release, surfaces, warnings
+        release, surfaces, mediaKeys, warnings
     };
 }
 
@@ -359,14 +466,24 @@ function surfaceReasonText(entry, readiness) {
     return `Waiting for the Caelestia ${entry.readiness}; Windows handles this surface until it is ready`;
 }
 
+function isReleasedBy(bind, spec) {
+    if (!spec || typeof spec !== "object" || !isGlobalSubmap(bind))
+        return false;
+    if (normalizeChord(bind.keys) !== normalizeChord(spec.keys))
+        return false;
+    if (typeof spec.identity === "string" && spec.identity !== "")
+        return releaseIdentity(bind) === spec.identity;
+    return true;
+}
+
 // Apply a resolution to a loaded keybind table: remove released default
 // chords and previously managed surface binds, then add the new managed binds.
 // Running it with a stopped shell returns the table with no surface binds.
 function applyToBinds(table, resolution) {
     const source = Array.isArray(table) ? table : [];
-    const released = new Set((resolution?.release ?? []).map(item => item.identity));
+    const releases = Array.isArray(resolution?.release) ? resolution.release : [];
     const kept = source.filter(bind => bind && typeof bind === "object"
         && typeof bind.surface !== "string"
-        && !released.has(releaseIdentity(bind)));
+        && !releases.some(spec => isReleasedBy(bind, spec)));
     return kept.concat(resolution?.binds ?? []);
 }

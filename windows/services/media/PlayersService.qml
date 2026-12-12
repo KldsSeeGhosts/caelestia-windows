@@ -135,6 +135,14 @@ QtObject {
     readonly property bool openUriSupported: false
     readonly property bool volumeSupported: false
 
+    // Active-player capability projections for keybind policy routing. They
+    // depend only on service readiness, controls opt-in, active selection, and
+    // the active player's capability flags, never on track position or metadata.
+    readonly property bool activeCanTogglePlaying: canTogglePlaying(active)
+    readonly property bool activeCanGoNext: canGoNext(active)
+    readonly property bool activeCanGoPrevious: canGoPrevious(active)
+    readonly property bool activeCanStop: canStop(active)
+
     function getIdentity(player): string {
         if (!player)
             return "";
