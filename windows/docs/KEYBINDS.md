@@ -392,13 +392,28 @@ Hotkey `dispatch` actions invoke the backend `Hyprland.dispatch` directly, bypas
 | `resizeactive exact <width> <height>` | Set the size, using the monitor size for `%` values; a `0` axis keeps its current size |
 | `closewindow` / `killactive` | Close active window (`WM_CLOSE`) |
 | `togglefloating` | Float or retile the active window |
-| `fullscreen` | Toggle fullscreen (`0`) or maximize (`1`) |
-| `movefocus l` / `r` / `u` / `d` | Move focus to the tiled neighbor on the left, right, top, or bottom |
-| `movewindow l` / `r` / `u` / `d` | Move or swap the active tiled window in the given direction |
-| `swapwindow l` / `r` / `u` / `d` | Swap the active tiled window with its neighbor |
+| `fullscreen` | Toggle fullscreen (`0`) or maximize (`1`); in `scrolling` layout, `fullscreen 1` toggles full column width instead of Win32 maximize |
+| `movefocus l` / `r` / `u` / `d` | Move focus to the tiled neighbor on the left, right, top, or bottom; in `scrolling`, moves across columns/rows without wrapping and falls through to adjacent monitors at strip edges |
+| `movewindow l` / `r` / `u` / `d` | Move or swap the active tiled window in the given direction; in `scrolling`, swaps rows (`u`/`d`), pops a stacked window into a new column (`l`/`r`), or swaps single-window columns (moving across monitors at strip edges) |
+| `swapwindow l` / `r` / `u` / `d` | Swap the active tiled window with its neighbor (keeps column positions/widths in `scrolling`) |
 | `togglesplit` | Toggle split direction (`dwindle` layout) |
-| `splitratio +0.1` / `-0.1` | Adjust split ratio or master factor; `layoutmsg splitratio ...` is equivalent |
+| `splitratio +0.1` / `-0.1` | Adjust split ratio, master factor, or scrolling column width; `layoutmsg splitratio [exact] <value>` is equivalent |
+| `layoutmsg swapsplit` / `togglesplit` | Swap or toggle split axes (`dwindle`) |
+| `layoutmsg mfact [exact] <value>`, `swapwithmaster`, `focusmaster` | Adjust master ratio, swap active window with master, or focus master (`master`) |
+| `layoutmsg move +col` / `-col` / `<px>` | Scroll the strip by one column right/left (no wrap) or pan by logical pixels (`scrolling`) |
+| `layoutmsg focus l` / `r` / `u` / `d` | Move focus across columns or rows with wrapping at strip/column ends (`scrolling`) |
+| `layoutmsg swapcol l` / `r` | Swap the active column with the adjacent column, wrapping at strip ends (`scrolling`) |
+| `layoutmsg movewindowto l` / `r` / `u` / `d` | Stack the active window into the adjacent column, or split it out at the strip edge (`scrolling`) |
+| `layoutmsg promote` | Move a stacked window out into its own new column to the right (`scrolling`) |
+| `layoutmsg center` / `centercolumn` | Center the active column in the viewport (`scrolling`) |
+| `layoutmsg colresize +conf` / `-conf` / `<value>` / `all <value>` | Cycle column width presets (`1/3`, `1/2`, `2/3`, `1.0`), resize the active column by fraction/percent (relative with `+`/`-`), or resize all columns (`scrolling`) |
+| `layoutmsg fit active` / `visible` / `all` / `toend` / `tobeg` | Fit the chosen columns to the viewport width (`scrolling`) |
+| `layoutmsg togglefit` | Toggle scrolling centering between `always` and `overflow` (`scrolling`) |
 | `togglespecialworkspace <name>`, `togglegroup`, `changegroupactive` | Refused with a named warning; see the mapping note below |
+
+There is no dispatcher to switch layouts (`dwindle`, `master`, `scrolling`);
+switch layouts in Nexus (**Window management**) or through `windows.tiling.layout`
+in `config/shell.json`.
 
 #### Hyprland bind mapping
 
