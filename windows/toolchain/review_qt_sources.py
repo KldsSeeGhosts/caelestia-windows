@@ -20,6 +20,8 @@ QT_6121_ADDITIONAL_PAYLOAD_PATHS = (
     "payload/Qt6QuickControls2FluentWinUI3.dll",
     "payload/Qt6QuickControls2Windows.dll",
     "payload/Qt6QuickNativeStyle.dll",
+    # QtQuick.Effects declares this internal type in its qmldir.
+    "payload/qml/QtQuick/Effects/BlurItem.qml",
 )
 
 

@@ -199,7 +199,9 @@ dependency-boundary fix, not for global suppression:
 | Backend | `-Wmissing-designated-field-initializers` | 49 | 3 |
 | M3Shapes | `-Wdocumentation` | 18 | 2 |
 
-The owned set is one deprecation warning in `plugin/src/Caelestia/cutils.cpp`.
+The Qt 6.12.1 build with plugin tests has 2,809 raw warning lines and 754
+unique diagnostics. M3Shapes accounts for 736 and the backend for 18.
+There are no owned diagnostics.
 Do not silence warnings globally or promote the imported set to errors; fix a
 dependency target or reviewed source patch on its own.
 

@@ -6,8 +6,8 @@
     "windows/capture/Cargo.toml": "bf530f11a081880ab01f5939545a3305b80b3262fb8600b0735e6f53dc1c06a1",
     "windows/toolchain.json": "9e0700a471680b9274c64ad739c820283937be71c1bd8a20ec20838e4f7fd161",
     "windows/sources.lock.json": "eeaaae7bfa74a8317acb32ca1ce9397dbd900a467768b15d289c7bd55b32acd0",
-    "windows/release/source-assets.json": "bf0818925631b26e012948a3e3085163390d7a9244191d0672c853e999a3f339",
-    "windows/release/qt-source-notices.json": "18596c5101c36b79239f10a7d7f31255023f951629fb0213061a4b0a9bb5ad4c",
+    "windows/release/source-assets.json": "370cbdca53da0c2935f6b470499df3c424dce67b540d40657c443d8dc28739a2",
+    "windows/release/qt-source-notices.json": "19ed24d1a2e6cd9dd90dca588be6605ceecdcdfd169db4a8828bb28667832edf",
     "windows/release/vendor-privacy-review.json": "8e0da9ba17c726c5aae43d587babc398f6a909cdc93fe805ed36391e500b398f",
     "windows/release/version.json": "5fdf5a2465f1f9be18afae48cef1670ed1fb7f6a507df8a8e26106ceca090bf0",
     "windows/ci/Prepare-Sccache.ps1": "93d8c1d4dc611d71ec57a0bdb663f6ad2818b6ce282b0a1d802702a7d9cad74e"

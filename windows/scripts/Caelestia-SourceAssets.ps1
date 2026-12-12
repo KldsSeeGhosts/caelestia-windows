@@ -239,11 +239,12 @@ function Convert-SourceQtPayloadPath([string]$Path, [string]$ReferenceVersion, [
 
 function Get-SourceQtAdditionalPayloadPaths([string]$QtVersion) {
     if ($QtVersion -cne '6.12.1') { return @() }
-    # Import-table closure of the reviewed 6.12.1 style plugin DLLs.
+    # Style plugin dependencies and the internal QtQuick.Effects QML type.
     return @(
         'payload/Qt6QuickControls2FluentWinUI3.dll',
         'payload/Qt6QuickControls2Windows.dll',
-        'payload/Qt6QuickNativeStyle.dll'
+        'payload/Qt6QuickNativeStyle.dll',
+        'payload/qml/QtQuick/Effects/BlurItem.qml'
     )
 }
 

@@ -76,8 +76,9 @@ Assert-Recipe ((Convert-SourceQtPayloadPath 'payload/qml/QtQuick/NativeStyle/qtq
 Assert-Recipe ((Convert-SourceQtPayloadPath 'payload/qml/QtQuick/NativeStyle/qtquickcontrols2nativestyleplugin.dll' '6.11.2' '2') -ceq
     'payload/qml/QtQuick/NativeStyle/qtquickcontrols2nativestyleplugin.dll') 'Qt payload rename leaked outside the reviewed version'
 Assert-Recipe ((@(Get-SourceQtAdditionalPayloadPaths '6.12.1') -join "`n") -ceq
-    (@('payload/Qt6QuickControls2FluentWinUI3.dll', 'payload/Qt6QuickControls2Windows.dll', 'payload/Qt6QuickNativeStyle.dll') -join "`n") -and
-    @(Get-SourceQtAdditionalPayloadPaths '2').Count -eq 0) 'Qt 6.12.1 style dependency closure not tracked'
+    (@('payload/Qt6QuickControls2FluentWinUI3.dll', 'payload/Qt6QuickControls2Windows.dll', 'payload/Qt6QuickNativeStyle.dll',
+        'payload/qml/QtQuick/Effects/BlurItem.qml') -join "`n") -and
+    @(Get-SourceQtAdditionalPayloadPaths '2').Count -eq 0) 'Qt 6.12.1 style and effect dependencies not tracked'
 $script:cases++
 
 $file = Join-Path $OutputDirectory 'fixture.txt'

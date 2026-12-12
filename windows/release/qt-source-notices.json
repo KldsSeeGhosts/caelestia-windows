@@ -14272,6 +14272,11 @@
       "path": "payload/Qt6QuickNativeStyle.dll",
       "sha256": "501d1c479688f8def8bdcc0717e370263051327e830b09643210ae190ac99821",
       "size": 1198904
+    },
+    {
+      "path": "payload/qml/QtQuick/Effects/BlurItem.qml",
+      "sha256": "d3c430ec7d3be34a2b035f078abf7a6ee161e110b5e8c51874379c0172dae023",
+      "size": 274
     }
   ]
 }

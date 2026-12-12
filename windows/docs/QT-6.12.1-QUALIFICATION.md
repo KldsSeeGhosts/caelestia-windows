@@ -15,6 +15,12 @@ results and the deprecated `QRegularExpression::match` overload for string
 views. The migration tests now check the returned layers. Capture cleanup
 uses `matchView` on the same filename with the same pattern.
 
+The clean pinned build at `602418e2` had no owned warnings. The 754 unique
+diagnostics were in M3Shapes and QuickShell. The six local integration
+stages passed, including 16 Services checks, 17 plugin tests, 37 Shell
+checks and the offscreen first-frame smoke. These checks do not establish
+live desktop or hardware acceptance.
+
 ## Advisory review
 
 On 2026-12-11, we compared [Qt's security advisories](https://www.qt.io/security-advisories)
@@ -76,10 +82,9 @@ The [review records](../release/advisory-exceptions.json) cover 11 fixes for
 exactly 6.12.1. They retain the existing patched review deadline of 2027-02-10.
 Any version change requires another review.
 
-`python -I -B windows/tests/TestDependencies.py -v AdvisoryReviews` passed
-with an in-memory 6.12.1 component. The same records failed validation for
-6.11.3 and 6.12.0. The separate inventory check still requires the actual
-6.12.1 pins and regenerated inventory.
+The dependency tests and `dependencies.py inventory --check` passed with
+the 6.12.1 pins and regenerated inventory. The same review records failed
+validation for 6.11.3 and 6.12.0.
 
 [CVE-2026-111497](https://www.qt.io/blog/security-advisory-cve-2026-111497-qt)
 requires a separate Windows build check. Qt's binary fix for HarmonyOS does
@@ -95,10 +100,8 @@ records it in `QT.network.disabled_features`; and the configure summary reports
 `Brotli Decompression Support` as `no`. The SDK `bin/Qt6Network.dll` SHA-256 is
 `33A483D772F327303C6992DA5C4E6FA36D77F4F72E1D144BA1388E5FA07B2DCF`.
 
-This evidence covers the SDK input, not the deployed payload. After the backend
-merge, staging must prove that the deployed `Qt6Network.dll` has the same hash.
-Until then, deployment verification remains pending and this review grants no
-exception for Brotli.
+The local application bundle at `602418e2` contained `Qt6Network.dll` with
+that exact hash. This review grants no exception for Brotli.
 
 ### Source input findings
 
@@ -144,19 +147,26 @@ plugins require three root DLLs absent from the 6.11.2 reference inventory:
 `qtquickcontrols2windowsstyleplugin.dll` imports `Qt6QuickControls2Windows.dll`,
 and `qtquickcontrols2fluentwinui3styleplugin.dll` imports
 `Qt6QuickControls2FluentWinUI3.dll`. Those three files are explicit reviewed
-additions. This is minimum dependency evidence, not proof of the complete
-`windeployqt` output for the merged backend.
+additions.
 
 A focused 6.12.1 `windeployqt` probe used the SDK `qml.exe` and a minimal QML
 file importing `QtQuick.Controls` in a disposable worktree directory. It deployed
 `qtquicknativestyleplugin.dll`, `QuickControls2Windows.qmltypes` and all three
 root DLLs byte-identically to the review rows. It deployed no
 `qml/QtQuick/Controls/Native` file and no `Qt6QuickControls2Native.dll`. This
-probe confirms the layout decision. It is not shell deployment evidence because
-the staged shell QML and merged backend executable are still pending.
+probe preceded the application deployment check.
+
+The local bundle at `602418e2` used the merged QuickShell `17f5ce58`.
+Both renamed files and all three root DLLs matched the reviewed hashes.
+Neither the old names nor the compatibility module shipped. Source coverage
+also identified `qml/QtQuick/Effects/BlurItem.qml`, an internal type in
+the module's `qmldir`. The deployed file matches the SDK byte for byte and
+the pinned qtdeclarative `src/effects/BlurItem.qml` after CRLF normalization.
+The 6.12.1 review now includes its exact path and SDK hash.
 
 A direct scan of the 93 candidate Qt DLLs and 24 Qt SBOM files with the release
 privacy scanner found no private key or token material. The same 93 DLLs and
 11 SBOM files trigger the generic build-path rule and are the exact vendor
-exceptions. This input assessment does not replace the final packaged-bundle
-privacy scan.
+exceptions. The local bundle passed the assembler's privacy scan and
+manifest verification. The preview signature policy verified all 93 Qt
+DLLs. Trusted main CI must verify its own build and package before release.

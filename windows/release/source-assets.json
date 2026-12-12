@@ -24,7 +24,7 @@
     "referenceVersion": "6.11.2",
     "version": "6.12.1",
     "reviewPath": "windows/release/qt-source-notices.json",
-    "reviewSha256": "18596c5101c36b79239f10a7d7f31255023f951629fb0213061a4b0a9bb5ad4c",
+    "reviewSha256": "19ed24d1a2e6cd9dd90dca588be6605ceecdcdfd169db4a8828bb28667832edf",
     "archives": [
       {"path":"sources/qt/qtbase-everywhere-src-6.12.1.tar.xz","url":"https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtbase-everywhere-src-6.12.1.tar.xz","sha256":"cd837bb9fd631e20439a04eaa0c2f252f19ad92fdf5adf10229d0fbc2fab2d53"},
       {"path":"sources/qt/qtdeclarative-everywhere-src-6.12.1.tar.xz","url":"https://download.qt.io/official_releases/qt/6.12/6.12.1/submodules/qtdeclarative-everywhere-src-6.12.1.tar.xz","sha256":"91853e52d7ba958bfd85ea46b5efcf4a3b28b02e7bcd0e7c97a7b797ed6d1ecc"},
