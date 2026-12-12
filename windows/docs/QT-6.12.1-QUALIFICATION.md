@@ -8,6 +8,13 @@ the native `C:/...` path succeeded. The offscreen picker and all six scale
 combinations passed with the native path. The 150% window and 125% capture
 case reopened the saved PNG and checked its size, opaque corners and ink.
 
+## Native warning review
+
+The first plugin test build identified five ignored `LayerRegistry::get`
+results and the deprecated `QRegularExpression::match` overload for string
+views. The migration tests now check the returned layers. Capture cleanup
+uses `matchView` on the same filename with the same pattern.
+
 ## Advisory review
 
 On 2026-12-11, we compared [Qt's security advisories](https://www.qt.io/security-advisories)
