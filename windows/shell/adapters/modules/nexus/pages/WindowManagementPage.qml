@@ -297,11 +297,27 @@ PageBase {
         return lines.join("\n");
     }
 
+    // Ownership of one tiling preset chord, from WindowsTilingShortcuts.
+    function presetStatusLabel(status: string): string {
+        switch (status) {
+        case "preset": return Tr.tr("In keybinds.json");
+        case "yours": return Tr.tr("Your bind wins");
+        case "shipped": return Tr.tr("Shipped default");
+        case "reserved": return Tr.tr("Reserved by Windows");
+        case "unknown": return Tr.tr("Not checked");
+        case "active": return Tr.tr("Active");
+        case "withheld": return Tr.tr("Not applied");
+        default: return Tr.tr("Not bound in Caelestia");
+        }
+    }
+
     readonly property string surfacesBanner: {
         if (!WindowsSurfaces.supported)
             return Tr.tr("This Caelestia backend cannot route surface shortcuts, so Windows handles all of them.");
         if (WindowsSurfaces.status === "refused")
             return Tr.tr("The backend refused the surface shortcuts, so Windows handles all of them.");
+        if (WindowsSurfaces.status === "unavailable")
+            return Tr.tr("Caelestia could not read the active keybinds, so Windows handles all surface shortcuts.");
         return "";
     }
 
@@ -415,6 +431,63 @@ PageBase {
             subtext: Tr.tr("Colour window borders by focus")
             checked: root.borderColours
             onToggled: root.setWindowsOption("tiling", "borderColours", checked)
+        }
+
+        // Tiling shortcut preset. The toggle saves the activation choice in
+        // shell.json; WindowsSurfaces applies the free chords through the
+        // in-memory policy overlay while interactive Scrolling tiling is
+        // active. Nexus never edits keybinds.json. Rows below preview chord
+        // ownership before opt-in and read Active only once the backend
+        // reports the overlay bind.
+        SectionHeader {
+            text: Tr.tr("Tiling shortcuts")
+        }
+
+        ToggleRow {
+            objectName: "tilingShortcutPresetToggle"
+            first: true
+            text: Tr.tr("Tiling shortcut preset")
+            subtext: Tr.tr("Apply the free chords below while Scrolling tiling is active")
+            checked: WindowsSurfaces.tilingActivation
+            onToggled: WindowsSurfaces.setTilingActivate(checked)
+        }
+
+        ConnectedRect {
+            readonly property bool shown: WindowsTilingShortcuts.summaryText !== ""
+
+            Layout.fillWidth: true
+            visible: shown
+            implicitHeight: shown ? presetSummaryText.implicitHeight + Tokens.padding.medium * 2 : 0
+
+            StyledText {
+                id: presetSummaryText
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Tokens.padding.medium
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                text: WindowsTilingShortcuts.summaryText
+                color: Colours.palette.m3onSurfaceVariant
+                font: Tokens.font.label.small
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        Repeater {
+            model: WindowsTilingShortcuts.entries
+
+            InfoRow {
+                required property var modelData
+                required property int index
+
+                first: index === 0
+                last: index === WindowsTilingShortcuts.entries.length - 1
+                label: modelData.keys
+                subtext: modelData.description
+                value: root.presetStatusLabel(modelData.status)
+            }
         }
 
         // Gaps

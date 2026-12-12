@@ -7,6 +7,7 @@ import Quickshell.Windows as Native
 import qs.services
 import "SurfacePolicy.js" as Policy
 import "SurfacePolicyController.js" as Controller
+import "TilingShortcutPreset.js" as Preset
 
 // Native Windows surface policy facade (issue #199).
 //
@@ -22,6 +23,14 @@ import "SurfacePolicyController.js" as Controller
 // registry or Explorer. shell.qml binds `running`, `shellReady` and
 // `panelsReady`; the backend additionally holds each policy chord back until
 // its CustomShortcut listener is registered.
+//
+// This facade is also the single overlay writer for the tiling shortcut
+// preset. The saved opt-in is windows.tilingShortcuts.activate (only an
+// explicit true counts; the legacy copy-preview choice never activates).
+// shell.qml binds the live Tiling status and layout into `tilingStatus` and
+// `tilingLayout`, so the preset applies only while effective interactive
+// Scrolling tiling runs in a ready shell, never from saved config alone, and
+// this facade never constructs the native tiler.
 QtObject {
     id: root
 
@@ -33,6 +42,16 @@ QtObject {
     readonly property var surfaceDefinitions: Policy.SURFACES
     readonly property string elevatedNote: Policy.ELEVATED_NOTE
     readonly property bool supported: Controller.supported(Native.Hotkeys)
+    readonly property bool tilingSupported: Controller.tilingSupported(Native.Hotkeys)
+
+    // Tiling preset inputs. shell.qml binds the live values; the defaults
+    // keep every consumer (including staged tests) inert until bound.
+    property string tilingStatus: ""
+    property string tilingLayout: ""
+    readonly property bool tilingScrollingActive: root.tilingStatus === "tiling" && root.tilingLayout === "scrolling"
+    readonly property var windowsPlain: JSON.parse(JSON.stringify(GlobalConfig.windows ?? {}))
+    readonly property bool tilingActivation: Preset.normalizeActivation(root.windowsPlain.tilingShortcuts)
+    property bool tilingRefused: false
 
     // Guard Audio and Players singleton access behind backend policy support,
     // a ready running generation and the explicit controls opt-ins so disabled,
@@ -85,10 +104,13 @@ QtObject {
             running: root.running,
             shellReady: root.shellReady,
             panelsReady: root.panelsReady,
-            mediaCapabilities: root.mediaCapabilities
+            mediaCapabilities: root.mediaCapabilities,
+            tilingActivation: root.tilingActivation,
+            tilingEffective: root.tilingScrollingActive
         });
         root.status = root.controller.status;
         root.applied = root.controller.applied;
+        root.tilingRefused = root.controller.tilingRefused === true;
     }
 
     function schedule(): void {
@@ -105,6 +127,7 @@ QtObject {
         root.controller?.stop();
         root.status = root.controller?.status ?? "stopped";
         root.applied = false;
+        root.tilingRefused = false;
     }
 
     // GlobalConfig.windows is one QVariantMap: copy it and write it back whole.
@@ -117,11 +140,29 @@ QtObject {
         GlobalConfig.windows = windows;
     }
 
+    // Persist the tiling preset activation choice. Only the fresh `activate`
+    // key counts; writing it drops the legacy copy-preview `enabled` key so
+    // the two choices can never be confused again. The choice alone applies
+    // nothing: the controller also needs backend support, a ready running
+    // shell and effective interactive Scrolling tiling.
+    function setTilingActivate(value: bool): void {
+        const windows = JSON.parse(JSON.stringify(GlobalConfig.windows ?? {}));
+        const current = windows.tilingShortcuts && typeof windows.tilingShortcuts === "object"
+            && !Array.isArray(windows.tilingShortcuts) ? windows.tilingShortcuts : {};
+        delete current.enabled;
+        current.activate = value === true;
+        windows.tilingShortcuts = current;
+        GlobalConfig.windows = windows;
+    }
+
     onPolicyChanged: root.schedule()
     onRunningChanged: root.schedule()
     onShellReadyChanged: root.schedule()
     onPanelsReadyChanged: root.schedule()
     onMediaCapabilitiesChanged: root.schedule()
+    onTilingStatusChanged: root.schedule()
+    onTilingLayoutChanged: root.schedule()
+    onWindowsPlainChanged: root.schedule()
 
     readonly property Connections hotkeySignals: Connections {
         target: Native.Hotkeys

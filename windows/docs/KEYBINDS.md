@@ -478,6 +478,81 @@ fullscreen/maximize, split and layout messages; `exec`, `global` and `no_op`.
 - *`swapnext` / `cyclenext`.* Use `swapwindow <direction>` for a directional
   swap and the native task switcher for cycling.
 
+#### Tiling shortcut preset (Nexus)
+
+**Nexus > Window management > Tiling shortcuts** offers the scrolling
+navigation chords from the [user guide](USER-GUIDE.md#switching-to-scrolling-navigating-and-reverting)
+as an opt-in preset. The toggle saves your choice as
+`windows.tilingShortcuts.activate` in `config/shell.json`. Only an explicit
+`true` counts. The older copy-preview choice at
+`windows.tilingShortcuts.enabled` never activates the preset, and writing
+the activation choice removes that legacy key.
+
+On a backend that reports `Hotkeys.supportsTilingShortcutPreset === true`,
+the toggle applies the free preset chords in memory through the same
+`Hotkeys.setPolicyBinds` overlay as the Windows surfaces. Nothing is written
+to `keybinds.json`, and no dispatcher is called from settings. The preset
+applies only while all of these hold: the shell is running and ready,
+interactive tiling is actually running (not Observe, not refused, not off,
+and never during smoke), and the layout is Scrolling. Saved tiling config
+alone never activates it, and the preset has no fallback in Dwindle, Master
+or with tiling off. Turning the toggle off, leaving interactive Scrolling,
+or quitting Caelestia removes the overlay entries at once. If Caelestia
+temporarily cannot read its binds, it releases the overlay entries it owns
+instead of leaving them applied, and reapplies the wanted preset when
+reads recover. If the backend
+refuses the combined overlay, Caelestia keeps the valid surface-only policy
+and the preset chords stay unapplied; the page says so. On a backend without
+tiling preset support, the page previews chord ownership only and applies
+nothing.
+
+Each row reports who owns the chord now:
+
+- **Active.** The backend reports this preset entry among its routed policy
+  binds in the global submap. That is Caelestia ownership while the shell
+  runs, not a claim that Windows or the focused app cannot also handle the
+  chord. A policy row the backend lists but cannot route (the keyboard hook
+  is down, or the row is inactive) is not Active, and neither is a bind you
+  wrote in `keybinds.json` yourself.
+- **Not applied.** The chord is free and the preset wants it, but the backend
+  has not routed it, for example after a refusal or while the keyboard hook
+  is unavailable.
+- **In keybinds.json.** The preset entry is already there with the same
+  dispatch. The preset does not duplicate it.
+- **Your bind wins.** Another bind in your file uses the chord. The preset
+  leaves it alone. This includes a bind that repeats a shipped chord, which
+  counts as yours.
+- **Shipped default.** An untouched inherited default uses the chord. Remap
+  or disable that default with `"base"` in `keybinds.json` first, as in
+  [Extending vs replacing defaults](#extending-vs-replacing-defaults), before
+  the preset can apply this chord.
+- **Not bound in Caelestia.** No Caelestia bind uses the chord. Windows or the
+  focused app may still handle it; the page does not claim otherwise.
+- **Not checked.** The backend cannot report the active binds, so ownership
+  is unknown and nothing is applied from settings.
+
+Binds in a named submap do not block a preset chord, because submap binds
+only fire while that submap is active. Reserved Windows chords (see
+`SurfacePolicy.js`) are never preset chords.
+
+You can still bind the same chords by hand in `keybinds.json` (see the
+[user guide example](USER-GUIDE.md#switching-to-scrolling-navigating-and-reverting)).
+Hand-written entries stay in the file until you remove them. Follow the same
+[extends guidance](#extending-vs-replacing-defaults) as for manual entries:
+append to an `"extends": "defaults"` file, or replace a matching first-launch
+copy, instead of appending to the full copied defaults.
+
+Applied preset binds capture their chords globally while the shell runs and
+the preset is active. Hand-written `dispatch` binds capture their chords
+globally even with tiling off, in Observe mode, or on floating and excluded
+windows. That is backend behavior for every file `dispatch` bind. Promote,
+Center and Column width apply in Scrolling only. The other entries keep the
+fallback behavior listed in the [dispatcher table](#2-dispatch--run-a-window-or-workspace-dispatcher).
+Like every hook-backed Super chord, preset chords do not reach the shell
+while an elevated window has the foreground, unless
+[elevated window support](INSTALL-RELEASE.md#elevated-window-support) is
+connected and relays the chord.
+
 ### 3. `"ipc"` — call a Caelestia `IpcHandler`
 
 Calls a QML `IpcHandler` target and function inside the running shell:

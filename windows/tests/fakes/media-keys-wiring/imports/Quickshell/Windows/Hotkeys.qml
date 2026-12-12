@@ -3,15 +3,20 @@ pragma Singleton
 import QtQuick
 import "../TestConfig.js" as Config
 
+// Fake mirroring describeBinds(true) row shape: loadedBinds() excludes the
+// policy overlay, the binds property includes it, every row carries submap
+// and mechanism, and policy rows carry policy:true. A missing hook keeps
+// the rows listed with mechanism "unavailable" instead of failing the read.
+// No explicit bindsChanged signal: the binds property generates it.
 QtObject {
     id: root
-
-    signal bindsChanged()
 
     property var _loaded: buildLoaded(Config.SHIPPED_BINDS)
     property var policyBinds: []
     property var policyRelease: []
     property bool policyActive: false
+    property var binds: []
+    property bool hookActive: true
     property var calls: []
     property int setCalls: 0
     property int clearCalls: 0
@@ -37,8 +42,41 @@ QtObject {
         });
     }
 
+    function isGlobalBind(bind) {
+        return bind.submap === undefined || bind.submap === "" || bind.submap === "reset";
+    }
+
+    function describeBind(bind, isPolicy) {
+        const copy = JSON.parse(JSON.stringify(bind));
+        copy.submap = copy.submap === "reset" ? "" : (copy.submap ?? "");
+        if (isPolicy)
+            copy.policy = true;
+        else
+            delete copy.policy;
+        const chord = String(copy.keys ?? "");
+        let routed = root.isGlobalBind(copy) && copy.action !== "native";
+        if (routed && isPolicy) {
+            routed = !root._loaded.some(other => !(typeof other.identity === "string" && other.identity !== "")
+                && root.isGlobalBind(other) && String(other.keys ?? "") === chord);
+        }
+        if (routed && !isPolicy) {
+            const released = root.policyRelease.some(spec => String(spec.keys ?? "") === chord
+                && (spec.identity === "" || spec.identity === undefined || spec.identity === copy.identity));
+            const replaced = typeof copy.identity === "string" && copy.identity !== ""
+                && root.policyBinds.some(policyBind => String(policyBind.keys ?? "") === chord);
+            routed = !released && !replaced;
+        }
+        copy.mechanism = !routed ? "none" : (root.hookActive ? "hook" : "unavailable");
+        return copy;
+    }
+
+    function recomputeBinds() {
+        root.binds = root._loaded.map(bind => root.describeBind(bind, false))
+            .concat(root.policyBinds.map(bind => root.describeBind(bind, true)));
+    }
+
     function loadedBinds() {
-        return JSON.parse(JSON.stringify(root._loaded));
+        return root._loaded.map(bind => root.describeBind(bind, false));
     }
 
     function setPolicyBinds(binds, release) {
@@ -54,7 +92,7 @@ QtObject {
         root.policyBinds = nextBinds;
         root.policyRelease = nextRelease;
         root.policyActive = true;
-        root.bindsChanged();
+        root.recomputeBinds();
         return true;
     }
 
@@ -66,7 +104,7 @@ QtObject {
         root.policyBinds = [];
         root.policyRelease = [];
         root.policyActive = false;
-        root.bindsChanged();
+        root.recomputeBinds();
     }
 
     function simulateReload(nextLoaded) {
@@ -74,6 +112,10 @@ QtObject {
         root.policyBinds = [];
         root.policyRelease = [];
         root.policyActive = false;
-        root.bindsChanged();
+        root.recomputeBinds();
     }
+
+    onHookActiveChanged: root.recomputeBinds()
+
+    Component.onCompleted: root.recomputeBinds()
 }

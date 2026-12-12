@@ -184,6 +184,22 @@ ShellRoot {
         value: readiness.ready && drawers.instances.length > 0
     }
 
+    // Tiling shortcut preset gate: live effective state, never saved config
+    // alone. Status "tiling" already excludes off, observe, smoke-downgraded
+    // and refused sessions, and the layout must be Scrolling. Reading the
+    // Tiling service here constructs only its pure policy object; the native
+    // tiler stays unloaded while tiling is off.
+    Binding {
+        target: WindowsSurfaces
+        property: "tilingStatus"
+        value: Tiling.status
+    }
+    Binding {
+        target: WindowsSurfaces
+        property: "tilingLayout"
+        value: Tiling.layout
+    }
+
     Binding {
         target: Notifs
         property: "centerVisible"

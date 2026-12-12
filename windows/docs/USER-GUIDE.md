@@ -530,7 +530,19 @@ See [the complete tiling schema](../services/tiling/README.md).
 3. **Navigate, resize, and rearrange columns:**
    - Clicking any visible tiled window (or switching to it with Alt+Tab)
      focuses it and scrolls the strip according to `scrollingCenter`.
-   - Tiling navigation has no default hotkeys. To opt in, back up
+   - Tiling navigation has no default hotkeys. In Nexus (**Window
+     management > Tiling shortcuts**), turn the preset toggle on
+     (`windows.tilingShortcuts.activate`) to apply the chords in Caelestia.
+     The page shows who owns each preset chord right now, including before
+     you opt in. Nexus never edits `keybinds.json`: the preset rides the
+     same in-memory overlay as the Windows surfaces and applies only while
+     interactive Scrolling tiling is actually running in a ready shell.
+     Turning the toggle off, leaving Scrolling, or quitting Caelestia
+     removes the entries at once, and a row reads Active only while the
+     backend actually routes it. Chords your binds or an untouched shipped
+     default already use are skipped and marked on their row, and a backend
+     without tiling preset support previews only. To opt in by hand
+     instead, back up
      `%LOCALAPPDATA%\caelestia-windows\config\keybinds.json` first. Use
      `"extends": "defaults"` to keep hardware key and Windows surface fallback
      for untouched shortcuts.
@@ -590,7 +602,9 @@ See [the complete tiling schema](../services/tiling/README.md).
    in Nexus or `shell.json`, or turn **Tiling** off (or switch **Mode** to
    **Observe**) to restore window frames. Removing `"layout"` from `shell.json`
    after setting it also reverts to `"dwindle"` live. To release the navigation
-   keys too, remove the `dispatch` entries you added to `keybinds.json`.
+   keys too, turn the Nexus preset toggle off (or leave interactive
+   Scrolling). Hand-written `dispatch` entries in `keybinds.json` stay until
+   you remove them there.
 
 #### Notes on website demo differences and unsupported controls
 
@@ -910,7 +924,7 @@ Nexus edits that global file, not per-monitor overlays. If a value is overridden
 | Connected devices (Bluetooth) | Partially supported | Radio on/off, paired-device list, connect/disconnect, forget, per-device battery and address, and a gated pair request. Discoverable, pairable, trusted, blocked and wake settings are not exposed by the backend and are shown disabled; a PIN or passkey prompt is completed in Windows Settings (`ms-settings:bluetooth`). |
 | Audio | Works | Output and input volume/mute, device pickers and per-app volumes, through the same WASAPI/PipeWire-compatible facade the bar popout uses. Needs the audio observation and control opt-ins, which a normal Live start enables; a bounded read-only run shows the devices but refuses every write. |
 | Panels (Dashboard, Taskbar, Launcher, Sidebar, Utilities, plus the workspace/active-window/tray/status-icon/clock sub-pages) | Works | Writes the same `bar`, `dashboard`, `launcher`, `sidebar` and `utilities` keys as Linux and applies them live. Linux-only entries stay inert on Windows: `specialWorkspaceIcons`, and the `lockStatus` / `microphone` / `kbLayout` status icons. |
-| Window management | Works | Tiling enable, Observe/Interactive mode, layout (`Dwindle`, `Master`, `Scrolling`), conditional Master side/size and Scrolling column width/centering controls, the tiling-list count, border colours, the three gaps, and focus-follows-mouse enable/delay/raise persist to `windows` in `shell.json`. Tiling changes apply live without stopping an active session. Focus-follows-mouse changes apply live on runtimes that support managed hover focus. The include/exclude/float/monitor rules themselves stay in `shell.json`. |
+| Window management | Works | Tiling enable, Observe/Interactive mode, layout (`Dwindle`, `Master`, `Scrolling`), conditional Master side/size and Scrolling column width/centering controls, the tiling-list count, border colours, the three gaps, and focus-follows-mouse enable/delay/raise persist to `windows` in `shell.json`. Tiling changes apply live without stopping an active session. Focus-follows-mouse changes apply live on runtimes that support managed hover focus. The include/exclude/float/monitor rules themselves stay in `shell.json`. The **Tiling shortcuts** preset toggle saves `windows.tilingShortcuts.activate`; on supported backends it applies the free preset chords through the in-memory overlay while interactive Scrolling tiling is active, and the rows show preview ownership before opt-in and Active only once the backend reports each bind. Nexus never edits `keybinds.json`. |
 | Apps | Partially supported | "All apps" browses the Windows `shell:AppsFolder` + Start-menu catalog and sets favourites and hidden apps for the launcher, when the app catalog is enabled for the run. Upstream's default-application pickers write `general.apps.*`, which Windows does not use, so they are replaced by a link to `ms-settings:defaultapps`. |
 | Services | Works, one row unavailable | Poll intervals, input increments, visualiser bars, smart scheme, default player and GPU override persist and apply live. Lyrics are not available on Windows, so the lyrics-backend select states that instead of offering a dead choice. |
 | Language & region | Works | UI language, temperature/data/clock units, and the upstream weather-location placeholder. |

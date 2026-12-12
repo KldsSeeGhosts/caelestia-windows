@@ -253,6 +253,23 @@ before scoring those metrics. Use native timing markers or QPC transitions
 with valid endpoints, not these offscreen work spans. Live drivers and native
 tail qualification remain owner work, not implemented automation in this suite.
 
+### Mixed-refresh frame timing (opt-in, offline)
+
+The offscreen suite above still makes no p95/p99 claim. Separately, the
+owner-run [mixed-refresh protocol](perf/MIXED-REFRESH.md) defines the
+future latency adapter's offline half: one PresentMon v2.6.1 capture per
+display (default metrics with `--write_display_metadata --qpc_time_ms`)
+on owned test windows only, plus `windows/bench/frame_analyzer.py`, which
+reports descriptive per-capture present and displayed cadence against the
+refresh budget (p50/p95, jank counts, exclusions) and rejects mixed or
+insufficient evidence. Quantiles there carry no confidence interval:
+frames inside one capture are correlated, and session/block resampling
+across repeated sessions remains required for any campaign claim, as
+Workflow 2 states. Present-to-displayed time there is not input delay or
+geometry acknowledgement; the QPC transition record stays separate. No
+live trial is authorized by this suite. Run its regressions with
+`python -B windows/bench/test_frame_analyzer.py -v`.
+
 ### Resource accounting and longer-session growth
 
 Short acquisition samples the root process and descendants every 50 ms.
