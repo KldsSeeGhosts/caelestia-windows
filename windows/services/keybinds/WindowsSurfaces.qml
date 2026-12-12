@@ -47,10 +47,10 @@ QtObject {
     readonly property bool canVolumeUp: root._observeAudio && Audio.outputVolumeControlsAvailable
     readonly property bool canVolumeDown: root._observeAudio && Audio.outputVolumeControlsAvailable
     readonly property bool canVolumeMute: root._observeAudio && Audio.outputControlsAvailable
-    readonly property bool canMediaToggle: root._observeMedia && Players.activeCanTogglePlaying
-    readonly property bool canMediaNext: root._observeMedia && Players.activeCanGoNext
-    readonly property bool canMediaPrev: root._observeMedia && Players.activeCanGoPrevious
-    readonly property bool canMediaStop: root._observeMedia && Players.activeCanStop
+    readonly property bool canMediaToggle: root._observeMedia && Players.activeCanTogglePlaying === true
+    readonly property bool canMediaNext: root._observeMedia && Players.activeCanGoNext === true
+    readonly property bool canMediaPrev: root._observeMedia && Players.activeCanGoPrevious === true
+    readonly property bool canMediaStop: root._observeMedia && Players.activeCanStop === true
 
     readonly property var mediaCapabilities: ({
         mediaToggle: root.canMediaToggle,
