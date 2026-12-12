@@ -485,7 +485,9 @@ watched through `GlobalConfig`. Defaults are disabled, Observe mode when enabled
 ```
 
 Rules are wildcard arrays or semicolon-separated strings. `exe:`, `class:` and
-`title:` select individual window facts. `float` and disabled-monitor patterns
+`title:` select individual window facts (`exe:` matches the executable that owns
+the window, for example `exe:WindowsTerminal.exe` rather than the `wt.exe`
+launcher alias). `float` and disabled-monitor patterns
 are exclusions and win over inclusions. Interactive requires a non-empty include
 list. Live changes apply incrementally without stopping an active session
 (switching `layout` rebuilds layout trees in place while preserving allowlists,
@@ -493,7 +495,10 @@ explicit floats, and single-owner protection); only disabling tiling, switching
 to Observe, or removing all valid include rules stops the session. Omitted
 layout keys (`layout`, `masterFactor`, `masterOrientation`,
 `scrollingColumnWidth`, `scrollingCenter`) are not written to the backend, so
-saved runtime layout choices in `tiling-layout.json` are preserved. A malformed
+saved runtime layout choices in
+`%LOCALAPPDATA%\caelestia-windows\state\tiling-layout.json` are preserved;
+removing a previously configured layout key from `shell.json` reverts that
+field live to its default. A malformed
 selector is ignored and logged by index, never by pattern text.
 `singleWindowGapsOut` replaces `gapsOut` when exactly one window is tiled on a
 monitor/workspace, excluding minimized and maximized windows. Maximized windows

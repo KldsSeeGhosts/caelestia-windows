@@ -1,7 +1,8 @@
 #requires -Version 5.1
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][string]$QtPrefix
+    [Parameter(Mandatory)][string]$QtPrefix,
+    [string]$BuildRoot
 )
 
 # Isolated offscreen QML integration + UI fixture for tiling layout controls:
@@ -10,16 +11,26 @@ param(
 # native desktop window, input hook, process or user profile is reachable.
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path -LiteralPath "$PSScriptRoot\..\..").Path
+$QtPrefix = (Resolve-Path -LiteralPath $QtPrefix).Path
 $qmlExe = Join-Path $QtPrefix 'bin\qml.exe'
+$qtPaths = Join-Path $QtPrefix 'bin\qtpaths.exe'
 if (-not (Test-Path -LiteralPath $qmlExe -PathType Leaf)) { throw "Missing Qt QML runner: $qmlExe" }
 if (-not (Test-Path -LiteralPath (Join-Path $QtPrefix 'plugins\platforms\qoffscreen.dll') -PathType Leaf)) {
     throw 'Missing Qt offscreen platform plugin.'
 }
 
-$run = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-tiling-layout-controls-' + [guid]::NewGuid().ToString('N'))
+$runName = 'tiling-layout-controls-fixture-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff')
+$run = Join-Path ([IO.Path]::GetTempPath()) ("caelestia-$runName-" + [guid]::NewGuid().ToString('N'))
 $imports = Join-Path $run 'imports'
 $qs = Join-Path $imports 'qs'
 $profile = Join-Path $run 'profile'
+$logRoot = if ($env:CAELESTIA_TEST_OUTPUT_ROOT) { $env:CAELESTIA_TEST_OUTPUT_ROOT }
+    else { Join-Path ([IO.Path]::GetTempPath()) ('caelestia-test-results\' + [guid]::NewGuid().ToString('N')) }
+$logRoot = [IO.Path]::GetFullPath($logRoot)
+if ($logRoot -eq $repoRoot -or $logRoot.StartsWith($repoRoot + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    throw 'Fixture output must stay outside the source checkout.'
+}
+New-Item -ItemType Directory -Force -Path $logRoot | Out-Null
 
 function Write-Text([string]$RelativePath, [string]$Content) {
     $full = Join-Path $run $RelativePath
@@ -32,20 +43,30 @@ try {
         New-Item -ItemType Directory -Force -Path (Join-Path $profile $dir) | Out-Null
     }
 
-    # Copy unmodified production files under test.
-    $production = @{
-        'windows/services/tiling/TilingService.qml' = 'imports/qs/services/TilingService.qml'
-        'windows/services/tiling/NativeTilingBackend.qml' = 'imports/qs/services/NativeTilingBackend.qml'
-        'windows/services/tiling/Tiling.qml' = 'imports/qs/services/Tiling.qml'
-        'windows/shell/adapters/modules/nexus/pages/WindowManagementPage.qml' = 'imports/qs/modules/nexus/pages/WindowManagementPage.qml'
-        'windows/shell/adapters/modules/nexus/pages/ElevatedHelperLogic.js' = 'imports/qs/modules/nexus/pages/ElevatedHelperLogic.js'
-        'windows/tests/TilingLayoutControlsTest.qml' = 'TilingLayoutControlsTest.qml'
-    }
-    foreach ($src in $production.Keys) {
-        $dst = Join-Path $run $production[$src]
+    # Copy unmodified production files under test using the production manifest
+    # (test fixtures themselves are never added to sources.json).
+    $sourceMap = Get-Content -LiteralPath (Join-Path $repoRoot 'windows\shell\sources.json') -Raw | ConvertFrom-Json
+    $productionSources = @(
+        'windows/services/tiling/TilingService.qml',
+        'windows/services/tiling/NativeTilingBackend.qml',
+        'windows/services/tiling/Tiling.qml',
+        'windows/shell/adapters/modules/nexus/pages/WindowManagementPage.qml',
+        'windows/shell/adapters/modules/nexus/pages/ElevatedHelperLogic.js'
+    )
+    $stagedSources = @()
+    foreach ($src in $productionSources) {
+        $entry = $sourceMap.PSObject.Properties[$src]
+        if (-not $entry -or -not $entry.Value) { throw "Missing production staging entry in sources.json: $src" }
+        $stagedRel = [string]$entry.Value
+        $dst = Join-Path $qs $stagedRel
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $dst) | Out-Null
         Copy-Item -LiteralPath (Join-Path $repoRoot $src) -Destination $dst
+        $stagedSources += [ordered]@{ source = $src; staged = $stagedRel }
     }
+    $fixtureSource = 'windows/tests/TilingLayoutControlsTest.qml'
+    $fixtureTarget = Join-Path $run 'TilingLayoutControlsTest.qml'
+    Copy-Item -LiteralPath (Join-Path $repoRoot $fixtureSource) -Destination $fixtureTarget
+    $stagedSources += [ordered]@{ source = $fixtureSource; staged = 'TilingLayoutControlsTest.qml' }
 
     # Fake Quickshell, Quickshell.Io, Quickshell.Windows
     Write-Text 'imports/Quickshell/qmldir' @"
@@ -444,11 +465,23 @@ WindowManagementPage 1.0 WindowManagementPage.qml
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
     foreach ($key in @($info.EnvironmentVariables.Keys)) {
-        if ($key -like 'CAELESTIA_*' -or $key -like 'QS_*' -or $key -like 'QML*' -or $key -like 'QT_*') {
+        if ($key -like 'CAELESTIA_*' -or $key -like 'QS_*' -or $key -like 'QML*' -or $key -like 'QT_*' -or $key -like 'XDG_*') {
             $info.EnvironmentVariables.Remove($key)
         }
     }
     $envMap = @{
+        CAELESTIA_CONFIG_DIR = "$profile\config"
+        CAELESTIA_STATE_DIR = "$profile\state"
+        CAELESTIA_RUNTIME_DIR = "$profile\runtime"
+        CAELESTIA_CACHE_DIR = "$profile\cache"
+        QS_RUNTIME_DIR = "$profile\runtime"
+        QS_DISABLE_CRASH_HANDLER = '1'
+        QS_WINDOWS_TRAY_HOOK = '0'
+        QS_WINDOWS_BLUR = '0'
+        XDG_CONFIG_HOME = "$profile\config"
+        XDG_STATE_HOME = "$profile\state"
+        XDG_DATA_HOME = "$profile\data"
+        XDG_CACHE_HOME = "$profile\cache"
         QT_QPA_PLATFORM = 'offscreen'
         QT_QUICK_BACKEND = 'software'
         QT_FORCE_STDERR_LOGGING = '1'
@@ -472,28 +505,58 @@ WindowManagementPage 1.0 WindowManagementPage.qml
         $errTask = $process.StandardError.ReadToEndAsync()
         $timedOut = -not $process.WaitForExit(20000)
         if ($timedOut) { $process.Kill(); $process.WaitForExit() }
-        $text = $outTask.GetAwaiter().GetResult() + "`n" + $errTask.GetAwaiter().GetResult()
+        $stdout = $outTask.GetAwaiter().GetResult()
+        $stderr = $errTask.GetAwaiter().GetResult()
         $exitCode = $process.ExitCode
     } finally { $process.Dispose() }
 
+    $stdoutPath = Join-Path $logRoot "$runName.stdout.log"
+    $stderrPath = Join-Path $logRoot "$runName.stderr.log"
+    $stdout | Set-Content -LiteralPath $stdoutPath -Encoding UTF8
+    $stderr | Set-Content -LiteralPath $stderrPath -Encoding UTF8
+    $text = "$stdout`n$stderr"
+
     $diagnostics = @([regex]::Matches($text,
-        '(?im)^.*(?:CAELESTIA_TILING_LAYOUT_CONTROLS_FAIL|ReferenceError|TypeError|SyntaxError|binding loop|Unable to assign|Cannot assign|Cannot read property|is not a type|is not installed|is not a function|is not defined|failed to load component).*$') |
+        '(?im)^.*(?:CAELESTIA_TILING_LAYOUT_CONTROLS_FAIL|ReferenceError|TypeError|SyntaxError|binding loop|Unable to assign|Cannot assign|Cannot read property|is not a type|is not installed|is not a function|is not defined|Cannot call method|failed to load component|Cannot use same item on different windows|Invalid write to global property|exception occurred during delayed function evaluation).*$') |
         ForEach-Object Value)
-    $match = [regex]::Match($text, 'CAELESTIA_TILING_LAYOUT_CONTROLS_PASS (\{[^\r\n]+\})')
-    $payload = if ($match.Success) { $match.Groups[1].Value | ConvertFrom-Json } else { $null }
-    $result = [ordered]@{
-        passed = -not $timedOut -and $exitCode -eq 0 -and $diagnostics.Count -eq 0 -and $null -ne $payload -and $payload.assertions -ge 105
-        exitCode = $exitCode
-        timedOut = $timedOut
-        fixture = $payload
-        diagnostics = $diagnostics
+    $match = [regex]::Match($text, 'CAELESTIA_TILING_LAYOUT_CONTROLS_PASS (\{[^\r\n]+\})(?=\s|$)')
+    $payload = $null
+    if ($match.Success) {
+        try {
+            $payload = $match.Groups[1].Value | ConvertFrom-Json
+        } catch {
+            $diagnostics += "Invalid fixture result JSON: $($_.Exception.Message)"
+        }
     }
-    if (-not $result.passed) { $result.output = $text }
+    $passed = -not $timedOut -and $exitCode -eq 0 -and $diagnostics.Count -eq 0 -and
+        $null -ne $payload -and [int]$payload.assertions -ge 105
+    $qtVersion = if (Test-Path -LiteralPath $qtPaths -PathType Leaf) { (& $qtPaths --qt-version).Trim() } else { $null }
+    $result = [ordered]@{
+        passed = $passed
+        timedOut = $timedOut
+        exitCode = $exitCode
+        fixture = $payload
+        diagnostics = @($diagnostics)
+        sourceRevision = (& git -C $repoRoot rev-parse HEAD).Trim()
+        sourceDirty = [bool](& git -C $repoRoot status --porcelain)
+        qtVersion = $qtVersion
+        runnerSha256 = (Get-FileHash -LiteralPath $qmlExe).Hash
+        command = $qmlExe
+        arguments = $info.Arguments
+        sources = @($stagedSources)
+        fakeDirectories = @()
+        stage = $null
+        stdout = $stdoutPath
+        stderr = $stderrPath
+    }
+    $result | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath ($stdoutPath -replace '\.stdout\.log$', '.json') -Encoding UTF8
     $result | ConvertTo-Json -Depth 8
-    if (-not $result.passed) { throw 'Tiling layout controls offscreen fixture failed.' }
+    if (-not $result.passed) { throw "Tiling layout controls offscreen fixture failed. See $stdoutPath and $stderrPath." }
 } finally {
     $resolved = [IO.Path]::GetFullPath($run)
-    if ((Split-Path -Leaf $resolved) -like 'caelestia-tiling-layout-controls-*') {
+    $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
+    if ($resolved.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -and
+        (Split-Path -Leaf $resolved) -like 'caelestia-tiling-layout-controls-fixture-*') {
         Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction SilentlyContinue
     }
 }

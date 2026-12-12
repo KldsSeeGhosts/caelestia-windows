@@ -375,7 +375,9 @@ Sends a Hyprland-style dispatcher string to the Windows backend:
 }
 ```
 
-Hotkey `dispatch` actions invoke the backend `Hyprland.dispatch` directly, bypassing the QML HyprService allowlist. No dispatch bindings are shipped by default. Add them only after configuring the intended workspace/tiling behavior. The following backend dispatchers exist:
+Hotkey `dispatch` actions invoke the backend `Hyprland.dispatch` directly, bypassing the QML HyprService allowlist. No dispatch bindings are shipped by default. Add them only after configuring the intended workspace/tiling behavior, either by appending entries to the first-launch seeded `config/keybinds.json` `"binds"` array or by using `"extends": "defaults"` (entries without `"base"` append and do not replace default chords; avoid OS, reserved, and shipped default chords such as `Super+L`, `Super+H`, and `Super+K`).
+
+Every `dispatch` bind is captured globally across all applications while the shell runs, even when tiling is disabled, the focused window is floating or excluded, or a `layoutmsg` does not apply to the active layout. Captured chords are consumed by the shell with no automatic passthrough to the focused application. The following backend dispatchers exist:
 
 | Dispatcher | Description |
 | --- | --- |
@@ -403,12 +405,12 @@ Hotkey `dispatch` actions invoke the backend `Hyprland.dispatch` directly, bypas
 | `layoutmsg move +col` / `-col` / `<px>` | Scroll the strip by one column right/left (no wrap) or pan by logical pixels (`scrolling`) |
 | `layoutmsg focus l` / `r` / `u` / `d` | Move focus across columns or rows with wrapping at strip/column ends (`scrolling`) |
 | `layoutmsg swapcol l` / `r` | Swap the active column with the adjacent column, wrapping at strip ends (`scrolling`) |
-| `layoutmsg movewindowto l` / `r` / `u` / `d` | Stack the active window into the adjacent column, or split it out at the strip edge (`scrolling`) |
+| `layoutmsg movewindowto l` / `r` / `u` / `d` | In `scrolling`, stack the active window into the adjacent column (`l`/`r`, or split a stacked window out at the strip edge) and swap rows (`u`/`d`); outside `scrolling`, falls back to `movewindow <dir>` |
 | `layoutmsg promote` | Move a stacked window out into its own new column to the right (`scrolling`) |
 | `layoutmsg center` / `centercolumn` | Center the active column in the viewport (`scrolling`) |
 | `layoutmsg colresize +conf` / `-conf` / `<value>` / `all <value>` | Cycle column width presets (`1/3`, `1/2`, `2/3`, `1.0`), resize the active column by fraction/percent (relative with `+`/`-`), or resize all columns (`scrolling`) |
 | `layoutmsg fit active` / `visible` / `all` / `toend` / `tobeg` | Fit the chosen columns to the viewport width (`scrolling`) |
-| `layoutmsg togglefit` | Toggle scrolling centering between `always` and `overflow` (`scrolling`) |
+| `layoutmsg togglefit` | Toggle scrolling centering between `always` and the configured `scrollingCenter` mode (or `overflow` when `always` is configured) (`scrolling`) |
 | `togglespecialworkspace <name>`, `togglegroup`, `changegroupactive` | Refused with a named warning; see the mapping note below |
 
 There is no dispatcher to switch layouts (`dwindle`, `master`, `scrolling`);
