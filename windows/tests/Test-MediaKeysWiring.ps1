@@ -96,7 +96,7 @@ foreach ($case in $cases) {
         Copy-Item -Path (Join-Path $fakeRoot 'services\*') -Destination $servicesDir -Recurse -Force
 
         # Real unmodified production policy & facade files.
-        foreach ($file in @('SurfacePolicy.js', 'SurfacePolicyController.js', 'WindowsSurfaces.qml')) {
+        foreach ($file in @('SurfacePolicy.js', 'SurfacePolicyController.js', 'TilingShortcutPreset.js', 'WindowsSurfaces.qml')) {
             Copy-Item -LiteralPath (Join-Path $repoRoot "windows\services\keybinds\$file") -Destination (Join-Path $servicesDir $file) -Force
         }
         Copy-Item -LiteralPath (Join-Path $repoRoot 'windows\services\audio\AudioService.qml') -Destination (Join-Path $servicesDir 'AudioService.qml') -Force

@@ -20,11 +20,12 @@ class CiShardsAndTiming(unittest.TestCase):
         self.assertIn("'Test-NexusWindow'", shell)
         self.assertIn("'Test-ShellReadiness'", shell)
         self.assertIn("'Test-TilingLayoutControls'", shell)
+        self.assertIn("'Test-TilingShortcutPreset'", shell)
         self.assertIn("'Test-ToasterIpc'", shell)
         self.assertIn("'Test-WallpaperPicker'", shell)
         self.assertIn("'Test-DashboardMedia'", shell)
         self.assertIn("'Test-NotificationBannerNote'", shell)
-        self.assertEqual(39, 1 + len(re.findall(r"'Test-[A-Za-z0-9]+'", shell)))
+        self.assertEqual(40, 1 + len(re.findall(r"'Test-[A-Za-z0-9]+'", shell)))
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="ci-diagnostics-",

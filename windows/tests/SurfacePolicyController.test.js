@@ -15,9 +15,11 @@ function library(file) {
 }
 
 const P = vm.runInNewContext(library("windows/services/keybinds/SurfacePolicy.js")
-    + "\n;({SURFACES, MEDIA_KEYS, ELEVATED_NOTE, normalizeChord, resolve, applyToBinds})");
+    + "\n;({SURFACES, MEDIA_KEYS, ELEVATED_NOTE, normalizeChord, reservedReason, describeBind, isGlobalSubmap, resolve, applyToBinds})");
+const T = vm.runInNewContext(library("windows/services/keybinds/TilingShortcutPreset.js")
+    + "\n;({PRESET_ENTRIES, overlayBind, resolvePreset})", {Policy: P});
 const C = vm.runInNewContext(library("windows/services/keybinds/SurfacePolicyController.js")
-    + "\n;({supported, readiness, create})", {Policy: P});
+    + "\n;({supported, tilingSupported, readiness, create, tryLoadedBinds})", {Policy: P, Preset: T});
 
 const shipped = JSON.parse(read("defaults/windows/keybinds.json")).binds;
 const facade = read("windows/services/keybinds/WindowsSurfaces.qml");
@@ -48,25 +50,106 @@ function loadedFrom(table) {
     });
 }
 
+// Fake backend mirroring describeBinds(true) at the pinned backend: loaded
+// binds exclude the policy overlay, binds includes it, and every row carries
+// submap plus a mechanism. Policy rows carry policy:true. A policy row is
+// routed ("hook", or "unavailable" while the hook is down) only in the global
+// submap and only when no explicit loaded bind claims the chord; otherwise
+// it is present but inactive ("none"). A missing hook never makes
+// loadedBinds throw; only the explicit loadedThrows switch does.
 function fakeHotkeys(options = {}) {
     const calls = [];
     let loaded = options.loaded ?? loadedFrom(shipped);
+    const state = {
+        loadedThrows: options.loadedThrows === true,
+        loadedMalformed: options.loadedMalformed === true,
+        hookActive: options.hookActive !== false
+    };
     const hotkeys = {
         calls,
-        setLoaded(value) { loaded = value; },
-        loadedBinds() { return loaded.map(bind => Object.assign({}, bind)); },
-        clearPolicyBinds() { calls.push({op: "clear"}); },
+        supportsTilingShortcutPreset: options.tilingSupported !== false,
+        policyBinds: [],
+        policyRelease: [],
+        binds: [],
+        setLoaded(value) { loaded = value; recompute(); },
+        setLoadedThrows(value) { state.loadedThrows = value === true; },
+        setLoadedMalformed(value) { state.loadedMalformed = value === true; },
+        setHookActive(value) { state.hookActive = value === true; recompute(); },
+        loadedBinds() {
+            if (state.loadedThrows)
+                throw new Error("keyboard hook unavailable");
+            if (state.loadedMalformed)
+                return {not: "a bind list"};
+            return loaded.map(bind => describe(bind, false));
+        },
+        clearPolicyBinds() {
+            calls.push({op: "clear"});
+            hotkeys.policyBinds = [];
+            hotkeys.policyRelease = [];
+            recompute();
+        },
         setPolicyBinds(binds, release) {
             calls.push({op: "set", binds: plain(binds), release: plain(release)});
-            return options.refuse ? false : binds.every(bind => bind.action === "global");
+            if (options.refuse)
+                return false;
+            if (options.refuseTiling && binds.some(bind => bind.surface === "tiling"))
+                return false;
+            hotkeys.policyBinds = plain(binds);
+            hotkeys.policyRelease = plain(release);
+            recompute();
+            return true;
         }
     };
+    function globalSubmap(bind) {
+        return bind.submap === undefined || bind.submap === "" || bind.submap === "reset";
+    }
+    function describe(bind, isPolicy) {
+        const copy = Object.assign({}, bind);
+        copy.submap = copy.submap === "reset" ? "" : (copy.submap ?? "");
+        if (isPolicy)
+            copy.policy = true;
+        else
+            delete copy.policy;
+        let routed = globalSubmap(copy) && copy.action !== "native";
+        if (routed && isPolicy) {
+            routed = !loaded.some(other => !(typeof other.identity === "string" && other.identity !== "")
+                && globalSubmap(other) && P.normalizeChord(other.keys) === P.normalizeChord(copy.keys));
+        }
+        if (routed && !isPolicy) {
+            const chord = P.normalizeChord(copy.keys);
+            const released = hotkeys.policyRelease.some(spec => P.normalizeChord(spec.keys) === chord
+                && (spec.identity === "" || spec.identity === undefined || spec.identity === copy.identity));
+            const replaced = typeof copy.identity === "string" && copy.identity !== ""
+                && hotkeys.policyBinds.some(bind => P.normalizeChord(bind.keys) === chord);
+            routed = !released && !replaced;
+        }
+        copy.mechanism = !routed ? "none" : (state.hookActive ? "hook" : "unavailable");
+        return copy;
+    }
+    function recompute() {
+        hotkeys.binds = loaded.map(bind => describe(bind, false))
+            .concat(hotkeys.policyBinds.map(bind => describe(bind, true)));
+    }
+    recompute();
     if (options.legacy) {
         delete hotkeys.setPolicyBinds;
         delete hotkeys.clearPolicyBinds;
     }
     return hotkeys;
 }
+
+function tilingRows(hotkeys) {
+    return hotkeys.binds.filter(bind => bind.surface === "tiling");
+}
+function routedTilingRows(hotkeys) {
+    return tilingRows(hotkeys).filter(bind => bind.policy === true
+        && (bind.mechanism === "hook" || bind.mechanism === "hotkey"));
+}
+function clearCalls(hotkeys) {
+    return hotkeys.calls.filter(call => call.op === "clear").length;
+}
+
+const TILING_ON = {tilingActivation: true, tilingEffective: true};
 
 const READY = {running: true, shellReady: true, panelsReady: true};
 const ALL_WINDOWS = {start: "windows", search: "windows", notifications: "windows",
@@ -387,6 +470,321 @@ test("controller preserves explicit hardware key overrides across Hotkeys reload
     const callsAfterStop = hotkeys.calls.length;
     controller.stop();
     assert.equal(hotkeys.calls.length, callsAfterStop);
+});
+
+test("tiling activation merges the exact preset binds into the one overlay call", () => {
+    const hotkeys = fakeHotkeys();
+    assert.equal(C.tilingSupported(hotkeys), true);
+    const controller = C.create(hotkeys);
+    const result = controller.update(Object.assign({policy: {}}, READY, TILING_ON));
+    const call = lastSet(hotkeys);
+    const tilingBinds = call.binds.filter(bind => bind.surface === "tiling");
+    assert.equal(call.binds.length, 13, "three default surface binds plus ten tiling binds in one call");
+    assert.deepEqual(plain(tilingBinds.map(b => [b.keys, b.dispatch]).sort()),
+        plain(T.PRESET_ENTRIES.map(b => [b.keys, b.dispatch]).sort()));
+    for (const bind of tilingBinds) {
+        assert.deepEqual(plain(Object.keys(bind).sort()),
+            ["action", "description", "dispatch", "keys", "surface"]);
+        assert.equal(bind.action, "dispatch");
+        assert.equal(bind.surface, "tiling");
+    }
+    assert.deepEqual(plain(result.tiling),
+        {supported: true, activation: true, effective: true, desired: 10, refused: false});
+    assert.equal(controller.tilingRefused, false);
+    assert.equal(controller.status, "active");
+    // The merged resolution round-trips through applyToBinds and switch-back
+    // to a surface-only policy removes the tiling binds again.
+    const table = plain(P.applyToBinds(hotkeys.loadedBinds(), result));
+    assert.equal(table.filter(bind => bind.surface === "tiling").length, 10);
+    const off = C.create(fakeHotkeys());
+    const surfaceOnly = off.update(Object.assign({policy: {}}, READY));
+    const restored = plain(P.applyToBinds(table, surfaceOnly));
+    assert.equal(restored.filter(bind => bind.surface === "tiling").length, 0);
+});
+
+test("tiling binds stay off without opt-in, effectiveness, support or a running shell", () => {
+    const cases = [
+        {options: {}, input: {tilingActivation: false, tilingEffective: true}},
+        {options: {}, input: {tilingActivation: true, tilingEffective: false}},
+        {options: {tilingSupported: false}, input: TILING_ON},
+        {options: {}, input: TILING_ON, extra: {shellReady: false}}
+    ];
+    for (const item of cases) {
+        const hotkeys = fakeHotkeys(item.options);
+        const controller = C.create(hotkeys);
+        const result = controller.update(Object.assign({policy: {}}, READY, item.input, item.extra));
+        const call = lastSet(hotkeys);
+        assert.equal(call.binds.some(bind => bind.surface === "tiling"), false, JSON.stringify(item));
+        assert.equal(result.tiling.desired, 0, JSON.stringify(item));
+    }
+    const legacy = fakeHotkeys({legacy: true});
+    assert.equal(C.tilingSupported(legacy), false);
+    const legacyResult = C.create(legacy).update(Object.assign({policy: {}}, READY, TILING_ON));
+    assert.equal(legacyResult.tiling.supported, false);
+    assert.equal(legacyResult.tiling.desired, 0);
+    assert.deepEqual(legacy.calls, []);
+});
+
+test("tiling activation composes with Windows-only and Caelestia surface policies", () => {
+    const windowsOnly = fakeHotkeys();
+    C.create(windowsOnly).update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(lastSet(windowsOnly).binds.length, 10, "Windows surfaces release nothing and claim nothing");
+    assert.ok(lastSet(windowsOnly).binds.every(bind => bind.surface === "tiling"));
+
+    const loaded = loadedFrom(shipped).concat([
+        {keys: "Win+BracketRight", action: "exec", command: "everything.exe", description: "Open Everything"}
+    ]);
+    const conflicted = fakeHotkeys({loaded});
+    const result = C.create(conflicted).update(Object.assign({policy: {search: "caelestia"}}, READY, TILING_ON));
+    const call = lastSet(conflicted);
+    assert.equal(call.binds.filter(bind => bind.surface === "tiling").length, 9, "taken chord skipped");
+    assert.ok(call.binds.some(bind => bind.surface === "search"), "surface policy still applies");
+    assert.equal(result.tiling.desired, 9);
+    const table = plain(P.applyToBinds(conflicted.loadedBinds(), result));
+    assert.equal(table.filter(bind => bind.keys === "Win+BracketRight").length, 1, "user bind preserved");
+});
+
+test("a refused tiling overlay falls back to surface-only once and never loops", () => {
+    const logs = [];
+    const hotkeys = fakeHotkeys({refuseTiling: true});
+    const controller = C.create(hotkeys, message => logs.push(message));
+    const result = controller.update(Object.assign({policy: {}}, READY, TILING_ON));
+    assert.equal(controller.tilingRefused, true);
+    assert.equal(controller.status, "active", "surface policy stays active after tiling refusal");
+    assert.equal(result.tiling.refused, true);
+    assert.equal(result.tiling.desired, 10);
+    assert.deepEqual(chords(lastSet(hotkeys)), ["Ctrl+Escape", "Super", "Super+N"],
+        "applied resolution is the valid surface-only policy");
+    assert.equal(hotkeys.calls.filter(call => call.op === "set"
+        && call.binds.some(bind => bind.surface === "tiling")).length, 1);
+    assert.equal(logs.filter(line => line.startsWith("CAELESTIA_TILING_POLICY_REFUSED")).length, 1);
+
+    const before = hotkeys.calls.length;
+    controller.update(Object.assign({policy: {}}, READY, TILING_ON));
+    assert.equal(hotkeys.calls.length, before + 1, "steady state reapplies surface-only exactly once");
+    assert.equal(lastSet(hotkeys).binds.some(bind => bind.surface === "tiling"), false,
+        "remembered refusal does not retry the combined overlay");
+
+    const tilingAttempts = () => hotkeys.calls.filter(call => call.op === "set"
+        && call.binds.some(bind => bind.surface === "tiling")).length;
+    const attemptsBefore = tilingAttempts();
+    controller.update(Object.assign({policy: {search: "caelestia"}}, READY, TILING_ON));
+    assert.equal(tilingAttempts(), attemptsBefore + 1,
+        "a changed signature retries the combined overlay");
+
+    controller.stop();
+    assert.deepEqual(hotkeys.calls.at(-1), {op: "clear"});
+});
+
+test("a fully refused overlay clears and reports refused without tiling state", () => {
+    const hotkeys = fakeHotkeys({refuse: true});
+    const controller = C.create(hotkeys);
+    const result = controller.update(Object.assign({policy: {}}, READY, TILING_ON));
+    assert.equal(controller.status, "refused");
+    assert.equal(controller.tilingRefused, false);
+    assert.equal(result.tiling.refused, false);
+    assert.deepEqual(hotkeys.calls.at(-1), {op: "clear"});
+});
+
+test("an unreadable hook claims nothing and reports unavailable", () => {
+    const hotkeys = fakeHotkeys({loadedThrows: true});
+    const controller = C.create(hotkeys);
+    const result = controller.update(Object.assign({policy: {}}, READY, TILING_ON));
+    assert.equal(controller.status, "unavailable");
+    assert.equal(controller.applied, false);
+    assert.equal(result.tiling.desired, 0);
+    assert.deepEqual(hotkeys.calls, []);
+});
+
+test("active tiling routes are released when reading binds fails on disable, then restore on recovery", () => {
+    const hotkeys = fakeHotkeys({loaded: []});
+    const controller = C.create(hotkeys);
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(routedTilingRows(hotkeys).length, 10, "ten routed tiling binds after activation");
+    assert.equal(controller.status, "active");
+
+    // The reproduced failure: the next update turns the preset off while
+    // loadedBinds throws. The owned overlay must be released, not left live.
+    hotkeys.setLoadedThrows(true);
+    const failed = controller.update(Object.assign(
+        {policy: ALL_WINDOWS}, READY, {tilingActivation: false, tilingEffective: false}));
+    assert.equal(controller.status, "unavailable");
+    assert.equal(controller.applied, false);
+    assert.equal(failed.tiling.desired, 0);
+    assert.equal(tilingRows(hotkeys).length, 0, "no stale tiling route survives the failed read");
+    assert.equal(clearCalls(hotkeys), 1, "owned overlay cleared exactly once");
+    const callsAfterFailure = hotkeys.calls.length;
+
+    // A steady unreadable state makes no blind reapply and no repeated clear.
+    controller.update(Object.assign(
+        {policy: ALL_WINDOWS}, READY, {tilingActivation: false, tilingEffective: false}));
+    assert.equal(hotkeys.calls.length, callsAfterFailure, "no set or clear while reads keep failing");
+
+    // Recovery restores the wanted overlay without any keybinds.json write.
+    hotkeys.setLoadedThrows(false);
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(controller.status, "active");
+    assert.equal(routedTilingRows(hotkeys).length, 10, "tiling routes restore after recovery");
+});
+
+test("a read failure while still wanting tiling also releases owned routes, and disable or layout exit replaces them", () => {
+    const hotkeys = fakeHotkeys({loaded: []});
+    const controller = C.create(hotkeys);
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(routedTilingRows(hotkeys).length, 10);
+
+    hotkeys.setLoadedThrows(true);
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(controller.status, "unavailable");
+    assert.equal(tilingRows(hotkeys).length, 0, "wanting does not keep routes the backend cannot verify");
+    assert.equal(clearCalls(hotkeys), 1);
+
+    hotkeys.setLoadedThrows(false);
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(routedTilingRows(hotkeys).length, 10, "recovery reapplies the wanted preset");
+
+    // Layout exit with a readable table replaces the overlay surface-only.
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY,
+        {tilingActivation: true, tilingEffective: false}));
+    assert.equal(tilingRows(hotkeys).length, 0, "leaving Scrolling unapplies every tiling bind");
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(routedTilingRows(hotkeys).length, 10, "returning to Scrolling reapplies");
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY,
+        {tilingActivation: false, tilingEffective: true}));
+    assert.equal(tilingRows(hotkeys).length, 0, "turning the preset off unapplies every tiling bind");
+});
+
+test("a malformed loaded list releases owned routes and applies nothing blindly", () => {
+    const hotkeys = fakeHotkeys({loaded: []});
+    const controller = C.create(hotkeys);
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(routedTilingRows(hotkeys).length, 10);
+
+    hotkeys.setLoadedMalformed(true);
+    const setsBefore = hotkeys.calls.filter(call => call.op === "set").length;
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(controller.status, "unavailable");
+    assert.equal(tilingRows(hotkeys).length, 0, "malformed read releases the owned tiling routes");
+    assert.equal(clearCalls(hotkeys), 1);
+    assert.equal(hotkeys.calls.filter(call => call.op === "set").length, setsBefore,
+        "no blind reapply over a malformed list");
+
+    hotkeys.setLoadedMalformed(false);
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(routedTilingRows(hotkeys).length, 10, "recovery from a malformed list reapplies");
+});
+
+test("a mixed valid and malformed loaded list is unavailable and releases owned routes", () => {
+    const valid = {keys: "Super+BracketLeft", action: "exec", command: "example.exe"};
+    for (const bad of [null, "bind", 42, [valid]]) {
+        assert.equal(C.tryLoadedBinds({loadedBinds: () => [valid, bad]}), null,
+            "mixed entry rejects the whole list: " + JSON.stringify(bad));
+    }
+    assert.deepEqual(plain(C.tryLoadedBinds({loadedBinds: () => [valid]})), [valid]);
+    // A QVariantList arrives array-like rather than as a JS array; indexing
+    // by length keeps that support while per-entry validation still rejects.
+    assert.deepEqual(plain(C.tryLoadedBinds({loadedBinds: () => ({0: valid, length: 1})})), [valid],
+        "array-like QVariantList keeps working");
+
+    const hotkeys = fakeHotkeys({loaded: []});
+    const controller = C.create(hotkeys);
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(routedTilingRows(hotkeys).length, 10);
+    const setsBefore = hotkeys.calls.filter(call => call.op === "set").length;
+
+    hotkeys.loadedBinds = () => [valid, null];
+    const failed = controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(controller.status, "unavailable");
+    assert.equal(failed.tiling.desired, 0);
+    assert.equal(tilingRows(hotkeys).length, 0, "mixed list releases the owned tiling routes");
+    assert.equal(clearCalls(hotkeys), 1, "mixed-list release clears exactly once");
+    assert.equal(hotkeys.calls.filter(call => call.op === "set").length, setsBefore,
+        "no blind reapply over a mixed list");
+
+    hotkeys.loadedBinds = () => [];
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(controller.status, "active");
+    assert.equal(routedTilingRows(hotkeys).length, 10, "recovery from a mixed list reapplies");
+});
+
+test("stopped shell and teardown release owned tiling routes exactly once", () => {
+    const hotkeys = fakeHotkeys({loaded: []});
+    const controller = C.create(hotkeys);
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(routedTilingRows(hotkeys).length, 10);
+
+    controller.update({policy: ALL_WINDOWS, running: false});
+    assert.equal(tilingRows(hotkeys).length, 0, "a stopped shell drops the tiling routes");
+    assert.equal(clearCalls(hotkeys), 1);
+    controller.update({policy: ALL_WINDOWS, running: false});
+    assert.equal(clearCalls(hotkeys), 1, "repeated stopped updates clear nothing more");
+
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(routedTilingRows(hotkeys).length, 10, "restart reapplies the preset");
+    controller.stop();
+    assert.equal(tilingRows(hotkeys).length, 0, "teardown drops the tiling routes");
+    assert.equal(clearCalls(hotkeys), 2);
+    controller.stop();
+    assert.equal(clearCalls(hotkeys), 2, "a second teardown is a no-op");
+});
+
+test("a controller that never applied never clears another owner's overlay", () => {
+    const hotkeys = fakeHotkeys({loaded: []});
+    const owner = C.create(hotkeys);
+    owner.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(routedTilingRows(hotkeys).length, 10);
+
+    const other = C.create(hotkeys);
+    other.stop();
+    assert.equal(clearCalls(hotkeys), 0, "stop on a bystander controller clears nothing");
+    assert.equal(routedTilingRows(hotkeys).length, 10, "owner routes survive a bystander stop");
+
+    hotkeys.setLoadedThrows(true);
+    other.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(other.status, "unavailable");
+    assert.equal(clearCalls(hotkeys), 0, "a failed read on a non-owner clears nothing");
+    assert.equal(routedTilingRows(hotkeys).length, 10, "owner routes survive a bystander read failure");
+    hotkeys.setLoadedThrows(false);
+
+    owner.stop();
+    assert.equal(tilingRows(hotkeys).length, 0, "the owner teardown releases its own routes");
+    assert.equal(clearCalls(hotkeys), 1);
+});
+
+test("a missing hook keeps policy rows present but unrouted until the hook returns", () => {
+    const hotkeys = fakeHotkeys({loaded: [], hookActive: false});
+    const controller = C.create(hotkeys);
+    controller.update(Object.assign({policy: ALL_WINDOWS}, READY, TILING_ON));
+    assert.equal(tilingRows(hotkeys).length, 10, "the backend still reports the applied rows");
+    assert.ok(tilingRows(hotkeys).every(bind => bind.policy === true
+        && bind.submap === "" && bind.mechanism === "unavailable"));
+    assert.equal(routedTilingRows(hotkeys).length, 0, "nothing routes while the hook is down");
+    // loadedBinds still answers while the hook is down; only routing waits.
+    assert.equal(controller.status, "active");
+    hotkeys.setHookActive(true);
+    assert.equal(routedTilingRows(hotkeys).length, 10, "rows route once the hook returns");
+    assert.ok(tilingRows(hotkeys).every(bind => bind.mechanism === "hook"));
+});
+
+test("tiling wiring is staged through WindowsSurfaces with live shell state", () => {
+    const preview = read("windows/services/keybinds/WindowsTilingShortcuts.qml");
+    assert.match(facade, /tilingActivation: root\.tilingActivation/);
+    assert.match(facade, /tilingEffective: root\.tilingScrollingActive/);
+    assert.match(facade, /Preset\.normalizeActivation/);
+    assert.match(facade, /onTilingStatusChanged: root\.schedule\(\)/);
+    assert.match(facade, /onTilingLayoutChanged: root\.schedule\(\)/);
+    assert.match(shell, /property: "tilingStatus"/);
+    assert.match(shell, /property: "tilingLayout"/);
+    assert.match(preview, /function onResolutionChanged\(\): void \{ root\.schedule\(\); \}/);
+    assert.match(preview, /import "SurfacePolicyController\.js" as Controller/);
+    assert.match(preview, /Controller\.tryLoadedBinds\(Native\.Hotkeys\)/,
+        "preview reuses the controller loaded-binds validation");
+    assert.doesNotMatch(preview, /plainBinds\(raw\)/,
+        "preview never resolves ownership over a silently filtered loaded list");
+    const previewCode = preview.split("\n").filter(line => !line.trim().startsWith("//")).join("\n");
+    assert.doesNotMatch(previewCode, /setPolicyBinds|clearPolicyBinds/);
+    assert.match(controllerSource, /\.import "TilingShortcutPreset\.js" as Preset/);
+    assert.match(controllerSource, /supportsTilingShortcutPreset === true/);
 });
 
 test("WindowsSurfaces facade guards Audio and Players observation behind support, readiness and opt-ins", () => {

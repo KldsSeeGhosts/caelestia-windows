@@ -289,6 +289,7 @@ NativeTilingBackend 1.0 NativeTilingBackend.qml
 singleton Colours 1.0 Colours.qml
 singleton Hypr 1.0 Hypr.qml
 singleton WindowsSurfaces 1.0 WindowsSurfaces.qml
+singleton WindowsTilingShortcuts 1.0 WindowsTilingShortcuts.qml
 "@
     Write-Text 'imports/qs/services/Colours.qml' @"
 pragma Singleton
@@ -312,8 +313,20 @@ QtObject {
     readonly property string status: "active"
     readonly property var surfaceDefinitions: []
     readonly property string elevatedNote: "Elevated fallback note."
+    readonly property bool tilingActivation: false
     function surface(id) { return null; }
     function setMode(id, mode) {}
+    function setTilingActivate(value) {}
+}
+"@
+    Write-Text 'imports/qs/services/WindowsTilingShortcuts.qml' @"
+pragma Singleton
+import QtQuick
+QtObject {
+    readonly property bool supported: true
+    readonly property string status: "ready"
+    readonly property var entries: []
+    readonly property string summaryText: ""
 }
 "@
 

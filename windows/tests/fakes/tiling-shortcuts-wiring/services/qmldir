@@ -1,0 +1,3 @@
+module qs.services
+singleton WindowsSurfaces 1.0 WindowsSurfaces.qml
+singleton WindowsTilingShortcuts 1.0 WindowsTilingShortcuts.qml

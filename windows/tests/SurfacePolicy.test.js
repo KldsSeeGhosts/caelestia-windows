@@ -178,6 +178,20 @@ test("reserved Windows, IME, accessibility, Lock and Task Manager chords are pro
     }
 });
 
+test("applyToBinds round-trips tiling surface binds and removes them on switch-back", () => {
+    const tilingBind = {
+        keys: "Super+BracketLeft", action: "dispatch", dispatch: "movefocus l",
+        surface: "tiling", description: "Focus column left"
+    };
+    const withTiling = plain(P.applyToBinds(shipped, {binds: [tilingBind], release: []}));
+    assert.equal(on(withTiling, "Super+BracketLeft").length, 1);
+    assert.deepEqual(plain(P.applyToBinds(withTiling, {binds: [tilingBind], release: []})), withTiling,
+        "reapplying the same tiling policy is idempotent");
+    const without = plain(P.applyToBinds(withTiling, {binds: [], release: []}));
+    assert.equal(on(without, "Super+BracketLeft").length, 0, "switch-back removes tiling binds");
+    assert.equal(without.filter(bind => bind.surface).length, 0);
+});
+
 test("invalid modes fall back with a warning and Off is Widgets-only", () => {
     const {policy, warnings} = P.normalizePolicy({start: "off", widgets: "caelestia", search: 3, bogus: "x"});
     assert.equal(policy.start, "caelestia");
