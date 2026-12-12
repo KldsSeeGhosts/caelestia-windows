@@ -47,6 +47,8 @@ try {
     # (test fixtures themselves are never added to sources.json).
     $sourceMap = Get-Content -LiteralPath (Join-Path $repoRoot 'windows\shell\sources.json') -Raw | ConvertFrom-Json
     $productionSources = @(
+        'modules/nexus/common/SelectRow.qml',
+        'components/controls/MenuItem.qml',
         'windows/services/tiling/TilingService.qml',
         'windows/services/tiling/NativeTilingBackend.qml',
         'windows/services/tiling/Tiling.qml',
@@ -296,7 +298,7 @@ pragma Singleton
 import QtQuick
 QtObject {
     readonly property var current: ({ m3primary: "#b8c3ff", m3surface: "#1b1b24", m3onSurfaceVariant: "#c4c5d0" })
-    readonly property var palette: ({ m3primary: "#b8c3ff", m3surface: "#1b1b24", m3onSurfaceVariant: "#c4c5d0", m3error: "#ffb4ab", m3outline: "#8e9099" })
+    readonly property var palette: ({ m3primary: "#b8c3ff", m3surface: "#1b1b24", m3onSurfaceVariant: "#c4c5d0", m3surfaceContainerHigh: "#23232f", m3onSurface: "#ffffff", m3tertiaryContainer: "#433444", m3onTertiaryContainer: "#ffffff", m3onSecondaryContainer: "#ffffff", m3secondaryContainer: "#313147", m3error: "#ffb4ab", m3outline: "#8e9099" })
     readonly property var tPalette: ({ m3surfaceContainer: "#23232f" })
 }
 "@
@@ -334,6 +336,7 @@ QtObject {
     Write-Text 'imports/qs/components/qmldir' @"
 module qs.components
 StyledText 1.0 StyledText.qml
+MaterialIcon 1.0 StyledText.qml
 FocusRing 1.0 FocusRing.qml
 "@
     Write-Text 'imports/qs/components/StyledText.qml' @"
@@ -354,13 +357,6 @@ Rectangle {
     Write-Text 'imports/qs/components/controls/qmldir' @"
 module qs.components.controls
 MenuItem 1.0 MenuItem.qml
-"@
-    Write-Text 'imports/qs/components/controls/MenuItem.qml' @"
-import QtQuick
-QtObject {
-    property string text: ""
-    signal clicked()
-}
 "@
     Write-Text 'imports/qs/modules/nexus/common/qmldir' @"
 module qs.modules.nexus.common
@@ -416,18 +412,6 @@ Rectangle {
     Layout.fillWidth: true
     implicitHeight: 48
     color: "#23232f"
-}
-"@
-    Write-Text 'imports/qs/modules/nexus/common/SelectRow.qml' @"
-import QtQuick
-import QtQuick.Layouts
-ConnectedRect {
-    property string label: ""
-    property string subtext: ""
-    property var menuItems: []
-    property var active: null
-    signal selected(var item)
-    implicitHeight: 48
 }
 "@
     Write-Text 'imports/qs/modules/nexus/common/StepperRow.qml' @"

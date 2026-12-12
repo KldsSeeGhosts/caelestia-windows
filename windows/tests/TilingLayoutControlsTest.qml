@@ -71,8 +71,8 @@ Window {
     }
 
     function sendKey(item, key): void {
-        item.forceActiveFocus();
-        check(item.activeFocus, item.objectName + " took keyboard focus");
+        item.selector.forceActiveFocus();
+        check(item.selector.activeFocus, item.objectName + " took keyboard focus");
         input.keyClick(key);
     }
 
@@ -100,8 +100,8 @@ Window {
         check(!NativeWindows.Hotkeys.tilingSingletonConstructed,
             "off never constructs native Tiling singleton");
         checkEqual(NativeWindows.SuperDrag.writes.length, 0, "off performs zero SuperDrag writes");
-        check(!modeSelect.enabled && !layoutSelect.enabled, "selectors disabled while tiling off");
-        check(!layoutSelect.activeFocusOnTab, "disabled layout selector stays out of Tab order");
+        check(!modeSelect.enabled && layoutSelect.enabled, "only mode disabled while tiling off");
+        check(layoutSelect.selector.activeFocusOnTab, "layout remains keyboard accessible");
         checkEqual(page.tilingLayout, "dwindle", "default UI layout is dwindle");
         check(!masterOrientationSelect.visible && !masterFactorStepper.visible,
             "master controls hidden in dwindle");
@@ -115,8 +115,8 @@ Window {
         check(!Tiling.backendLoaded && !NativeWindows.Hotkeys.tilingSingletonConstructed,
             "layout config edits while disabled never construct native Tiling singleton");
         checkEqual(page.tilingLayout, "scrolling", "disabled UI still reflects saved layout");
-        check(scrollingWidthStepper.visible && !scrollingWidthStepper.enabled,
-            "disabled UI shows scrolling controls dimmed/disabled");
+        check(scrollingWidthStepper.visible && scrollingWidthStepper.enabled,
+            "disabled UI shows scrolling controls available");
 
         // Pre-seed simulated saved runtime layout on fake native singleton (as restored from tiling-layout.json).
         NativeWindows.Tiling.seedSaved({
@@ -159,13 +159,13 @@ Window {
             "master controls stay hidden in scrolling layout");
         checkEqual(scrollingWidthStepper.value, 67, "column width stepper shows restored percentage");
         checkEqual(scrollingCenterSelect.active.text, "Always", "centering selector shows restored value");
-        check(layoutSelect.activeFocusOnTab, "enabled layout selector joins Tab chain");
-        checkEqual(layoutSelect.Accessible.role, Accessible.ComboBox, "layout selector exposes ComboBox role");
-        checkEqual(layoutSelect.Accessible.name, "Layout", "layout selector exposes accessible name");
+        check(layoutSelect.selector.activeFocusOnTab, "enabled layout selector joins Tab chain");
+        checkEqual(layoutSelect.selector.Accessible.role, Accessible.ComboBox, "layout selector exposes ComboBox role");
+        checkEqual(layoutSelect.selector.Accessible.name, "Layout", "layout selector exposes accessible name");
 
         // 3. Switch Mode to Interactive via keyboard and verify live enable + SuperDrag sync.
         NativeWindows.Tiling.clearWrites();
-        sendKey(modeSelect, Qt.Key_Right);
+        sendKey(modeSelect, Qt.Key_Down);
         checkEqual(GlobalConfig.windows.tiling.mode, "interactive", "keyboard switched mode to interactive");
         checkEqual(Tiling.status, "tiling", "interactive enabled live with non-empty allowlist");
         checkEqual(NativeWindows.Tiling.enabled, true, "native tiler enabled");
@@ -187,7 +187,7 @@ Window {
 
         // Step to Master with Right arrow, then adjust Master side & Master size.
         NativeWindows.Tiling.clearWrites();
-        sendKey(layoutSelect, Qt.Key_Right);
+        sendKey(layoutSelect, Qt.Key_Down);
         checkEqual(GlobalConfig.windows.tiling.layout, "master", "Right key stepped to master");
         checkEqual(NativeWindows.Tiling.layout, "master", "master applied live");
         check(masterOrientationSelect.visible && masterFactorStepper.visible,
@@ -195,11 +195,9 @@ Window {
         check(!scrollingWidthStepper.visible && !scrollingCenterSelect.visible,
             "scrolling controls stay hidden in master layout");
 
-        // Pointer selection on Master side (also verifies active binding survives Menu.onClicked).
         NativeWindows.Tiling.clearWrites();
-        masterOrientationSelect.active = page.masterOrientationItems[4]; // simulate Menu.onClicked direct assign
-        masterOrientationSelect.selected(page.masterOrientationItems[4]); // Center
-        checkEqual(GlobalConfig.windows.tiling.masterOrientation, "center", "pointer picked center orientation");
+        sendKey(masterOrientationSelect, Qt.Key_End);
+        checkEqual(GlobalConfig.windows.tiling.masterOrientation, "center", "End picked center orientation");
         checkEqual(NativeWindows.Tiling.masterOrientation, "center", "center orientation applied live");
         checkEqual(NativeWindows.Tiling.disableCount, 0, "orientation change never stops session");
 
@@ -256,10 +254,10 @@ Window {
             })
         });
         checkEqual(page.tilingLayout, "dwindle", "invalid layout normalizes to dwindle in UI");
-        checkEqual(layoutSelect.active.text, "Dwindle", "layout selector active stayed bound after pointer click");
+        checkEqual(layoutSelect.active.text, "Dwindle", "layout selector active stayed bound after keyboard input");
         checkEqual(page.masterOrientation, "left", "invalid masterOrientation normalizes to left in UI");
         checkEqual(masterOrientationSelect.active.text, "Left",
-            "masterOrientation selector active stayed bound after pointer click");
+            "masterOrientation selector active stayed bound after keyboard input");
         checkEqual(page.masterFactor, 0.95, "out-of-range masterFactor clamps to 0.95");
         checkEqual(page.scrollingColumnWidth, 0.1, "out-of-range scrollingColumnWidth clamps to 0.1");
         checkEqual(page.scrollingCenter, "overflow", "on-overflow alias normalizes to overflow in UI");

@@ -10,6 +10,20 @@ ShellRoot {
     id: root
     property int assertions: 0
 
+    FontLoader { source: "assets/material-symbols-rounded/MaterialSymbolsRounded.ttf" }
+    FontLoader { source: "assets/rubik/Rubik.ttf" }
+
+    // The offscreen software renderer cannot draw the gradient shader.
+    // Only omit the fade in explicitly requested screenshots.
+    function skipMasks(item) {
+        if ("topFadeOpacity" in item) {
+            item.layer.enabled = false;
+            item.clip = true;
+        }
+        for (const child of item.children)
+            skipMasks(child);
+    }
+
     Image {
         id: appIcon
         source: "qrc:/quickshell/caelestia.ico"
@@ -72,9 +86,48 @@ ShellRoot {
                 const win = WindowFactory.activeWindow();
                 const row = root.find(win.contentItem, "tilingLayoutSelect");
                 root.check(row && row.visible, "layout row visible");
-                console.log("LAYOUT", row.enabled, row.width, row.height, row.mapToItem(null,0,0), win.width, win.height);
-                input.mouseClick(row, row.width - 38, row.height / 2);
-                root.check(row.enabled, "layout available before enabling tiling");
+                const box = row.selector;
+                root.check(box.enabled && box.count === 3, "layout available before enabling tiling");
+                const master = root.find(win.contentItem, "tilingMasterFactorStepper");
+                const scrolling = root.find(win.contentItem, "tilingScrollingColumnWidthStepper");
+                for (const index of [1, 2, 0]) {
+                    if (index === 2) {
+                        box.Window.window.width = win.minimumSize.width;
+                        box.Window.window.height = win.minimumSize.height;
+                        input.wait(150);
+                        root.check(win.width === win.minimumSize.width && win.height === win.minimumSize.height, "minimum size " + win.width + "x" + win.height + " vs " + win.minimumSize);
+                    }
+                    if (index === 0) {
+                        box.forceActiveFocus();
+                        input.keyClick(Qt.Key_Space);
+                    } else {
+                        input.mouseClick(box, box.width / 2, box.height / 2);
+                    }
+                    input.wait(100);
+                    root.check(box.popup.opened, "layout popup opens " + index);
+                    const option = box.popup.contentItem.itemAtIndex(index);
+                    root.check(option && option.visible, "option visible " + index);
+                    const corner = option.mapToItem(null, 0, 0);
+                    root.check(corner.x >= 0 && corner.y >= 0 && corner.x + option.width <= win.width + 1
+                        && corner.y + option.height <= win.height + 1, "option fits window " + corner);
+                    const path = Quickshell.env("CAELESTIA_NEXUS_CAPTURE");
+                    if (index === 1 && path) {
+                        root.skipMasks(win.contentItem);
+                        input.wait(100);
+                        input.grabImage(win.contentItem).save(path);
+                    }
+                    if (index === 0) {
+                        input.keyClick(Qt.Key_Home);
+                        input.keyClick(Qt.Key_Return);
+                    } else {
+                        input.mouseClick(option, option.width / 2, option.height / 2);
+                    }
+                    input.wait(100);
+                    const config = GlobalConfig.windows.tiling;
+                    root.check(config.layout === ["dwindle", "master", "scrolling"][index], "selected layout " + index);
+                    root.check(!config.enabled && config.mode !== "interactive", "selection never activates tiling");
+                    root.check(master.visible === (index === 1) && scrolling.visible === (index === 2), "dependent rows");
+                }
                 WindowFactory.closeAll();
                 finish.start();
             } catch (error) {
