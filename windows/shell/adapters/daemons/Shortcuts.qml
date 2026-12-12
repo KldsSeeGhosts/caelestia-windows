@@ -31,9 +31,42 @@ Scope {
         return screen ? ShellState.forScreen(screen) : null;
     }
 
+    function monitorHasFullscreen(monitor): bool {
+        if (!monitor)
+            return false;
+        const specialName = monitor.lastIpcObject?.specialWorkspace?.name;
+        if (specialName) {
+            const specialWs = Hypr.workspaces?.values?.find(ws => ws.name === specialName);
+            return specialWs?.toplevels?.values?.some(t => t.monitor === monitor && t.lastIpcObject.fullscreen > 1) ?? false;
+        }
+        return (monitor.lastIpcObject?.fullscreenOccluder ?? false)
+            || (monitor.activeWorkspace?.toplevels?.values?.some(t => t.monitor === monitor && t.lastIpcObject.fullscreen > 1) ?? false);
+    }
+
+    // Windows: ordinary ContentWindow drawers are lowered and masked out behind
+    // a fullscreen window unless showOverFullscreen or an explicit Overlay layer
+    // keeps them visible. Launcher and session use drawerFocusWindow (Overlay).
+    function ordinaryDrawersHidden(state): bool {
+        const screen = state?.modelData ?? null;
+        if (!screen)
+            return false;
+        const rootWindow = ShellState.componentsFor?.(screen)?.rootWindow ?? null;
+        if (rootWindow && rootWindow.fullscreenHidesDrawers !== undefined)
+            return rootWindow.fullscreenHidesDrawers === true;
+        if (GlobalConfig.forScreen?.(screen.name)?.general?.showOverFullscreen === true)
+            return false;
+        return root.monitorHasFullscreen(Hypr.monitorFor(screen));
+    }
+
     property bool launcherInterrupted
     readonly property alias screenshotShortcut: screenshotShortcut
     readonly property alias recordShortcut: recordShortcut
+    readonly property alias showallShortcut: showallShortcut
+    readonly property alias dashboardShortcut: dashboardShortcut
+    readonly property alias sessionShortcut: sessionShortcut
+    readonly property alias launcherShortcut: launcherShortcut
+    readonly property alias sidebarShortcut: sidebarShortcut
+    readonly property alias utilitiesShortcut: utilitiesShortcut
 
     CustomShortcut {
         id: screenshotShortcut
@@ -87,12 +120,22 @@ Scope {
     }
 
     CustomShortcut {
+        id: showallShortcut
         name: "showall"
         description: "Toggle launcher, dashboard and osd"
         onPressed: {
             const state = root.screenState();
             if (!state)
                 return;
+            if (root.ordinaryDrawersHidden(state)) {
+                const value = !(state.launcher || state.osd);
+                state.launcher = value;
+                state.osd = value;
+                state.dashboard = false;
+                state.utilities = false;
+                root.logState("showall", state);
+                return;
+            }
             const value = !(state.launcher || state.dashboard || state.osd || state.utilities);
             state.launcher = state.dashboard = state.osd = state.utilities = value;
             root.logState("showall", state);
@@ -100,18 +143,25 @@ Scope {
     }
 
     CustomShortcut {
+        id: dashboardShortcut
         name: "dashboard"
         description: "Toggle dashboard"
         onPressed: {
             const state = root.screenState();
             if (!state)
                 return;
+            if (root.ordinaryDrawersHidden(state)) {
+                state.dashboard = false;
+                root.logState("dashboard", state);
+                return;
+            }
             state.dashboard = !state.dashboard;
             root.logState("dashboard", state);
         }
     }
 
     CustomShortcut {
+        id: sessionShortcut
         name: "session"
         description: "Toggle session menu"
         onPressed: {
@@ -124,6 +174,7 @@ Scope {
     }
 
     CustomShortcut {
+        id: launcherShortcut
         name: "launcher"
         description: "Toggle launcher"
         onPressed: root.launcherInterrupted = false
@@ -158,24 +209,38 @@ Scope {
     }
 
     CustomShortcut {
+        id: sidebarShortcut
         name: "sidebar"
         description: "Toggle sidebar"
         onPressed: {
             const state = root.screenState();
-            if (!state || !Config.sidebar.enabled)
+            const sidebarEnabled = GlobalConfig.forScreen?.(state?.modelData?.name)?.sidebar?.enabled
+                ?? GlobalConfig.sidebar.enabled;
+            if (!state || !sidebarEnabled)
                 return;
+            if (root.ordinaryDrawersHidden(state)) {
+                state.sidebar = false;
+                root.logState("sidebar", state);
+                return;
+            }
             state.sidebar = !state.sidebar;
             root.logState("sidebar", state);
         }
     }
 
     CustomShortcut {
+        id: utilitiesShortcut
         name: "utilities"
         description: "Toggle utilities"
         onPressed: {
             const state = root.screenState();
             if (!state)
                 return;
+            if (root.ordinaryDrawersHidden(state)) {
+                state.utilities = false;
+                root.logState("utilities", state);
+                return;
+            }
             state.utilities = !state.utilities;
             root.logState("utilities", state);
         }
