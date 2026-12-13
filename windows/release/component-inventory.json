@@ -80,7 +80,7 @@
     },
     {
       "id": "backend",
-      "version": "a4af75c0bd1aa49deb242a1aa93c9de464a46344",
+      "version": "8e4ec29e86fa901850eff2b1438a960a5dccd146",
       "source": "https://github.com/KldsSeeGhosts/caelestia-quickshell-windows.git",
       "license": "LGPL-3.0-only",
       "classification": "runtime payload"
