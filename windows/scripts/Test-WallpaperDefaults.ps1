@@ -47,7 +47,7 @@ $ownedStage = Enter-QmlSharedStage
 try {
 $fixtures = @(
     [ordered]@{ name = 'lock-screen-wallpaper'; source = 'windows/tests/LockScreenWallpaperTest.qml'
-        marker = 'CAELESTIA_LOCK_SCREEN'; minimum = 6 },
+        marker = 'CAELESTIA_LOCK_SCREEN'; minimum = 10 },
     [ordered]@{ name = 'wallpaper-defaults'; source = 'windows/tests/WallpaperDefaultsTest.qml'
         marker = 'CAELESTIA_WALLPAPER_DEFAULTS'; minimum = 95 },
     [ordered]@{ name = 'wallpaper-engine-off'; source = 'windows/tests/WallpaperEngineDisabledTest.qml'

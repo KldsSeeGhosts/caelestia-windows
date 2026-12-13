@@ -21,6 +21,147 @@ def read_json(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
+LOCK_STILL_MINIMUM = 1280
+IMAGE_EXTENSIONS = frozenset((".png", ".jpg", ".jpeg", ".bmp", ".webp", ".gif"))
+JPEG_SOF_MARKERS = frozenset((0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7,
+                              0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF))
+
+
+def project_file(root: Path, value) -> Path | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        root = root.resolve()
+        candidate = (root / value).resolve()
+        if not candidate.is_relative_to(root) or not candidate.is_file():
+            return None
+    except (OSError, ValueError):
+        return None
+    return candidate
+
+
+def jpeg_size(path: Path) -> tuple[int, int] | None:
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(131072)
+    except OSError:
+        return None
+    if not data.startswith(b"\xff\xd8"):
+        return None
+    position = 2
+    while position + 4 < len(data):
+        if data[position] != 0xFF:
+            position += 1
+            continue
+        while position < len(data) and data[position] == 0xFF:
+            position += 1
+        if position >= len(data):
+            return None
+        marker = data[position]
+        position += 1
+        if marker in (0x01, 0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:
+            continue
+        if position + 2 > len(data):
+            return None
+        length = int.from_bytes(data[position:position + 2], "big")
+        if length < 2:
+            return None
+        if marker in JPEG_SOF_MARKERS:
+            if position + 7 > len(data):
+                return None
+            return (int.from_bytes(data[position + 5:position + 7], "big"),
+                    int.from_bytes(data[position + 3:position + 5], "big"))
+        position += length
+    return None
+
+
+def image_size(path: Path) -> tuple[int, int] | None:
+    try:
+        with path.open("rb") as stream:
+            header = stream.read(64)
+    except OSError:
+        return None
+    if len(header) >= 24 and header.startswith(b"\x89PNG\r\n\x1a\n"):
+        return int.from_bytes(header[16:20], "big"), int.from_bytes(header[20:24], "big")
+    if len(header) >= 10 and header[:6] in (b"GIF87a", b"GIF89a"):
+        return int.from_bytes(header[6:8], "little"), int.from_bytes(header[8:10], "little")
+    if len(header) >= 26 and header.startswith(b"BM"):
+        return (abs(int.from_bytes(header[18:22], "little", signed=True)),
+                abs(int.from_bytes(header[22:26], "little", signed=True)))
+    if len(header) >= 30 and header.startswith(b"RIFF") and header[8:12] == b"WEBP":
+        chunk = header[12:16]
+        if chunk == b"VP8X":
+            return (int.from_bytes(header[24:27], "little") + 1,
+                    int.from_bytes(header[27:30], "little") + 1)
+        if chunk == b"VP8 " and header[23:26] == b"\x9d\x01\x2a":
+            return (int.from_bytes(header[26:28], "little") & 0x3FFF,
+                    int.from_bytes(header[28:30], "little") & 0x3FFF)
+        if chunk == b"VP8L" and len(header) >= 25 and header[20] == 0x2F:
+            bits = int.from_bytes(header[21:25], "little")
+            return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+    if header.startswith(b"\xff\xd8"):
+        return jpeg_size(path)
+    return None
+
+
+def large_image(path: Path) -> bool:
+    size = image_size(path)
+    return size is not None and max(size) >= LOCK_STILL_MINIMUM
+
+
+def project_json_strings(value):
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if str(key).casefold() == "preview":
+                continue
+            yield from project_json_strings(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from project_json_strings(child)
+    elif isinstance(value, str):
+        yield value
+
+
+def still_image(root: Path, data: dict) -> str:
+    root = root.resolve()
+    preview = project_file(root, data.get("preview"))
+    if str(data.get("type", "")).casefold() == "image":
+        main = project_file(root, data.get("file"))
+        if main is not None and main.suffix.casefold() in IMAGE_EXTENSIONS:
+            return main.as_posix()
+    referenced = []
+    for value in project_json_strings(data):
+        candidate = project_file(root, value)
+        if (candidate is None or candidate == preview
+                or candidate.suffix.casefold() not in IMAGE_EXTENSIONS
+                or not large_image(candidate) or candidate in referenced):
+            continue
+        referenced.append(candidate)
+    if len(referenced) == 1:
+        return referenced[0].as_posix()
+    if not referenced:
+        try:
+            children = list(root.iterdir())
+        except OSError:
+            children = []
+        large = []
+        for child in children:
+            try:
+                candidate = child.resolve()
+                if (not candidate.is_file() or candidate == preview
+                        or candidate.suffix.casefold() not in IMAGE_EXTENSIONS
+                        or not large_image(candidate) or candidate in large):
+                    continue
+                large.append(candidate)
+            except OSError:
+                continue
+        if len(large) == 1:
+            return large[0].as_posix()
+    if preview is not None and preview.suffix.casefold() in IMAGE_EXTENSIONS and large_image(preview):
+        return preview.as_posix()
+    return ""
+
+
 def libraries() -> list[Path]:
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Valve\Steam") as key:
         steam = Path(winreg.QueryValueEx(key, "SteamPath")[0])
@@ -95,6 +236,7 @@ def project(path: Path) -> dict:
         "title": str(data.get("title") or path.parent.name),
         "relativePath": str(data.get("title") or path.parent.name),
         "type": str(data.get("type", "")), "engine": True,
+        "still": still_image(path.parent, data),
     }
 
 

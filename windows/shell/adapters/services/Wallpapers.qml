@@ -107,9 +107,24 @@ Singleton {
         GlobalConfig.windows = windows;
     }
 
-    // Follow committed picks, including the engine preview, never picker hover.
+    function engineLockStill(): string {
+        if (!engineSuppliesPalette)
+            return "";
+        const picked = WallpaperEngine.desktopHandedBack ? null : WallpaperEngine.displays[paletteScreenId];
+        const still = String((picked ?? WallpaperEngine.current)?.still ?? "");
+        return usableFile(still) ? still : "";
+    }
+    function lockImageSource(): string {
+        if (!/\.(jpe?g|png|bmp|webp|gif)$/i.test(paletteImage))
+            return fallback;
+        if (engineSuppliesPalette)
+            return engineLockStill() || fallback;
+        return paletteImage;
+    }
+    // Follow committed picks, never picker hover. An engine thumbnail is only
+    // a palette source; the lock screen gets its validated still or the fallback.
     readonly property string lockImage: controlsEnabled && sourceInitialized && syncLockScreen
-        ? (/\.(jpe?g|png|bmp|webp|gif)$/i.test(paletteImage) ? paletteImage : fallback) : ""
+        ? lockImageSource() : ""
     onLockImageChanged: lockDelay.restart()
     Timer {
         id: lockDelay
