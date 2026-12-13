@@ -32,6 +32,7 @@ Singleton {
     property var pendingEntries: []
     readonly property bool busy: activeEntry !== null || pendingEntries.length > 0
     property int apiTimeoutMs: 5000
+    readonly property int brokerStartupMs: 20000
     property int requestSerial: 0
     property string lastError: ""
     function probeFile(path): bool { return Native.FsUtils.classify(path) === "file"; }
@@ -105,7 +106,9 @@ Singleton {
         detachedLauncher.command = [powerShellPath, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", apiScriptPath];
         detachedLauncher.startDetached();
         resultReader.path = activeEntry.resultFile;
-        apiShellTimeout.interval = apiTimeoutMs + 2500;
+        // The broker times Arke after sending stdin. Allow a cold PowerShell
+        // launch separately in this outer watchdog, plus time to publish.
+        apiShellTimeout.interval = brokerStartupMs + apiTimeoutMs + 2500;
         resultPoll.restart();
         apiShellTimeout.restart();
     }

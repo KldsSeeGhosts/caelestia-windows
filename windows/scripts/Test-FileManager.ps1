@@ -1,6 +1,6 @@
 #requires -Version 5.1
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$QtPrefix, [string]$BuildRoot, [int]$TimeoutMs = 30000)
+param([Parameter(Mandatory)][string]$QtPrefix, [string]$BuildRoot, [int]$TimeoutMs = 50000)
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Caelestia-QmlFixture.ps1"
 . "$PSScriptRoot\Caelestia-InstallCommon.ps1"

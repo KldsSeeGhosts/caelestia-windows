@@ -27,7 +27,7 @@ ShellRoot {
         onTriggered: root.tick()
     }
     Timer {
-        interval: 25000
+        interval: 25000 + FileManager.brokerStartupMs
         repeat: false
         running: true
         onTriggered: root.fail("test timed out")
@@ -76,7 +76,7 @@ ShellRoot {
     function waitFor(condition, next, label, timeout): void {
         waitState = ({ condition: condition, next: next, label: label, timeout: timeout || 5000, elapsed: 0 });
     }
-    function settle(next, label): void { waitFor(() => !FileManager.busy, next, label || "Arke request completion", FileManager.apiTimeoutMs + 3000); }
+    function settle(next, label): void { waitFor(() => !FileManager.busy, next, label || "Arke request completion", FileManager.brokerStartupMs + FileManager.apiTimeoutMs + 3000); }
     function fallbackCount(kind): int { return fallbackCalls.filter(call => call.kind === kind).length; }
     function recordFallback(kind) {
         return function() {
