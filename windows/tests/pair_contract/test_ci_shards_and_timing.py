@@ -69,12 +69,12 @@ class CiShardsAndTiming(unittest.TestCase):
             return json.loads(result.stdout)
         full, first, second, third = (names(), names("-Shard", "1/3"),
                                       names("-Shard", "2/3"), names("-Shard", "3/3"))
-        self.assertEqual(24, len(full))
+        self.assertEqual(25, len(full))
         self.assertIn("Test-DesktopSupervisorStop", third)
         self.assertIn("history-version", third)
         self.assertIn("public-release-metadata", third)
         self.assertIn("scheme-archive", third)
-        # Timed 9/7/8 split. Shard 3 keeps every check that needs full git
+        # Timed 9/8/8 split. Shard 3 keeps every check that needs full git
         # history or Node so fetch-depth: 1 and setup-node stay conditional.
         self.assertCountEqual(
             ["Test-CIAcceleration", "Test-CaptureIntegration", "Test-CIChanges",
@@ -83,7 +83,7 @@ class CiShardsAndTiming(unittest.TestCase):
         self.assertCountEqual(
             ["toolchain-modules", "Test-Toolchain", "Test-NexusPipeline",
              "llvm-extraction", "Test-PublicDocs", "Test-RepositoryPolicy",
-             "Test-ShellLifecycle"], second)
+             "Test-ShellLifecycle", "wallpaper-engine-bridge"], second)
         self.assertIn("javascript", third)
         self.assertCountEqual(full, first + second + third)
         self.assertEqual(len(full), len(set(first + second + third)))
