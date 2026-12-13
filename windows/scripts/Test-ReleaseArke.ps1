@@ -22,6 +22,7 @@ function New-ReleasePrivateStagingDirectory($Kind) {
     return [IO.Directory]::CreateDirectory((Join-Path $root 'download')).FullName
 }
 function Invoke-WebRequest($Uri, $OutFile, $TimeoutSec, [switch]$UseBasicParsing) {
+    if ($offline) { throw 'Fixture network failure' }
     $script:downloads++
     if ($Uri -notmatch '/download/v([\d.]+)/arke-\1-setup\.exe(\.sha256)?$') { throw "Unexpected URL: $Uri" }
     if ($Uri.EndsWith('.sha256')) {
@@ -35,6 +36,7 @@ function Start-Process($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThr
         ($ArgumentList -join ' ') -cne '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /TASKS=') {
         throw 'Incorrect setup flags'
     }
+    if ($setupExit) { return [pscustomobject]@{ ExitCode = $setupExit } }
     [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($exe))
     [IO.File]::WriteAllText($exe, 'fake')
     return [pscustomobject]@{ ExitCode = 0 }
@@ -44,6 +46,8 @@ try {
     [IO.File]::WriteAllText("$payloadSource\defaults\windows.json", '{"windows":{"keep":42}}')
     $env:LOCALAPPDATA = $env:USERPROFILE = $env:ProgramFiles = $root
     $badHash = $true
+    $offline = $false
+    $setupExit = 0
     $options = @{ ProfileRoot = $root; NonInteractive = $true }
     $result = & $invoke @options 3>&1
     if ($result -or $downloads -or $runs -or (Test-Path $config)) { throw 'Unattended install opted into Arke' }
@@ -52,19 +56,31 @@ try {
         throw "Bad hash did not skip setup safely: $result"
     }
     $badHash = $false
+    $offline = $true
+    $result = & $invoke @options -WithArke 3>&1
+    if ("$result" -notmatch 'network failure.*Explorer' -or $runs -or (Test-Path $config)) {
+        throw "Network failure changed the profile: $result"
+    }
+    $offline = $false
+    $setupExit = 17
+    $result = & $invoke @options -WithArke 3>&1
+    if ("$result" -notmatch 'code 17.*Explorer' -or $runs -ne 1 -or (Test-Path $config)) {
+        throw "Failed setup changed the profile: $result"
+    }
+    $setupExit = 0
     $result = & $invoke @options -WithArke 3>&1
     $settings = ([IO.File]::ReadAllText($config) | ConvertFrom-Json).windows
-    if ($runs -ne 1 -or $downloads -ne 4 -or $settings.keep -ne 42 -or $settings.fileManager.preferred -ne 'arke') {
+    if ($runs -ne 2 -or $downloads -ne 6 -or $settings.keep -ne 42 -or $settings.fileManager.preferred -ne 'arke') {
         throw "Verified setup failed: $result"
     }
     $original = "{`r`n" + ' "other":[{"preferred":"keep"}], "big":9007199254740993,"windows":{ "fileManager":{"preferred" : "explorer", "arkePath":"x"} }}'
     [IO.File]::WriteAllText($config, $original, [Text.Encoding]::UTF8)
     $result = & $invoke @options -WithArke 3>&1
     $actual = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($config))
-    if ($downloads -ne 4 -or $runs -ne 1 -or $actual -cne ([string][char]0xfeff + $original.Replace('explorer','arke'))) {
+    if ($downloads -ne 6 -or $runs -ne 2 -or $actual -cne ([string][char]0xfeff + $original.Replace('explorer','arke'))) {
         throw "Existing Arke was reinstalled or unrelated profile bytes changed: $result"
     }
-    Write-Output 'PASS Arke: unattended default, hash refusal, verified setup, existing install and profile preservation.'
+    Write-Output 'PASS Arke: unattended default, hash/network/setup failures, verified setup, existing install and profile preservation.'
 } finally {
     $env:LOCALAPPDATA, $env:USERPROFILE, $env:ProgramFiles = $saved
     if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
