@@ -485,6 +485,39 @@ QtObject {
         fixture.lastError = "";
         service.defaultPlayer = "";
 
+        service.manualActive = spotify;
+        setPlayers([spotify, ytm]);
+        const track = service.lyricTrack;
+        const song = "[00:04.125]Copper clouds turn green\n[00:01.5][00:09]Fold the paper skyline";
+        check(track && !service.lyricLines.length, "lyrics are opt-in");
+        check(!service.attachLyrics(track, "") && !service.attachLyrics(track, "[00:99]oops\n[ar:test]\n[00:02]")
+            && !service.attachLyrics(track, song.repeat(1024)), "absent, malformed and oversized lyrics rejected");
+        check(service.attachLyrics(track, song) && service.lyricLines.length === 3, "repeated timestamps");
+        check(service.lyricIndex(1.49) === -1 && service.lyricIndex(NaN) === -1, "no early highlight");
+        spotify.position = 4.125;
+        spotify.isPlaying = false;
+        check(service.lyricLines[service.lyricIndex(spotify.position)].text === "Copper clouds turn green", "paused at boundary");
+        spotify.position = 1.5;
+        check(service.lyricIndex(spotify.position) === 0, "seek backward while paused");
+        spotify.isPlaying = true;
+        spotify.position = 12;
+        check(service.lyricIndex(spotify.position) === 2, "seek forward after resume");
+        spotify.uniqueId++;
+        check(!service.lyricLines.length && !service.attachLyrics(track, song), "reject previous track draft");
+        check(service.attachLyrics(service.lyricTrack, song), "new track accepts lyrics");
+        spotify.trackTitle = "Second skyline";
+        check(!service.lyricLines.length, "metadata change clears lyrics");
+        const stale = service.lyricTrack;
+        check(service.attachLyrics(stale, song), "attach before removal");
+        setPlayers([ytm]);
+        check(service.active === ytm && !service.lyricTrack && !service.lyricLines.length
+            && !service.attachLyrics(stale, song), "unsupported fallback rejects stale session");
+        setPlayers([spotify]);
+        check(service.attachLyrics(service.lyricTrack, song), "reattach before outage");
+        fixture.ready = false;
+        check(!service.lyricLines.length && !service.lyricTrack, "stale backend clears lyrics");
+        fixture.ready = true;
+
         // --- Disable clears every observation and control ---------------------
         service.controlsEnabled = false;
         service.enabled = false;

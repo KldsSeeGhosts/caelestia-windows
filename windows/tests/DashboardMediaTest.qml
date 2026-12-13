@@ -258,6 +258,30 @@ ShellRoot {
             check(find(media, "combinedMediaDetails") !== null, "surrounding media details lost");
             shot("one-dark");
 
+            const add = find(sel, "mediaLyricsToggle");
+            check(add.visible, "timed player missing lyrics action");
+            add.clicked();
+            waitFor(() => find(sel, "mediaLyricsDraft") !== null, "lyrics editor did not load");
+            const draft = find(sel, "mediaLyricsDraft");
+            const apply = find(sel, "mediaLyricsApply");
+            draft.text = "untimed";
+            apply.clicked();
+            check(sel.editing && !sel.hasLyrics, "malformed input displaced editor");
+            draft.text = "[00:01]Mint rain on the rail\n[00:04]A tin roof hums";
+            apply.clicked();
+            const lyrics = find(sel, "mediaLyrics");
+            waitFor(() => lyrics.visible && lyrics.currentIndex === 1, "lyrics did not follow playback");
+            one.isPlaying = false;
+            one.position = 1;
+            check(lyrics.currentIndex === 0, "paused seek did not move highlight");
+            one.position = 0;
+            check(lyrics.currentIndex === -1, "early highlight before first cue");
+            one.trackTitle = "Another track";
+            check(!lyrics.visible && find(sel, "mediaSessionInfo").visible, "track change kept old lyrics");
+            one.isPlaying = true;
+            one.position = 42;
+            one.trackTitle = "Midnight City";
+
             // Many sessions: bounded menu, header steppers, keyboard and wrap.
             const many = [one];
             for (let i = 2; i <= 8; i++)

@@ -85,6 +85,54 @@ QtObject {
         return list.find(player => getIdentity(player) === defaultPlayer) ?? list[0] ?? null;
     }
 
+    // A draft belongs to this exact session and track, even if two players
+    // publish identical metadata. Never persist lyrics or look them up.
+    readonly property var lyricTrack: active?.positionSupported === true && active.trackTitle
+        ? { player: active, id: active.uniqueId, title: active.trackTitle,
+            artist: active.trackArtist, album: active.trackAlbum } : null
+    property var lyricLines: []
+    onLyricTrackChanged: lyricLines = []
+
+    function attachLyrics(track, source): bool {
+        if (!track || track !== lyricTrack || typeof source !== "string" || source.length > 65536)
+            return false;
+        const lines = [];
+        for (const row of source.split(/\r?\n/)) {
+            const stamps = [];
+            const tag = /\[(\d{1,3}):([0-5]\d)(?:\.(\d{1,3}))?\]/y;
+            let end = 0;
+            let match;
+            while ((match = tag.exec(row)) !== null) {
+                stamps.push(Number(match[1]) * 60000 + Number(match[2]) * 1000
+                    + Number((match[3] ?? "").padEnd(3, "0")));
+                end = tag.lastIndex;
+            }
+            const text = row.slice(end).trim();
+            if (text)
+                for (const ms of stamps)
+                    lines.push({ ms, text });
+        }
+        if (!lines.length)
+            return false;
+        lyricLines = lines.sort((a, b) => a.ms - b.ms);
+        return true;
+    }
+
+    function lyricIndex(seconds: real): int {
+        if (!Number.isFinite(seconds) || seconds < 0)
+            return -1;
+        let low = 0;
+        let high = lyricLines.length;
+        while (low < high) {
+            const mid = (low + high) >> 1;
+            if (lyricLines[mid].ms / 1000 <= seconds)
+                low = mid + 1;
+            else
+                high = mid;
+        }
+        return low - 1;
+    }
+
     // Five distinct states. "no-sessions" is a healthy backend with an empty
     // session list; it is not an error. "unavailable" always has a lastError.
     readonly property string status: {
