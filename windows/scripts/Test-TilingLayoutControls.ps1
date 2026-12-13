@@ -48,6 +48,7 @@ try {
     $sourceMap = Get-Content -LiteralPath (Join-Path $repoRoot 'windows\shell\sources.json') -Raw | ConvertFrom-Json
     $productionSources = @(
         'modules/nexus/common/SelectRow.qml',
+        'modules/nexus/common/TextFieldRow.qml',
         'components/controls/MenuItem.qml',
         'windows/services/tiling/TilingService.qml',
         'windows/services/tiling/NativeTilingBackend.qml',
@@ -266,6 +267,7 @@ QtObject {
     readonly property var spacing: ({ extraSmall: 4, small: 8, medium: 12, large: 16 })
     readonly property var padding: ({ extraSmall: 4, small: 8, medium: 12, large: 16, largeIncreased: 20 })
     readonly property var rounding: ({ extraSmall: 4, small: 8, medium: 12, large: 16, extraLarge: 24, full: 999 })
+    readonly property var sizes: ({ nexus: { smallTextFieldWidth: 140, textFieldWidth: 220 } })
     readonly property var font: ({
         body: { small: Qt.font({ pixelSize: 13 }), medium: Qt.font({ pixelSize: 14 }) },
         label: { small: Qt.font({ pixelSize: 11 }) }
@@ -290,6 +292,7 @@ TilingService 1.0 TilingService.qml
 NativeTilingBackend 1.0 NativeTilingBackend.qml
 singleton Colours 1.0 Colours.qml
 singleton Hypr 1.0 Hypr.qml
+singleton FileManager 1.0 FileManager.qml
 singleton WindowsSurfaces 1.0 WindowsSurfaces.qml
 singleton WindowsTilingShortcuts 1.0 WindowsTilingShortcuts.qml
 "@
@@ -306,6 +309,22 @@ QtObject {
 pragma Singleton
 import QtQuick
 QtObject { readonly property var toplevels: ({ values: [] }) }
+"@
+    Write-Text 'imports/qs/services/FileManager.qml' @"
+pragma Singleton
+import QtQuick
+QtObject {
+    readonly property string detectionState: "not-found"
+    readonly property string detectionSource: "detected"
+    readonly property bool permitted: false
+    readonly property bool arkeExecutableReady: false
+    function validExecutableInput(value) {
+        let path = String(value ?? "").trim().replace(/\\/g, "/");
+        if (path.length > 1 && path.startsWith('"') && path.endsWith('"')) path = path.slice(1, -1).trim();
+        return path === "" || (/^[A-Za-z]:\//.test(path) && path.slice(path.lastIndexOf("/") + 1) === "arke.exe");
+    }
+    function openArkeSettings() { return false; }
+}
 "@
     Write-Text 'imports/qs/services/WindowsSurfaces.qml' @"
 pragma Singleton
@@ -341,7 +360,10 @@ FocusRing 1.0 FocusRing.qml
 "@
     Write-Text 'imports/qs/components/StyledText.qml' @"
 import QtQuick
-Text { color: "#e8e8f4" }
+Text {
+    property bool animate: false
+    color: "#e8e8f4"
+}
 "@
     Write-Text 'imports/qs/components/FocusRing.qml' @"
 import QtQuick
@@ -357,6 +379,18 @@ Rectangle {
     Write-Text 'imports/qs/components/controls/qmldir' @"
 module qs.components.controls
 MenuItem 1.0 MenuItem.qml
+StyledTextField 1.0 StyledTextField.qml
+"@
+    Write-Text 'imports/qs/components/controls/StyledTextField.qml' @"
+import QtQuick
+TextInput {
+    property string placeholderText
+    property int verticalPadding: 0
+    property var validate
+    readonly property bool valid: !validate || !text || !!validate(text)
+    property bool isError: false
+    color: "#e8e8f4"
+}
 "@
     Write-Text 'imports/qs/modules/nexus/common/qmldir' @"
 module qs.modules.nexus.common
@@ -364,6 +398,7 @@ PageBase 1.0 PageBase.qml
 SectionHeader 1.0 SectionHeader.qml
 ToggleRow 1.0 ToggleRow.qml
 SelectRow 1.0 SelectRow.qml
+TextFieldRow 1.0 TextFieldRow.qml
 StepperRow 1.0 StepperRow.qml
 InfoRow 1.0 InfoRow.qml
 ConnectedRect 1.0 ConnectedRect.qml
@@ -442,7 +477,9 @@ ConnectedRect {
 import QtQuick
 import QtQuick.Layouts
 ConnectedRect {
+    property string icon: ""
     property string text: ""
+    property string subtext: ""
     property bool disabled: false
     signal clicked()
     implicitHeight: 44

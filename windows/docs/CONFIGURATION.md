@@ -47,7 +47,7 @@ The following global options are read only from the root `%LOCALAPPDATA%\caelest
 - `paths`: `lyricsDir`, `wallpaperDir`
 - `services`: `audioIncrement`, `brightnessIncrement`, `clockFormat`, `dataUnits`, `defaultPlayer`, `gpuType`, `lyricsBackend`, `maxVolume`, `playerAliases`, `sensorUnits`, `smartScheme`, `visualiserBars`, `weatherLocation`, `weatherUnits`
 - `utilities`: `toasts.*`, `vpn.*`
-- `windows`: `capture.thumbnail` (default `true`) and `capture.thumbnailSeconds` (default `6`, `0` never closes), `clipboard.*`, `focusFollowsMouse.*`, `surfaces.*`, `tiling.*` (Windows extensions). The retired `capture.ui` setting is ignored; saved profiles are not rewritten.
+- `windows`: `capture.thumbnail` (default `true`) and `capture.thumbnailSeconds` (default `6`, `0` never closes), `clipboard.*`, `fileManager.*`, `focusFollowsMouse.*`, `surfaces.*`, `tiling.*` (Windows extensions). The retired `capture.ui` setting is ignored; saved profiles are not rewritten.
 
 ---
 
@@ -605,6 +605,44 @@ for that chord. See [KEYBINDS.md](KEYBINDS.md).
 
 ---
 
+## Preferred file manager configuration
+
+`windows.fileManager` is opt-in and defaults to Windows Explorer. When
+`preferred` is `arke`, Caelestia's own folder and reveal actions use Arke's
+`arke.exe --api -` JSON interface: recording reveal, screenshot thumbnail
+reveal, wallpaper folder opening, launcher and Nexus "open file location", and
+capture tray or thumbnail reveal. Opening a file still uses its normal application.
+
+```json
+{"windows":{"fileManager":{"preferred":"arke","arkePath":"C:\\Tools\\Arke\\arke.exe"}}}
+```
+
+`arkePath` is optional. Without it, Caelestia checks only
+`%LOCALAPPDATA%\Programs\Arke\arke.exe`,
+`%USERPROFILE%\scoop\apps\arke\current\arke.exe`, and
+`%ProgramFiles%\Arke\arke.exe`, in that order. It never searches PATH.
+
+A configured path must be an absolute local-drive file whose leaf is exactly
+`arke.exe`. An invalid or missing configured executable makes Arke unavailable;
+it does not fall through to another copy. Requests are UTF-8 JSON on stdin, the
+reply is capped at about 16 KB, and target paths never appear on the command line.
+
+Explorer fallback happens only for a clear failure: Arke is missing, the client
+cannot start, or Arke returns a documented v1 rejection (`bad_request`,
+`unknown_command`, `unsupported_version`, `not_allowed`, or `not_found`). A
+timeout, malformed reply, unrecognized reply, or other ambiguous failure logs a
+warning and does nothing, so the same folder is not opened twice. `open_settings`
+has no Explorer equivalent and reports failure instead.
+
+Caelestia does not install Arke or write registry, COM, policy, browser, or
+file-association settings. Settings > Window management > File manager shows the
+preference, optional path, detection status, and a button for Arke's own settings.
+
+Win+E remains Windows behavior by default. Set `windows.surfaces.fileManager` to
+`caelestia` to route it to the preferred manager while shell takeover is active.
+That route is in memory only, yields to an explicit Win+E bind, and is separate
+from Arke's own optional Win+E hook, which Caelestia cannot detect or manage.
+
 ## Windows surfaces configuration
 
 `windows.surfaces` chooses whether Caelestia or Windows answers the shortcuts
@@ -612,7 +650,7 @@ for each native surface. Settings > Window management > Windows surfaces edits
 the same values.
 
 ```json
-{"windows":{"surfaces":{"start":"caelestia","search":"windows","notifications":"caelestia","quickSettings":"windows","widgets":"windows","powerMenu":"windows"}}}
+{"windows":{"surfaces":{"start":"caelestia","search":"windows","notifications":"caelestia","quickSettings":"windows","widgets":"windows","fileManager":"windows","powerMenu":"windows"}}}
 ```
 
 | Field | Values | Default | Shortcuts |
@@ -622,6 +660,7 @@ the same values.
 | `notifications` | `caelestia`, `windows` | `caelestia` | Win+N |
 | `quickSettings` | `caelestia`, `windows` | `windows` | Win+A |
 | `widgets` | `windows`, `off` | `windows` | Win+W |
+| `fileManager` | `caelestia`, `windows` | `windows` | Win+E |
 | `powerMenu` | `caelestia`, `windows` | `windows` | Win+X |
 
 A missing or invalid value uses the default. The shell applies the choice as an
@@ -629,7 +668,9 @@ in-memory shortcut overlay in the backend and never writes `keybinds.json`, the
 registry or Explorer settings. A Caelestia surface stays on Windows until its
 panel is ready, and Windows gets every native shortcut back when Caelestia stops.
 An explicit bind in `keybinds.json` on one of these chords wins, and Settings
-names the bind that overrides the surface. While an elevated app has the
+names the bind that overrides the surface. The `fileManager` surface also
+requires `windows.fileManager.preferred` to be `arke`, a detected or configured
+Arke executable, and active shell takeover. While an elevated app has the
 foreground, Windows handles these shortcuts; use Win+Shift+Space to open the
 Caelestia launcher there.
 

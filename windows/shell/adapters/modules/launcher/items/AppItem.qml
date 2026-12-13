@@ -233,6 +233,20 @@ Item {
             Toaster.toast(Tr.tr("App action unavailable"), Tr.tr("Windows could not open the application properties."), "error", Toast.Warning);
     }
 
+    // The Windows catalog stores a non-packaged entry's shortcut path in its
+    // comment. Arke can select that exact shortcut; any unavailable or failed
+    // Arke request falls back to the same native action as before.
+    function openFileLocation(): void {
+        const entryId = root.modelData?.id ?? "";
+        if (!entryId || root.actionInfo?.canOpenLocation !== true)
+            return;
+        const fallback = Paths.nativeAppLocationFallback(Native.AppActions, entryId,
+            Tr.tr("App action unavailable"), Tr.tr("Windows could not open the application location."));
+        const shortcut = typeof root.modelData.comment === "string" ? root.modelData.comment : "";
+        if (Paths.revealFileWithFallback(shortcut, fallback))
+            root.screenState.launcher = false;
+    }
+
     function runSimpleAction(name, failureText): void {
         const action = Native.AppActions ? Native.AppActions[name] : null;
         if (!root.modelData?.id || typeof action !== "function")
@@ -307,7 +321,7 @@ Item {
                 text: Tr.tr("Open file location")
                 visible: root.actionInfo?.canOpenLocation === true
                 enabled: visible
-                onTriggered: root.runSimpleAction("openFileLocation", Tr.tr("Windows could not open the application location."))
+                onTriggered: root.openFileLocation()
             }
             MenuItem {
                 objectName: "appItemOpenProperties"

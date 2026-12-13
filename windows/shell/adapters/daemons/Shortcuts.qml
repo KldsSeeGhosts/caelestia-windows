@@ -4,6 +4,7 @@ import Quickshell.Windows as Native
 import Caelestia.Config
 import qs.components.misc
 import qs.services
+import qs.utils
 import qs.modules.nexus
 
 // Windows adaptation of daemons/Shortcuts.qml.
@@ -108,6 +109,12 @@ Scope {
             + ` dashboard=${state?.dashboard ?? false} session=${state?.session ?? false}`
             + ` sidebar=${state?.sidebar ?? false} utilities=${state?.utilities ?? false}`
             + ` osd=${state?.osd ?? false}`);
+    }
+
+    CustomShortcut {
+        name: "fileManager"
+        description: "Open the preferred file manager"
+        onPressed: Paths.openFolder(Paths.home)
     }
 
     CustomShortcut {

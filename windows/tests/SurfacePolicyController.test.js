@@ -26,6 +26,7 @@ const facade = read("windows/services/keybinds/WindowsSurfaces.qml");
 const controllerSource = read("windows/services/keybinds/SurfacePolicyController.js");
 const page = read("windows/shell/adapters/modules/nexus/pages/WindowManagementPage.qml");
 const shell = read("windows/shell/shell.qml");
+const shortcuts = read("windows/shell/adapters/daemons/Shortcuts.qml");
 const sources = JSON.parse(read("windows/shell/sources.json"));
 
 // Hotkeys.loadedBinds() as the backend describes the shipped table: globals
@@ -151,9 +152,9 @@ function clearCalls(hotkeys) {
 
 const TILING_ON = {tilingActivation: true, tilingEffective: true};
 
-const READY = {running: true, shellReady: true, panelsReady: true};
+const READY = {running: true, shellReady: true, panelsReady: true, fileManagerReadiness: "ready"};
 const ALL_WINDOWS = {start: "windows", search: "windows", notifications: "windows",
-    quickSettings: "windows", widgets: "windows", powerMenu: "windows"};
+    quickSettings: "windows", widgets: "windows", fileManager: "windows", powerMenu: "windows"};
 const lastSet = hotkeys => hotkeys.calls.filter(call => call.op === "set").at(-1);
 const chords = call => call.binds.map(bind => bind.keys).sort();
 
@@ -161,8 +162,18 @@ test("readiness maps the shell state onto SurfacePolicy readiness keys", () => {
     assert.deepEqual(plain(C.readiness({running: false})), {shell: "stopped"});
     assert.deepEqual(plain(C.readiness({running: true, shellReady: false})), {shell: "starting"});
     assert.deepEqual(plain(C.readiness(READY)),
-        {shell: "running", launcher: "ready", sidebar: "ready", utilities: "ready", session: "ready"});
+        {shell: "running", launcher: "ready", sidebar: "ready", utilities: "ready", session: "ready", fileManager: "ready"});
     assert.equal(C.readiness({running: true, shellReady: true, panelsReady: false}).launcher, "starting");
+    assert.equal(C.readiness({running: true, shellReady: true, panelsReady: true}).fileManager, "starting");
+});
+
+test("the facade gates Win+E on the backend's live taskbar takeover property", () => {
+    assert.ok(facade.includes("Native.Supervisor?.taskbarTakenOver ?? false"),
+        "WindowsSurfaces uses the Supervisor taskbarTakenOver property exported by the backend");
+    assert.ok(!facade.includes("Native.Supervisor?.takeover"),
+        "WindowsSurfaces does not read a nonexistent generic takeover property");
+    assert.ok(facade.includes("if (!FileManager.arkeReady)"),
+        "Win+E readiness still requires the preferred Arke executable");
 });
 
 test("a ready shell applies the default policy with backend release identities", () => {
@@ -183,6 +194,32 @@ test("a ready shell applies the default policy with backend release identities",
     assert.equal(controller.status, "active");
     assert.equal(controller.applied, true);
     assert.deepEqual(plain(result.surfaces.map(entry => entry.id)), plain(P.SURFACES.map(entry => entry.id)));
+});
+
+test("Win+E routing joins the overlay only for the ready opt-in and switch-back is idempotent", () => {
+    const hotkeys = fakeHotkeys();
+    const controller = C.create(hotkeys);
+
+    const active = controller.update(Object.assign({policy: {fileManager: "caelestia"}}, READY));
+    let call = lastSet(hotkeys);
+    const fileManager = call.binds.find(bind => bind.surface === "fileManager");
+    assert.equal(fileManager.keys, "Super+E");
+    assert.equal(fileManager.action, "global");
+    assert.equal(fileManager.name, "caelestia:fileManager");
+    assert.equal(fileManager.onRelease, undefined, "Win+E fires on press like Explorer");
+    assert.equal(active.surfaces.find(entry => entry.id === "fileManager").effectiveMode, "caelestia");
+
+    controller.update(Object.assign({policy: {fileManager: "caelestia"}}, READY, {fileManagerReadiness: "takeover-off"}));
+    assert.equal(lastSet(hotkeys).binds.some(bind => bind.surface === "fileManager"), false,
+        "without takeover Win+E stays with Windows");
+
+    controller.update(Object.assign({policy: {}}, READY));
+    assert.equal(lastSet(hotkeys).binds.some(bind => bind.surface === "fileManager"), false,
+        "default policy removes the managed Win+E route");
+    const switchedBack = plain(lastSet(hotkeys));
+    controller.update(Object.assign({policy: {}}, READY));
+    assert.deepEqual(plain(lastSet(hotkeys)), switchedBack,
+        "repeating the same switch-back resolves the same overlay");
 });
 
 test("readiness and policy changes re-apply the overlay", () => {
@@ -273,7 +310,7 @@ test("a refused overlay is cleared so loaded keybinds and Windows keep routing",
 test("the controller writes no files, registry or Explorer state", () => {
     for (const source of [controllerSource, facade, read("windows/services/keybinds/SurfacePolicy.js")]) {
         const code = source.split("\n").filter(line => !line.trim().startsWith("//")).join("\n");
-        assert.doesNotMatch(code, /keybinds\.json|Registry|HKEY_|HKCU|FileView|setText|Process\b|explorer/i);
+        assert.doesNotMatch(code, /keybinds\.json|Registry|HKEY_|HKCU|FileView|setText|Process\b|explorer\.exe|ShellExecute/i);
     }
 });
 
@@ -286,8 +323,12 @@ test("the facade is staged, owned by the shell generation and follows Hotkeys re
     assert.match(facade, /function onBindsChanged\(\): void \{ root\.schedule\(\); \}/);
     assert.match(facade, /function onAboutToQuit\(\): void \{ root\.stop\(\); \}/);
     assert.match(facade, /Component\.onDestruction: root\.stop\(\)/);
-    for (const signal of ["onPolicyChanged", "onRunningChanged", "onShellReadyChanged", "onPanelsReadyChanged"])
+    for (const signal of ["onPolicyChanged", "onRunningChanged", "onShellReadyChanged", "onPanelsReadyChanged", "onFileManagerReadinessChanged"])
         assert.match(facade, new RegExp(`${signal}: root\\.schedule\\(\\)`));
+    assert.match(facade, /fileManagerReadiness: root\.fileManagerReadiness/);
+    assert.match(facade, /FileManager\.arkeReady/);
+    assert.match(facade, /Native\.Supervisor\?\.taskbarTakenOver/);
+    assert.match(shortcuts, /name: "fileManager"[\s\S]*?onPressed: Paths\.openFolder\(Paths\.home\)/);
     assert.match(facade, /windows\.surfaces = Object\.assign/);
     for (const property of ["running", "shellReady", "panelsReady"])
         assert.match(shell, new RegExp(`target: WindowsSurfaces\\s+property: "${property}"`));
@@ -311,11 +352,25 @@ test("Settings lists every surface in policy order with its own modes", () => {
     assert.match(page, /WindowsSurfaces\.setMode\(surfaceRow\.modelData\.id/);
     assert.match(page, /text: WindowsSurfaces\.elevatedNote/);
     assert.deepEqual(plain(P.SURFACES.map(entry => entry.label)),
-        ["Start", "Search", "Notifications", "Quick Settings", "Widgets", "Power-user menu"]);
+        ["Start", "Search", "Notifications", "Quick Settings", "Widgets", "File Explorer", "Power-user menu"]);
     assert.deepEqual(plain(P.SURFACES.find(entry => entry.id === "widgets").modes), ["windows", "off"]);
     const label = pageFunction("surfaceModeLabel");
     assert.deepEqual(["caelestia", "windows", "off"].map(label), ["Caelestia", "Windows", "Off"]);
     assert.match(P.ELEVATED_NOTE, /Super\+Shift\+Space/);
+});
+
+test("Settings exposes default-off Arke configuration without ownership automation", () => {
+    assert.match(page, /SectionHeader \{\s+text: Tr\.tr\("File manager"\)/);
+    assert.match(page, /label: Tr\.tr\("Preferred file manager"\)/);
+    assert.match(page, /setWindowsOption\("fileManager", "preferred", item === menuItems\[1\] \? "arke" : "windows"\)/);
+    assert.match(page, /setWindowsOption\("fileManager", "arkePath", value\.trim\(\)\)/);
+    assert.match(page, /FileManager\.validExecutableInput\(value\)/);
+    assert.match(page, /arkePathRow\.field\.valid/);
+    assert.match(page, /objectName: "arkeExecutableRow"/);
+    assert.match(page, /FileManager\.openArkeSettings\(\)/);
+    assert.match(page, /Caelestia does not change Windows associations/);
+    const section = page.slice(page.indexOf('text: Tr.tr("File manager")'));
+    assert.doesNotMatch(section, /Regedit|HKEY_|registry|powershell/i);
 });
 
 test("Settings explains user collisions and surfaces that are not ready", () => {

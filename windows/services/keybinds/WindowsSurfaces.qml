@@ -43,6 +43,14 @@ QtObject {
     readonly property string elevatedNote: Policy.ELEVATED_NOTE
     readonly property bool supported: Controller.supported(Native.Hotkeys)
     readonly property bool tilingSupported: Controller.tilingSupported(Native.Hotkeys)
+    readonly property bool supervisorTakeover: Native.Supervisor?.taskbarTakenOver ?? false
+    readonly property string fileManagerReadiness: {
+        if (!FileManager.arkeReady)
+            return "arke-unavailable";
+        if (!root.supervisorTakeover)
+            return "takeover-off";
+        return "ready";
+    }
 
     // Tiling preset inputs. shell.qml binds the live values; the defaults
     // keep every consumer (including staged tests) inert until bound.
@@ -104,6 +112,7 @@ QtObject {
             running: root.running,
             shellReady: root.shellReady,
             panelsReady: root.panelsReady,
+            fileManagerReadiness: root.fileManagerReadiness,
             mediaCapabilities: root.mediaCapabilities,
             tilingActivation: root.tilingActivation,
             tilingEffective: root.tilingScrollingActive
@@ -159,6 +168,7 @@ QtObject {
     onRunningChanged: root.schedule()
     onShellReadyChanged: root.schedule()
     onPanelsReadyChanged: root.schedule()
+    onFileManagerReadinessChanged: root.schedule()
     onMediaCapabilitiesChanged: root.schedule()
     onTilingStatusChanged: root.schedule()
     onTilingLayoutChanged: root.schedule()

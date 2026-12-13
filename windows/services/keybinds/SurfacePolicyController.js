@@ -114,7 +114,8 @@ function readiness(input) {
     if (state.shellReady !== true)
         return {shell: "starting"};
     const panel = state.panelsReady === true ? "ready" : "starting";
-    return {shell: "running", launcher: panel, sidebar: panel, utilities: panel, session: panel};
+    const fileManager = typeof state.fileManagerReadiness === "string" ? state.fileManagerReadiness : "starting";
+    return {shell: "running", launcher: panel, sidebar: panel, utilities: panel, session: panel, fileManager};
 }
 
 function signature(binds, release) {

@@ -140,6 +140,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     unsafe {
         match msg {
             WM_APP_RECORDING_CHANGED => update_recording_tray(),
+            crate::arke::WM_APP_REVEAL_FALLBACK => {
+                if let Some(path) = crate::arke::take_windows_fallback() {
+                    reveal_windows(&path);
+                }
+            }
             control::WM_CONTROL => control::dispatch(),
             WM_APP_ALREADY_RUNNING => notify("Caelestia capture is running", "Use the Caelestia launcher or shortcuts to capture.", None, false),
             WM_APP_TRAY => match (lp.0 & 0xffff) as u32 {
@@ -259,6 +264,13 @@ pub fn notify(title: &str, body: &str, path: Option<PathBuf>, error: bool) {
 }
 
 pub fn reveal(path: &std::path::Path) {
+    if crate::arke::reveal_preferred(path, hwnd()) {
+        return;
+    }
+    reveal_windows(path);
+}
+
+fn reveal_windows(path: &std::path::Path) {
     let args = HSTRING::from(format!("/select,\"{}\"", path.display()));
     unsafe {
         ShellExecuteW(None, w!("open"), w!("explorer.exe"), &args, PCWSTR::null(), SW_SHOWNORMAL);

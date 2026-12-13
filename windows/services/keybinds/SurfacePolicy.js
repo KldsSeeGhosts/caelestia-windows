@@ -68,6 +68,16 @@ const SURFACES = [
         description: "Suppress the Widgets board while Caelestia runs"
     },
     {
+        id: "fileManager",
+        label: "File Explorer",
+        chords: ["Super+E"],
+        modes: ["caelestia", "windows"],
+        defaultMode: "windows",
+        readiness: "fileManager",
+        target: {action: "global", name: "caelestia:fileManager"},
+        description: "Open the preferred file manager instead of File Explorer"
+    },
+    {
         id: "powerMenu",
         label: "Power-user menu",
         chords: ["Super+X"],
@@ -457,6 +467,12 @@ function surfaceReasonText(entry, readiness) {
     if (state.shell !== "running")
         return "Caelestia is starting; Windows handles this surface until it is ready";
     const value = state[entry.readiness];
+    if (entry.id === "fileManager") {
+        if (value === "takeover-off")
+            return "Caelestia is not taking over Windows shell shortcuts, so Windows handles Win+E";
+        if (value === "arke-unavailable")
+            return "Arke is not enabled or available, so Windows handles Win+E";
+    }
     if (value === "unavailable")
         return `The Caelestia ${entry.readiness} is unavailable, so Windows handles this surface`;
     return `Waiting for the Caelestia ${entry.readiness}; Windows handles this surface until it is ready`;
