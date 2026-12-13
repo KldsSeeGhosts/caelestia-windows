@@ -28,6 +28,7 @@ namespace {
 constexpr wchar_t kSessionWindowClass[] = L"CaelestiaWindowsSessionLockListener";
 
 std::atomic<bool> g_lockInputCapture {false};
+std::array<bool, 256> g_swallowedKeyPresses {};
 
 struct AccountInfo {
 	bool local = false;
@@ -138,7 +139,17 @@ LRESULT CALLBACK lockKeyboardProc(int code, WPARAM wParam, LPARAM lParam) {
 		const auto* key = reinterpret_cast<KBDLLHOOKSTRUCT*>(lParam);
 		const bool ctrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
 		const bool alt = (GetAsyncKeyState(VK_MENU) & 0x8000) != 0;
-		if (lockInputShouldSwallow(static_cast<int>(key->vkCode), ctrl, alt)) return 1;
+		const bool keyDown = wParam == WM_KEYDOWN || wParam == WM_SYSKEYDOWN;
+		const auto vk = static_cast<int>(key->vkCode);
+		const bool trackedKey = vk >= 0 && vk < static_cast<int>(g_swallowedKeyPresses.size());
+		if (!keyDown && trackedKey && g_swallowedKeyPresses[static_cast<size_t>(vk)]) {
+			g_swallowedKeyPresses[static_cast<size_t>(vk)] = false;
+			return 1;
+		}
+		if (lockInputShouldSwallow(vk, ctrl, alt, keyDown)) {
+			if (trackedKey) g_swallowedKeyPresses[static_cast<size_t>(vk)] = true;
+			return 1;
+		}
 	}
 	return CallNextHookEx(nullptr, code, wParam, lParam);
 }
@@ -256,6 +267,7 @@ bool WindowsSessionLock::verifyPassword(const QString& password) {
 bool WindowsSessionLock::setInputCapture(bool enabled) {
 	if (enabled) {
 		if (m_keyboardHook != nullptr) return true;
+		g_swallowedKeyPresses.fill(false);
 		g_lockInputCapture.store(true, std::memory_order_release);
 
 		HMODULE module = nullptr;
@@ -279,6 +291,7 @@ bool WindowsSessionLock::setInputCapture(bool enabled) {
 		m_keyboardHook = nullptr;
 		emit inputCaptureActiveChanged();
 	}
+	g_swallowedKeyPresses.fill(false);
 	return true;
 }
 
