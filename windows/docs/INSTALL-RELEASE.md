@@ -74,6 +74,18 @@ prints a reboot notice. Network, signature, UAC or installation failures stop
 installation with instructions for manual repair. The temporary download is
 deleted on success or failure. The runtime is installed system-wide, never app-local.
 
+`Install.cmd` asks "Also install the Arke file manager? [y/N]". Press Enter to
+keep your current settings. Explorer is the default. If Arke is already in a
+standard location, the installer asks only whether to enable it.
+
+Use `Install.cmd -NonInteractive -WithArke` to opt in without a prompt.
+`-NonInteractive` alone skips Arke. The installer downloads the pinned x64
+setup and its SHA-256 checksum from [Arke releases](https://github.com/Koimsurai/Arke/releases),
+checks the hash, and runs setup for the current user without elevation.
+On success it sets `windows.fileManager.preferred` to `"arke"` in the
+profile's `config/windows.json`. If this step fails, Caelestia continues
+without changing the preference. Uninstalling Caelestia does not uninstall Arke.
+
 For automation, use `-NonInteractive -InstallPrerequisites` to consent without
 a question. UAC approval may still be required. `-NonInteractive` alone refuses
 if the prerequisite is not met. Redirected input and PowerShell's

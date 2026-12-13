@@ -9,6 +9,7 @@ param(
     [switch]$NoIntegration,
     [switch]$InstallPrerequisites,
     [switch]$NonInteractive,
+    [switch]$WithArke,
     # Optional Python/CLI downloads are not part of the basic shell install.
     [switch]$PrepareSchemeRuntime,
     # Obtain this digest from trusted release metadata, not the extracted ZIP.
@@ -1097,10 +1098,114 @@ function Copy-ReleaseRuntime([string]$Payload, [string]$InstallId, [int]$Protect
     } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$Payload\install.json" -Encoding UTF8
 }
 
+function Set-ReleaseArkePreference([string]$Profile) {
+    $directory = Assert-ReleaseDirectory (Join-Path $Profile 'config')
+    $path = Join-Path $directory 'windows.json'
+    $exists = Test-Path -LiteralPath $path
+    $utf8 = [Text.UTF8Encoding]::new($false, $true)
+    $text = '{}'
+    if ($exists) {
+        if ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw 'Refusing linked windows.json'
+        }
+        # Decode the BOM as a character so the splice preserves it too.
+        $text = $utf8.GetString([IO.File]::ReadAllBytes($path))
+    }
+    $null = $text.TrimStart([char]0xfeff) | ConvertFrom-Json
+    # Locate direct members only. Re-serializing the profile would change
+    # whitespace, escaped strings and potentially unrelated numeric values.
+    $tokens = [regex]::Matches($text, '"(?:\\.|[^"\\])*"|[{}\[\]:,]|[^\s{}\[\]:,"\uFEFF]+')
+    $start = 0
+    $addition = @{
+        windows = '"windows":{"fileManager":{"preferred":"arke"}}'
+        fileManager = '"fileManager":{"preferred":"arke"}'
+        preferred = '"preferred":"arke"'
+    }
+    foreach ($key in 'windows', 'fileManager', 'preferred') {
+        if ($tokens[$start].Value -ne '{') { throw 'Expected an object in windows.json' }
+        $depth = 0
+        $value = -1
+        for ($i = $start + 1; $i -lt $tokens.Count; $i++) {
+            $token = $tokens[$i].Value
+            if ($token -in '}', ']') {
+                if ($depth -eq 0) { break }
+                $depth--
+            } elseif ($token -in '{', '[') { $depth++ }
+            elseif ($depth -eq 0 -and $tokens[$i+1].Value -eq ':' -and ($token | ConvertFrom-Json) -ceq $key) {
+                $value = $i + 2
+            }
+        }
+        if ($value -lt 0) {
+            $member = $addition[$key]
+            if ($tokens[$start+1].Value -ne '}') { $member += ',' }
+            $text = $text.Insert($tokens[$start].Index + 1, $member)
+            break
+        }
+        if ($key -eq 'preferred') {
+            $old = $tokens[$value]
+            $text = $text.Remove($old.Index, $old.Length).Insert($old.Index, '"arke"')
+            break
+        }
+        $start = $value
+    }
+    $check = $text.TrimStart([char]0xfeff) | ConvertFrom-Json
+    if ($check.windows.fileManager.preferred -cne 'arke') { throw 'Invalid windows.json preference' }
+    [void][IO.Directory]::CreateDirectory($directory)
+    $temp = Join-Path $directory ([IO.Path]::GetRandomFileName())
+    try {
+        [IO.File]::WriteAllText($temp, $text, $utf8)
+        if ($exists) { [IO.File]::Replace($temp, $path, [NullString]::Value) }
+        else { [IO.File]::Move($temp, $path) }
+    } finally { [IO.File]::Delete($temp) }
+}
+
+function Install-ReleaseArke([string]$Profile, [switch]$Consent, [switch]$Unattended) {
+    if (-not $Consent -and ($Unattended -or -not [Environment]::UserInteractive -or
+        [Console]::IsInputRedirected -or [Environment]::GetCommandLineArgs() -match '^-NonI(?:nteractive)?$')) { return }
+    $temporary = $null
+    try {
+        $target = Join-Path $env:LOCALAPPDATA 'Programs\Arke\arke.exe'
+        $present = [IO.File]::Exists($target) -or
+            [IO.File]::Exists((Join-Path $env:USERPROFILE 'scoop\apps\arke\current\arke.exe')) -or
+            [IO.File]::Exists((Join-Path $env:ProgramFiles 'Arke\arke.exe'))
+        if (-not $Consent) {
+            $prompt = if ($present) { 'Enable the installed Arke file manager? [y/N]' }
+                      else { 'Also install the Arke file manager? [y/N]' }
+            if ((Read-Host $prompt) -notmatch '^(y|yes)$') { return }
+        }
+        if (-not $present) {
+            $version = '0.12.3'
+            $asset = "arke-$version-setup.exe"
+            $url = "https://github.com/Koimsurai/Arke/releases/download/v$version/$asset"
+            $temporary = New-ReleasePrivateStagingDirectory 'arke'
+            $setup = Join-Path $temporary $asset
+            $ProgressPreference = 'SilentlyContinue'
+            Invoke-WebRequest -UseBasicParsing -Uri "$url.sha256" -OutFile "$setup.sha256" -TimeoutSec 60
+            $expected = ([IO.File]::ReadAllText("$setup.sha256").Trim() -split '\s+')[0]
+            if ($expected -notmatch '^[a-f0-9]{64}$') { throw 'Invalid SHA-256 file' }
+            Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $setup -TimeoutSec 300
+            $stream = Open-ReleaseVerifiedInstaller $setup
+            try {
+                if ((Get-FileHash -InputStream $stream -Algorithm SHA256).Hash -ne $expected) { throw 'SHA-256 mismatch' }
+                $process = Start-Process -FilePath $setup -Wait -PassThru -ArgumentList `
+                    '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/TASKS='
+                if ($process.ExitCode -ne 0) { throw "Setup exited with code $($process.ExitCode)" }
+            } finally { $stream.Dispose() }
+            if (-not [IO.File]::Exists($target)) { throw 'Setup did not install arke.exe' }
+        }
+        Set-ReleaseArkePreference $Profile
+        Write-Output 'Arke file manager enabled.'
+    } catch {
+        Write-Warning "Arke skipped: $(($_.Exception.Message -split '\r?\n')[0]). Continuing with Explorer."
+    } finally {
+        if ($temporary) { Remove-Item -LiteralPath $temporary -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 $BundleRoot = Assert-ReleaseDirectory $BundleRoot
 $powerShell7Minimum = $null
 if ($DeployProtected -and ($VerifyOnly -or -not $ExpectedManifestSha256 -or -not $PSBoundParameters.ContainsKey('Prefix') -or
-    -not $ProfileRoot -or $Restart -or $Autostart -or $DesktopShortcut -or $InstallPrerequisites -or $PrepareSchemeRuntime)) {
+    -not $ProfileRoot -or $Restart -or $Autostart -or $DesktopShortcut -or $InstallPrerequisites -or $PrepareSchemeRuntime -or $WithArke)) {
     throw '-DeployProtected requires a trusted -ExpectedManifestSha256, explicit -Prefix and -ProfileRoot, and no launch, prerequisite, integration or scheme actions.'
 }
 $verified = Test-ReleaseBundle $BundleRoot $ExpectedManifestSha256
@@ -1213,6 +1318,7 @@ try {
         if (-not $scheme.available) { Write-Warning 'Optional scheme runtime unavailable; the shell will use its fixed palette.' }
     }
     $runtime = Install-CaelestiaVersion $Prefix $payload -Restart:$Restart -Autostart:$Autostart -NoIntegration:$NoIntegration
+    Install-ReleaseArke $ProfileRoot -Consent:$WithArke -Unattended:$NonInteractive
     Remove-CaelestiaSchemeGenerations $Prefix $ProfileRoot
     $installed = Read-CaelestiaInstall $Prefix
     if (-not $NoIntegration) {
