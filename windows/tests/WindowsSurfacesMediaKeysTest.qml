@@ -302,11 +302,22 @@ QtObject {
     }
 
     readonly property Timer driver: Timer {
+        property int pendingTicks: 0
+
         interval: 20
         repeat: true
         running: false
         onTriggered: {
             try {
+                // Applying changed binds schedules a second update via bindsChanged.
+                // Drain it before sampling counts, but fail if policy keeps looping.
+                if (WindowsSurfaces.pending) {
+                    if (++pendingTicks > 10)
+                        throw new Error("policy still pending before step " + (test.stepIndex + 1)
+                            + " in " + test.caseName + ", setCalls=" + Native.Hotkeys.setCalls);
+                    return;
+                }
+                pendingTicks = 0;
                 if (test.stepIndex >= test.steps.length) {
                     stop();
                     console.log("CAELESTIA_MEDIA_KEYS_WIRING_PASS " + JSON.stringify({

@@ -13,7 +13,7 @@ TrayContent {
     readonly property bool trayCompact: Config.bar.tray.compact
     readonly property real trayRowHeight: Tokens.font.body.small.pointSize * 2 + Tokens.spacing.small
 
-    sourceItems: WindowsTray.list
+    sourceItems: WindowsTray.barItems
     autoCollapse: false
     implicitHeight: items.count > 0 ? nonAnimHeight : 0
     // The screenshot gate waits for the height Behavior to reach the collapsed
@@ -22,7 +22,7 @@ TrayContent {
     readonly property bool collapseSettled: !expanded && Math.abs(implicitHeight - collapsedHeight) < 0.5
     // Whole rows only: a half-cut icon at the bottom reads as a rendering bug.
     maximumListHeight: (Tokens.font.body.small.pointSize * 2 + Tokens.spacing.small) * 5 - Tokens.spacing.small
-    itemInteractionsEnabled: WindowsTray.activationEnabled && (expanded || !Config.bar.tray.compact)
+    itemInteractionsEnabled: WindowsTray.ready && WindowsTray.activationEnabled && (expanded || !Config.bar.tray.compact)
     itemNativeMenuMode: WindowsTray.activationEnabled
     // The app opens its menu at the cursor, so ask the backend to place the
     // cursor just past the bar's outer edge; there the bar cannot cover the menu.
@@ -38,7 +38,7 @@ TrayContent {
     // reports the icon's centre: lift the point by half an icon so the menu
     // aligns with the icon row instead of hanging half an icon below it.
     onItemMenuRequested: (item, x, y) => WindowsTray.openMenu(
-        item, QsWindow.window, menuX(), y - Tokens.font.body.small.pointSize)
+        item.owner, QsWindow.window, menuX(), y - Tokens.font.body.small.pointSize)
 
     // Mouse wheels must scroll even when the pointer is over an icon's
     // MouseArea, and must not fall through to the bar's volume/brightness.

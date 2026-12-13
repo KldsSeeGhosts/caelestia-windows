@@ -217,6 +217,7 @@ QtObject {
     readonly property FakeBackend replacementFixture: FakeBackend {}
     readonly property FakeBackend dismissFixture: FakeBackend {}
     readonly property FakeBackend appOpenFixture: FakeBackend {}
+    readonly property FakeBackend nextBackend: FakeBackend { ready: true }
     readonly property FakeBackend deniedFixture: FakeBackend {}
 
     readonly property NotificationsService replacementService: NotificationsService {
@@ -1315,6 +1316,18 @@ QtObject {
         check(locked.dismissCalls === 1, "unlocked card dismisses its local notification");
         check(service.localDismissals === dismissalsBeforeImages + 2,
             "unlock increments the local dismiss count");
+        const expiredLocked = makeNotification(106, "Owner closed during hover");
+        expiredLocked.actions = [actionOne];
+        fixture.notificationReceived(expiredLocked);
+        const heldCard = service.list[0];
+        const heldAction = heldCard.actions[0];
+        heldCard.lock(lockKey);
+        heldCard.close();
+        check(heldAction.disabled && !heldAction.invoke(), "closed locked cards cannot dispatch");
+        expiredLocked.expire();
+        heldCard.unlock(lockKey);
+        check(expiredLocked.dismissCalls === 0 && !service.list.includes(heldCard),
+            "unlock does not dismiss a source that has already closed");
 
         // --- Progressive property updates -------------------------------------
         const progressive = makeNotification(105, "First summary");
@@ -1330,7 +1343,10 @@ QtObject {
         progressive.urgency = 0;
         progressive.resident = true;
         progressive.hasActionIcons = true;
-        progressive.actions = [actionTwo];
+        const obsolete = progressiveRecord.actions[0];
+        progressive.actions = [null, actionTwo];
+        check(obsolete.disabled && !obsolete.invoke() && actionOne.invokeCalls === 1,
+            "replaced actions are disabled and cannot dispatch through a retained callback");
         check(progressiveRecord.summary === "Second summary"
             && progressiveRecord.body === "Updated body"
             && progressiveRecord.appName === "Updated app"
@@ -1395,8 +1411,8 @@ QtObject {
             && restored.popup === false, "restored record has no native notification");
         check(restored.summary === "Persisted one" && restored.actions.length === 1
             && restored.actions[0].text === "Open", "restored action shape");
-        restored.actions[0].invoke();
-        check(true, "restored actions are safely invokable without a backend");
+        check(restored.actions[0].disabled && !restored.actions[0].invoke(),
+            "restored actions have no live owner");
         check(Number.isFinite(new Date(restored.time).getTime())
             && new Date(restored.time).getTime() === 1000,
             "restored time is a Date");
@@ -1891,6 +1907,7 @@ QtObject {
         // --- Opted-in Windows dismissal ---------------------------------------
         stageMirror(dismissService, dismissFixture, 0);
         grantMirror(dismissService, dismissFixture);
+        dismissFixture.systemMirrorActive = true;
         check(dismissService.windowsDismissPermitted, "dismiss opt-in is staged");
         const dismissToast = makeNotification(601, "Dismissible toast");
         dismissToast.hints = {"x-windows-toast-id": 11};
@@ -1903,10 +1920,18 @@ QtObject {
             && dismissService.protectedDismissals === 0
             && dismissService.mirroredLocalDismissals === 0,
             "opted-in dismissal counters");
+        const deniedToast = makeNotification(605, "Consent revoked");
+        deniedToast.hints = {"x-windows-toast-id": 15};
+        dismissFixture.notificationReceived(deniedToast);
+        dismissFixture.systemNotificationAccess = 3;
+        dismissService.list[0].close();
+        check(deniedToast.dismissCalls === 0 && dismissService.protectedDismissals === 1,
+            "revoked consent keeps opted-in dismissal local");
 
         // --- Opted-in app-open goes through mirrored activation ----------------
         stageMirror(appOpenService, appOpenFixture, 0);
         grantMirror(appOpenService, appOpenFixture);
+        appOpenFixture.systemMirrorActive = true;
         check(appOpenService.appOpenPermitted, "app-open opt-in is staged");
         const openToast = makeNotification(602, "Openable toast");
         openToast.hints = {"x-windows-toast-id": 12};
@@ -1930,6 +1955,15 @@ QtObject {
         check(appOpenService.appOpenInvocations === 1
             && appOpenService.appOpenRefusals === 0,
             "opted-in app-open counters");
+        const retainedOpen = openRecord.actions[0];
+        appOpenFixture.systemMirrorActive = false;
+        check(retainedOpen.disabled && !retainedOpen.invoke(), "inactive mirror blocks retained Open");
+        appOpenFixture.systemMirrorActive = true;
+        check(!retainedOpen.disabled, "active mirror restores Open");
+        appOpenFixture.systemNotificationAccess = 3;
+        check(retainedOpen.disabled && !retainedOpen.invoke()
+            && appOpenFixture.activateMirroredCalls === 1 && openAction.invokeCalls === 0,
+            "revocation disables Open without falling back to generic invoke");
         // Dismissal consent is enforced separately: hiding the activated
         // record without the dismiss opt-in never touches the real toast.
         openRecord.close();
@@ -1937,6 +1971,18 @@ QtObject {
             && appOpenService.mirroredLocalDismissals === 1
             && appOpenService.protectedDismissals === 1,
             "activation does not smuggle in a Windows dismissal");
+        const previousSource = makeNotification(602, "Previous backend");
+        const previousAction = makeAction("reply", "Reply");
+        previousSource.actions = [previousAction];
+        appOpenFixture.notificationReceived(previousSource);
+        const previousRecord = appOpenService.list[0];
+        const previousButton = previousRecord.actions[0];
+        check(!previousButton.disabled, "live local action is available");
+        appOpenService.backend = nextBackend;
+        check(previousButton.disabled && !previousButton.invoke() && !previousAction.invokeCalls,
+            "a replacement backend cannot dispatch the previous owner's action");
+        previousRecord.close();
+        check(!previousSource.dismissCalls, "detached source closes locally");
 
         // A local action is never gated by the app-open opt-in.
         const localAction = makeAction("default", "Open");
@@ -2273,14 +2319,15 @@ QtObject {
             && pinnedFixture.lastMirroringValue === true,
             "the pinned revision still enables after an explicit Allowed");
         const pinnedToast = makeNotification(604, "Pinned toast");
+        pinnedFixture.systemMirrorActive = true;
         pinnedToast.hints = {"x-windows-toast-id": 13};
         const pinnedAction = makeAction("default", "Open");
         pinnedAction.notification = pinnedToast;
         pinnedToast.actions = [pinnedAction];
         pinnedFixture.notificationReceived(pinnedToast);
         const pinnedRecord = pinnedService.list[0];
-        check(pinnedRecord.actions[0].disabled === false,
-            "app-open appears enabled with its opt-in at the pinned revision");
+        check(pinnedRecord.actions[0].disabled === true,
+            "missing non-dismissing activation disables Open even with the opt-in");
         pinnedRecord.actions[0].invoke();
         check(pinnedService.appOpenRefusals === 1
             && pinnedService.appOpenInvocations === 0,
