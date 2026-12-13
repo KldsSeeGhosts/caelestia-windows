@@ -113,6 +113,8 @@ QtObject {
     // Activates a mirrored record's source app without dismissing the real
     // Windows toast. Older backends without this member are refused by the
     // service rather than using the auto-closing generic action path.
+    readonly property bool supportsMirroredActivation: typeof server.activateMirrored === "function"
+
     function activateMirrored(id): bool {
         if (typeof server.activateMirrored !== "function")
             return false;

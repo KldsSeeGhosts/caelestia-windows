@@ -155,6 +155,8 @@ QtObject {
         expectStatus("unavailable", "backend with a null item model is unavailable");
         service.backend = {items: {values: null}};
         expectStatus("unavailable", "backend with null values is unavailable");
+        service.backend = {items: {values: {}}, hookCapability: {availability: "available"}};
+        expectStatus("unavailable", "a malformed model is not an empty healthy tray");
 
         // --- Empty observation ------------------------------------------------
         service.backend = fixture;
@@ -181,6 +183,11 @@ QtObject {
         check(service.list[0] === spotify && service.list[1] === discord, "model order is preserved");
         check(service.titles[0] === "Spotify" && service.titles[1] === "Discord", "titles project in order");
         check(service.ids[0] === "spotify" && service.ids[1] === "discord", "ids project in order");
+        const retained = service.barItems[0];
+        check(retained.owner === spotify && !retained.activate(), "bar respects read-only policy");
+        spotify.title = "Updated";
+        check(retained.title === "Updated", "bar reads live owner fields");
+        spotify.title = "Spotify";
         check(service.reason.length > 0, "ready reason carries the count");
 
         for (const reason of ["elevated", "window-creation-failed"]) {
@@ -189,6 +196,7 @@ QtObject {
             check(!service.ready && service.count === 2, "seeded items do not imply hook health");
             check(service.lastError.indexOf(reason) >= 0, "hook failure reason is published");
             service.activationEnabled = true;
+            check(service.barItems.length === 0 && !retained.activate(), "failed hook hides and blocks seeded icons");
             check(!service.activate(spotify), "unavailable hook refuses activation");
             check(service.lastActivationReason.indexOf(reason) >= 0, "refusal names the hook failure");
             check(spotify.activateCalls === 0, "unavailable hook sends no activation");
@@ -328,7 +336,8 @@ QtObject {
         setItems([replacement]);
         check(!service.isListed(spotify), "the old object instance is stale after replacement");
         check(!service.activate(spotify), "a stale instance cannot be activated");
-        check(service.activate(replacement), "the published replacement is controllable");
+        check(!retained.activate(), "retained bar callback cannot activate a replaced owner");
+        check(service.barItems[0].activate() && replacement.activateCalls === 1, "the published replacement is controllable");
 
         // --- A real handle is not hidden --------------------------------------
         const handle = {objectName: "fixture-menu"};
@@ -343,6 +352,7 @@ QtObject {
         setItems([]);
         setItems([spotify, discord]);
         setItems([bare]);
+        check(!service.openMenu(bare, null, 0, 0) && bare.displayCalls === 0, "no menu request without owner support");
         const resetsBefore = service.listResets;
         setItems([]);
         check(service.listResets === resetsBefore + 1, "an emptied item list is a reset");
