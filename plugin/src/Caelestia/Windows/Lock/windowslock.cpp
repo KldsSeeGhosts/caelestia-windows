@@ -17,7 +17,7 @@
 #include <qpointer.h>
 
 #include <lm.h>
-#include <secext.h>
+#include <security.h>
 #include <wtsapi32.h>
 
 namespace caelestia::shell::windows {
@@ -460,7 +460,7 @@ bool WindowsSessionLock::ensureSessionListener() {
 		qWarning() << "WindowsSessionLock: unable to create the session listener" << GetLastError();
 		return false;
 	}
-	if (!WTSRegisterSessionNotification(m_sessionWindow)) {
+	if (!WTSRegisterSessionNotification(m_sessionWindow, NOTIFY_FOR_THIS_SESSION)) {
 		qWarning() << "WindowsSessionLock: unable to register for session notifications" << GetLastError();
 		destroySessionListener();
 		return false;
