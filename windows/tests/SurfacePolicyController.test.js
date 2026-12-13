@@ -416,6 +416,11 @@ test("Settings explains user collisions and surfaces that are not ready", () => 
 
     result = controller.update({policy: {}, running: true, shellReady: true, panelsReady: false});
     assert.match(note(result.surfaces.find(entry => entry.id === "notifications")), /Waiting for the Caelestia sidebar/);
+
+    result = controller.update({policy: {fileManager: "caelestia"}, running: true, shellReady: true,
+        panelsReady: true, fileManagerReadiness: "arke-unavailable"});
+    assert.equal(note(result.surfaces.find(entry => entry.id === "fileManager")),
+        "Arke is not enabled or available, so Windows handles Win+E");
     assert.equal(note(null), "");
 });
 

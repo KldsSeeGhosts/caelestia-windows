@@ -44,12 +44,9 @@ QtObject {
     readonly property string elevatedNote: Policy.ELEVATED_NOTE
     readonly property bool supported: Controller.supported(Native.Hotkeys)
     readonly property bool tilingSupported: Controller.tilingSupported(Native.Hotkeys)
-    readonly property bool supervisorTakeover: Native.Supervisor?.taskbarTakenOver ?? false
     readonly property string fileManagerReadiness: {
         if (!FileManager.arkeReady)
             return "arke-unavailable";
-        if (!root.supervisorTakeover)
-            return "takeover-off";
         return "ready";
     }
 
