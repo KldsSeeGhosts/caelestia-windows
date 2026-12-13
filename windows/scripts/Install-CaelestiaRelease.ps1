@@ -1098,19 +1098,21 @@ function Copy-ReleaseRuntime([string]$Payload, [string]$InstallId, [int]$Protect
     } | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath "$Payload\install.json" -Encoding UTF8
 }
 
-function Set-ReleaseArkePreference([string]$Profile) {
+function Set-ReleaseArkePreference([string]$Profile, [string]$Defaults) {
     $directory = Assert-ReleaseDirectory (Join-Path $Profile 'config')
     $path = Join-Path $directory 'windows.json'
     $exists = Test-Path -LiteralPath $path
     $utf8 = [Text.UTF8Encoding]::new($false, $true)
-    $text = '{}'
+    $source = $Defaults
     if ($exists) {
         if ((Get-Item -LiteralPath $path -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
             throw 'Refusing linked windows.json'
         }
-        # Decode the BOM as a character so the splice preserves it too.
-        $text = $utf8.GetString([IO.File]::ReadAllBytes($path))
+        $source = $path
     }
+    # Seed fresh profiles just as the launcher would. Decode the BOM as a
+    # character so the splice preserves it too.
+    $text = $utf8.GetString([IO.File]::ReadAllBytes($source))
     $null = $text.TrimStart([char]0xfeff) | ConvertFrom-Json
     # Locate direct members only. Re-serializing the profile would change
     # whitespace, escaped strings and potentially unrelated numeric values.
@@ -1159,7 +1161,7 @@ function Set-ReleaseArkePreference([string]$Profile) {
     } finally { [IO.File]::Delete($temp) }
 }
 
-function Install-ReleaseArke([string]$Profile, [switch]$Consent, [switch]$Unattended) {
+function Install-ReleaseArke([string]$Profile, [string]$Defaults, [switch]$Consent, [switch]$Unattended) {
     if (-not $Consent -and ($Unattended -or -not [Environment]::UserInteractive -or
         [Console]::IsInputRedirected -or [Environment]::GetCommandLineArgs() -match '^-NonI(?:nteractive)?$')) { return }
     $temporary = $null
@@ -1193,7 +1195,7 @@ function Install-ReleaseArke([string]$Profile, [switch]$Consent, [switch]$Unatte
             } finally { $stream.Dispose() }
             if (-not [IO.File]::Exists($target)) { throw 'Setup did not install arke.exe' }
         }
-        Set-ReleaseArkePreference $Profile
+        Set-ReleaseArkePreference $Profile $Defaults
         Write-Output 'Arke file manager enabled.'
     } catch {
         Write-Warning "Arke skipped: $(($_.Exception.Message -split '\r?\n')[0]). Continuing with Explorer."
@@ -1318,7 +1320,7 @@ try {
         if (-not $scheme.available) { Write-Warning 'Optional scheme runtime unavailable; the shell will use its fixed palette.' }
     }
     $runtime = Install-CaelestiaVersion $Prefix $payload -Restart:$Restart -Autostart:$Autostart -NoIntegration:$NoIntegration
-    Install-ReleaseArke $ProfileRoot -Consent:$WithArke -Unattended:$NonInteractive
+    Install-ReleaseArke $ProfileRoot (Join-Path $payloadSource 'defaults\windows.json') -Consent:$WithArke -Unattended:$NonInteractive
     Remove-CaelestiaSchemeGenerations $Prefix $ProfileRoot
     $installed = Read-CaelestiaInstall $Prefix
     if (-not $NoIntegration) {

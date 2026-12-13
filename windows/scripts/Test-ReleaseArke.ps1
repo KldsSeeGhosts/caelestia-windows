@@ -1,0 +1,71 @@
+# Offline release fixture. Run under both the inbox bootstrap and pwsh.
+$ErrorActionPreference = 'Stop'
+$installer = Join-Path $PSScriptRoot 'Install-CaelestiaRelease.ps1'
+$ast = [Management.Automation.Language.Parser]::ParseFile($installer, [ref]$null, [ref]$null)
+foreach ($definition in $ast.FindAll({ param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -in @(
+        'Assert-ReleaseComponents', 'Assert-ReleaseDirectory', 'Open-ReleaseVerifiedInstaller',
+        'Install-ReleaseArke', 'Set-ReleaseArkePreference')
+}, $true)) { . ([scriptblock]::Create($definition.Extent.Text)) }
+$call = $ast.Find({ param($node)
+    $node -is [Management.Automation.Language.CommandAst] -and $node.GetCommandName() -eq 'Install-ReleaseArke'
+}, $true)
+$invoke = [scriptblock]::Create($ast.ParamBlock.Extent.Text + "`n" + $call.Extent.Text)
+$root = Join-Path ([IO.Path]::GetTempPath()) ('arke-test-' + [guid]::NewGuid().ToString('N'))
+$config = Join-Path $root 'config\windows.json'
+$payloadSource = Join-Path $root 'payload'
+$exe = Join-Path $root 'Programs\Arke\arke.exe'
+$saved = $env:LOCALAPPDATA, $env:USERPROFILE, $env:ProgramFiles
+$script:downloads = 0
+$script:runs = 0
+function New-ReleasePrivateStagingDirectory($Kind) {
+    return [IO.Directory]::CreateDirectory((Join-Path $root 'download')).FullName
+}
+function Invoke-WebRequest($Uri, $OutFile, $TimeoutSec, [switch]$UseBasicParsing) {
+    $script:downloads++
+    if ($Uri -notmatch '/download/v([\d.]+)/arke-\1-setup\.exe(\.sha256)?$') { throw "Unexpected URL: $Uri" }
+    if ($Uri.EndsWith('.sha256')) {
+        $hash = if ($badHash) { '0' * 64 } else { (Get-FileHash -LiteralPath $installer).Hash }
+        [IO.File]::WriteAllText($OutFile, "$hash  fixture.exe")
+    } else { [IO.File]::Copy($installer, $OutFile) }
+}
+function Start-Process($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) {
+    $script:runs++
+    if (-not $Wait -or -not $PassThru -or
+        ($ArgumentList -join ' ') -cne '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /TASKS=') {
+        throw 'Incorrect setup flags'
+    }
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($exe))
+    [IO.File]::WriteAllText($exe, 'fake')
+    return [pscustomobject]@{ ExitCode = 0 }
+}
+try {
+    [void][IO.Directory]::CreateDirectory("$payloadSource\defaults")
+    [IO.File]::WriteAllText("$payloadSource\defaults\windows.json", '{"windows":{"keep":42}}')
+    $env:LOCALAPPDATA = $env:USERPROFILE = $env:ProgramFiles = $root
+    $badHash = $true
+    $options = @{ ProfileRoot = $root; NonInteractive = $true }
+    $result = & $invoke @options 3>&1
+    if ($result -or $downloads -or $runs -or (Test-Path $config)) { throw 'Unattended install opted into Arke' }
+    $result = & $invoke @options -WithArke 3>&1
+    if ("$result" -notmatch 'SHA-256 mismatch.*Explorer' -or $runs -or (Test-Path $config)) {
+        throw "Bad hash did not skip setup safely: $result"
+    }
+    $badHash = $false
+    $result = & $invoke @options -WithArke 3>&1
+    $settings = ([IO.File]::ReadAllText($config) | ConvertFrom-Json).windows
+    if ($runs -ne 1 -or $downloads -ne 4 -or $settings.keep -ne 42 -or $settings.fileManager.preferred -ne 'arke') {
+        throw "Verified setup failed: $result"
+    }
+    $original = "{`r`n" + ' "other":[{"preferred":"keep"}], "big":9007199254740993,"windows":{ "fileManager":{"preferred" : "explorer", "arkePath":"x"} }}'
+    [IO.File]::WriteAllText($config, $original, [Text.Encoding]::UTF8)
+    $result = & $invoke @options -WithArke 3>&1
+    $actual = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($config))
+    if ($downloads -ne 4 -or $runs -ne 1 -or $actual -cne ([string][char]0xfeff + $original.Replace('explorer','arke'))) {
+        throw "Existing Arke was reinstalled or unrelated profile bytes changed: $result"
+    }
+    Write-Output 'PASS Arke: unattended default, hash refusal, verified setup, existing install and profile preservation.'
+} finally {
+    $env:LOCALAPPDATA, $env:USERPROFILE, $env:ProgramFiles = $saved
+    if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+}
