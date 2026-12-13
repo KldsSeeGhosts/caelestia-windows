@@ -490,6 +490,7 @@ public static class Utf8IpcFixture {
         Assert ($adminRule.FileSystemRights -eq $allowed) 'BUILTIN\Administrators received more than ReadAndExecute rights.'
     } finally { Remove-Item -LiteralPath $stagingAclPath -Recurse -Force -ErrorAction SilentlyContinue }
     Write-Output 'PASS prerequisite ACL: administrators can execute but cannot modify staged bytes.'
+    & (Join-Path $PSScriptRoot 'Test-ReleaseArke.ps1')
 
     # pip compares PIP_CONFIG_FILE with os.devnull case-sensitively. Prove the
     # production lowercase spelling with real pip in a disposable venv whose

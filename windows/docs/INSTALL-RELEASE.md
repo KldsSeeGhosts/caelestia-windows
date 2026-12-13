@@ -182,6 +182,20 @@ Use `-Prefix` and `-ProfileRoot` for separate local installations. Paths may con
 spaces or non-ASCII characters. Bundle, prefix and profile must not contain each
 other. A populated foreign profile or unowned prefix is refused, not adopted.
 
+### Optional Arke file manager
+
+`Install.cmd` asks "Also install the Arke file manager? [y/N]". Press Enter to
+keep your current settings. Explorer is the default. If Arke is already in a
+standard location, the installer asks only whether to enable it.
+
+Use `Install.cmd -NonInteractive -WithArke` to opt in without a prompt.
+`-NonInteractive` alone skips Arke. The installer downloads the pinned x64
+setup and its SHA-256 checksum from [Arke releases](https://github.com/Koimsurai/Arke/releases),
+checks the hash, and runs setup for the current user without elevation.
+On success it sets `windows.fileManager.preferred` to `"arke"` in the
+profile's `config/windows.json`. If this step fails, Caelestia continues
+without changing the preference. Uninstalling Caelestia does not uninstall Arke.
+
 ## Start, switch back and uninstall without a terminal
 
 Three generated entries cover the whole lifecycle. They never open a
