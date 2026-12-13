@@ -9,3 +9,5 @@
 ode --test windows/tests/SurfacePolicy.test.js windows/tests/SurfacePolicyController.test.js fails only on the two facade assertions that still reference Native.Supervisor.
 
 - Implemented the shell policy decision: taskbar takeover is not a technical prerequisite for Win+E. The surface overlay is in-memory and per-surface; visibility or suppression of the taskbar does not affect the backend's ability to route a chord. ileManagerReadiness now depends only on Arke preference/detection, and the stale takeover fallback text was removed. Focused SurfacePolicy tests pass 52/52.
+
+- windows/scripts/Test-PairContract.ps1 passes locally: 116 tests in 58.141s.
