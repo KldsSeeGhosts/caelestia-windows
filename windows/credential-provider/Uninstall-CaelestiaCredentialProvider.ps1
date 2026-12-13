@@ -34,7 +34,8 @@ public static class CaelestiaCredentialProviderNativeMethods {
 }
 '@
     Add-Type -TypeDefinition $moveFileEx -ErrorAction Stop
-    $scheduled = [CaelestiaCredentialProviderNativeMethods]::MoveFileEx($dll, [IntPtr]::Zero, 0x4)
+    $MOVEFILE_DELAY_UNTIL_REBOOT = 0x4
+    $scheduled = [CaelestiaCredentialProviderNativeMethods]::MoveFileEx($dll, [IntPtr]::Zero, $MOVEFILE_DELAY_UNTIL_REBOOT)
     if (!$scheduled) { Write-Warning 'Could not schedule the DLL for deletion at restart.' }
     Write-Host 'Registration removed; the Caelestia tile will no longer load. Restart, then rerun this script to delete the DLL.'
     exit 0
