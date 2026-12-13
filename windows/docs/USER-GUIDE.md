@@ -1061,7 +1061,7 @@ Do **not** enable Caelestia's tiler while another tiling window manager (Komoreb
 
 The Caelestia admin helper is an optional per-user elevated service (`caelestia-admin-helper.exe`) paired with the `caelestia-admin.exe` CLI. It lets AI agents and local scripts run elevated PowerShell 7 commands with a Caelestia-styled approval card and optional 15-minute per-app grants instead of a Windows UAC prompt on every command.
 
-- **Off by default.** Turn it on or off in **Nexus > Services > Admin helper**. Enabling it registers the per-user scheduled task `CaelestiaWindowsAdminHelper` (`RunLevel: Highest`, logon trigger), which costs one UAC prompt. Disabling it removes the task and stops the helper.
+- **Off by default.** Turn it on or off in **Nexus > Services > Admin helper**. Enabling it registers the per-user scheduled task `Caelestia-AdminHelper` (`RunLevel: Highest`, logon trigger), which costs one UAC prompt. Disabling it removes the task and stops the helper.
 - **No shell dependency.** Neither the shell nor the supervisor depends on the helper. If it is disabled, missing, or stopped, the rest of Caelestia works normally.
 - **Approval card.** When an app requests elevation, the elevated helper shows a topmost Caelestia card on the primary monitor displaying the exact command, working directory, requester app (name, path, PID), and parent chain down to `caelestia-admin.exe`.
   - **Allow once** runs that single command.

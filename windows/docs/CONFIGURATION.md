@@ -715,7 +715,7 @@ The opt-in admin helper does not add keys to `shell.json`. Its state lives in th
 
 | Component | Location or name | Notes |
 | --- | --- | --- |
-| Scheduled task | `CaelestiaWindowsAdminHelper` | Per-user logon trigger, `RunLevel: HighestAvailable`. Managed by `Caelestia-AdminHelper.ps1` and **Nexus > Services > Admin helper**. |
+| Scheduled task | `Caelestia-AdminHelper` | Per-user logon trigger, `RunLevel: HighestAvailable`. Managed by `Caelestia-AdminHelper.ps1` and **Nexus > Services > Admin helper**. |
 | Elevated helper | `<Prefix>\caelestia-admin-helper.exe` | Hosts the named pipe and renders the high-integrity approval card using the shell's current `scheme.json` palette. |
 | CLI | `<Prefix>\caelestia-admin.exe` | Runs commands elevated under PowerShell 7 (`pwsh -NoProfile -Command`), never Windows PowerShell 5.1. |
 | Named pipe | `\\.\pipe\caelestia-admin-<owner-sid>` | DACL grants only `SYSTEM` and the owner's SID, with `PIPE_REJECT_REMOTE_CLIENTS`. |

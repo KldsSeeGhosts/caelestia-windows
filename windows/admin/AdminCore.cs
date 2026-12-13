@@ -459,10 +459,15 @@ namespace Caelestia.Admin {
             if (!WTSQuerySessionInformationW(IntPtr.Zero, WTS_CURRENT_SESSION, WTS_INFO_CLASS_SESSION_INFO_EX, out buf, out bytes))
                 return false;
             try {
-                if (buf == IntPtr.Zero || bytes < 16) return false;
+                // WTSINFOEXW has DWORD Level followed by WTSINFOEX_LEVEL1_W (8-byte aligned on x64
+                // because it contains LARGE_INTEGER fields):
+                // x64: Level@0, pad@4, SessionId@8, SessionState@12, SessionFlags@16
+                // x86: Level@0, SessionId@4, SessionState@8, SessionFlags@12
+                int flagsOffset = IntPtr.Size == 8 ? 16 : 12;
+                if (buf == IntPtr.Zero || bytes < flagsOffset + 4) return false;
                 int level = Marshal.ReadInt32(buf, 0);
                 if (level != 1) return false;
-                int sessionFlags = Marshal.ReadInt32(buf, 12);
+                int sessionFlags = Marshal.ReadInt32(buf, flagsOffset);
                 return sessionFlags == WTS_SESSIONSTATE_LOCK;
             } finally {
                 if (buf != IntPtr.Zero) WTSFreeMemory(buf);

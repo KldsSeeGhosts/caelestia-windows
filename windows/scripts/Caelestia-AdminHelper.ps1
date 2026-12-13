@@ -91,6 +91,16 @@ function Get-CaelestiaAdminTask($Folder) {
     }
 }
 
+function Resolve-CaelestiaUserSid([string]$Value) {
+    if (-not $Value) { return '' }
+    if ($Value -match '^S-1-[0-9-]+$') { return $Value }
+    try {
+        return ([Security.Principal.NTAccount]::new($Value).Translate([Security.Principal.SecurityIdentifier]).Value)
+    } catch {
+        return ''
+    }
+}
+
 function Test-CaelestiaAdminTask($Task, [string]$Runtime, [string]$Sid) {
     if (-not $Task) { return $false }
     $xml = [xml]$Task.Xml
@@ -98,9 +108,11 @@ function Test-CaelestiaAdminTask($Task, [string]$Runtime, [string]$Sid) {
     $actions = $xml.Task.Actions
     $action = $actions.Exec
     $triggers = @($xml.Task.Triggers.LogonTrigger)
-    return ($principal.Count -eq 1 -and [string]$principal[0].UserId -ceq $Sid -and
+    $principalSid = if ($principal.Count -eq 1) { Resolve-CaelestiaUserSid ([string]$principal[0].UserId) } else { '' }
+    $triggerSid = if ($triggers.Count -eq 1) { Resolve-CaelestiaUserSid ([string]$triggers[0].UserId) } else { '' }
+    return ($principal.Count -eq 1 -and $principalSid -ceq $Sid -and
         $principal[0].LogonType -ceq 'InteractiveToken' -and $principal[0].RunLevel -ceq 'HighestAvailable' -and
-        $triggers.Count -eq 1 -and [string]$triggers[0].UserId -ceq $Sid -and
+        $triggers.Count -eq 1 -and $triggerSid -ceq $Sid -and
         $actions.ChildNodes.Count -eq 1 -and
         $action.Command -eq [IO.Path]::Combine($Runtime, 'caelestia-admin-helper.exe') -and
         $action.WorkingDirectory -eq $Runtime -and -not $action.Arguments)
