@@ -118,7 +118,8 @@ QtObject {
             description: Tr.tr("Notifications, media, Windows session"),
             category: "shell",
             searchSubPages: [
-                { label: Tr.tr("Notifications"), keywords: Tr.tr("Alerts"), path: [1] }
+                { label: Tr.tr("Notifications"), keywords: Tr.tr("Alerts"), path: [1] },
+                { label: Tr.tr("Admin helper"), keywords: Tr.tr("Elevated sudo approvals grants audit log"), path: [2] }
             ]
         },
         {
