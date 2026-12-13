@@ -167,11 +167,9 @@ test("readiness maps the shell state onto SurfacePolicy readiness keys", () => {
     assert.equal(C.readiness({running: true, shellReady: true, panelsReady: true}).fileManager, "starting");
 });
 
-test("the facade gates Win+E on the backend's live taskbar takeover property", () => {
-    assert.ok(facade.includes("Native.Supervisor?.taskbarTakenOver ?? false"),
-        "WindowsSurfaces uses the Supervisor taskbarTakenOver property exported by the backend");
-    assert.ok(!facade.includes("Native.Supervisor?.takeover"),
-        "WindowsSurfaces does not read a nonexistent generic takeover property");
+test("the facade gates Win+E only on Arke readiness", () => {
+    assert.ok(!facade.includes("Native.Supervisor"),
+        "WindowsSurfaces does not make Win+E depend on taskbar takeover");
     assert.ok(facade.includes("if (!FileManager.arkeReady)"),
         "Win+E readiness still requires the preferred Arke executable");
 });
@@ -242,9 +240,9 @@ test("Win+E routing joins the overlay only for the ready opt-in and switch-back 
     assert.equal(fileManager.onRelease, undefined, "Win+E fires on press like Explorer");
     assert.equal(active.surfaces.find(entry => entry.id === "fileManager").effectiveMode, "caelestia");
 
-    controller.update(Object.assign({policy: {fileManager: "caelestia"}}, READY, {fileManagerReadiness: "takeover-off"}));
+    controller.update(Object.assign({policy: {fileManager: "caelestia"}}, READY, {fileManagerReadiness: "arke-unavailable"}));
     assert.equal(lastSet(hotkeys).binds.some(bind => bind.surface === "fileManager"), false,
-        "without takeover Win+E stays with Windows");
+        "without Arke Win+E stays with Windows");
 
     controller.update(Object.assign({policy: {}}, READY));
     assert.equal(lastSet(hotkeys).binds.some(bind => bind.surface === "fileManager"), false,
@@ -360,7 +358,7 @@ test("the facade is staged, owned by the shell generation and follows Hotkeys re
         assert.match(facade, new RegExp(`${signal}: root\\.schedule\\(\\)`));
     assert.match(facade, /fileManagerReadiness: root\.fileManagerReadiness/);
     assert.match(facade, /FileManager\.arkeReady/);
-    assert.match(facade, /Native\.Supervisor\?\.taskbarTakenOver/);
+    assert.doesNotMatch(facade, /Native\.Supervisor/);
     assert.match(shortcuts, /name: "fileManager"[\s\S]*?onPressed: Paths\.openFolder\(Paths\.home\)/);
     assert.match(facade, /windows\.surfaces = Object\.assign/);
     for (const property of ["running", "shellReady", "panelsReady", "lockActivation"])
