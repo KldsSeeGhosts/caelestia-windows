@@ -41,7 +41,7 @@ class ParallelQmlTests(unittest.TestCase):
         self.output = self.root / "output"
 
     def populate(self, failure=False, jobs=2):
-        self.assertEqual(42, len(INVENTORY))
+        self.assertEqual(43, len(INVENTORY))
         self.assertIn("Test-DashboardMedia", INVENTORY)
         self.assertIn("Test-MediaKeysWiring", INVENTORY)
         self.assertIn("Test-NotificationBannerNote", INVENTORY)
