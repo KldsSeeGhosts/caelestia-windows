@@ -84,6 +84,23 @@ Window {
         const masterFactorStepper = find(page, "tilingMasterFactorStepper");
         const scrollingWidthStepper = find(page, "tilingScrollingColumnWidthStepper");
         const scrollingCenterSelect = find(page, "tilingScrollingCenterSelect");
+        const arkeExecutableRow = find(page, "arkeExecutableRow");
+
+        check(arkeExecutableRow !== null, "arkeExecutableRow present");
+        check(FileManager.validExecutableInput("C:/Tools/Arke/arke.exe"),
+            "the file manager validator accepts a local absolute arke.exe path");
+        for (const invalidExecutable of ["arke.exe", "C:/Tools/Arke/ARKE.EXE", "//server/share/arke.exe"])
+            check(!FileManager.validExecutableInput(invalidExecutable), "the file manager validator rejects non-basic arke.exe paths");
+        arkeExecutableRow.field.text = "arke.exe";
+        check(!arkeExecutableRow.field.valid, "a relative Arke executable path is invalid");
+        arkeExecutableRow.editingFinished(arkeExecutableRow.field.text);
+        check(GlobalConfig.windows?.fileManager?.arkePath === undefined,
+            "a relative Arke executable path is not persisted");
+        arkeExecutableRow.field.text = "  C:/Tools/Arke/arke.exe  ";
+        check(arkeExecutableRow.field.valid, "a valid Arke executable path validates");
+        arkeExecutableRow.editingFinished(arkeExecutableRow.field.text);
+        checkEqual(GlobalConfig.windows?.fileManager?.arkePath, "C:/Tools/Arke/arke.exe",
+            "a valid Arke executable path is trimmed and persisted");
 
         check(enabledToggle !== null, "tilingEnabledToggle present");
         check(modeSelect !== null, "tilingModeSelect present");

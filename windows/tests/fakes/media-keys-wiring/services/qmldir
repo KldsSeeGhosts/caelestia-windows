@@ -1,4 +1,5 @@
 module qs.services
+singleton FileManager 1.0 FileManager.qml
 singleton Audio 1.0 Audio.qml
 AudioService 1.0 AudioService.qml
 singleton Players 1.0 Players.qml

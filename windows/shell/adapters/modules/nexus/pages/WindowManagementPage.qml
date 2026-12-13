@@ -216,6 +216,24 @@ PageBase {
         GlobalConfig.windows = windows;
     }
 
+    function fileManagerPreference(): string {
+        const value = GlobalConfig.windows?.fileManager?.preferred;
+        return typeof value === "string" && value.toLowerCase() === "arke" ? "arke" : "windows";
+    }
+
+    function fileManagerStatusText(): string {
+        const texts = ({
+            "invalid-configured": Tr.tr("The configured Arke executable is not a valid local path"),
+            "missing-configured": Tr.tr("The configured Arke executable was not found"),
+            "not-found": Tr.tr("Arke was not found in its standard per-user, Scoop or system locations")
+        });
+        if (FileManager.detectionState !== "ready")
+            return texts[FileManager.detectionState] || Tr.tr("Checking for Arke");
+        if (!FileManager.permitted)
+            return Tr.tr("Arke was found; process integration is available in the installed shell");
+        return FileManager.detectionSource === "configured" ? Tr.tr("Ready using the configured executable") : Tr.tr("Ready using the detected executable");
+    }
+
     function surfaceModeLabel(mode: string): string {
         if (mode === "caelestia")
             return Tr.tr("Caelestia");
@@ -656,6 +674,51 @@ PageBase {
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }
+        }
+
+        SectionHeader {
+            text: Tr.tr("File manager")
+        }
+
+        SelectRow {
+            first: true
+            label: Tr.tr("Preferred file manager")
+            subtext: Tr.tr("Folder and reveal actions; opening files still uses their applications")
+            menuItems: [MenuItem { text: Tr.tr("Windows Explorer") }, MenuItem { text: "Arke" }]
+            active: root.fileManagerPreference() === "arke" ? menuItems[1] : menuItems[0]
+            onSelected: item => root.setWindowsOption("fileManager", "preferred", item === menuItems[1] ? "arke" : "windows")
+        }
+
+        TextFieldRow {
+            id: arkePathRow
+
+            objectName: "arkeExecutableRow"
+            label: Tr.tr("Arke executable")
+            subtext: Tr.tr("Optional local absolute path for a portable install")
+            errorText: Tr.tr("Use a local absolute path, for example C:\\Tools\\Arke\\arke.exe")
+            value: GlobalConfig.windows?.fileManager?.arkePath ?? ""
+            placeholderText: "C:\\Tools\\Arke\\arke.exe"
+            validate: value => FileManager.validExecutableInput(value)
+            onEditingFinished: value => {
+                if (!arkePathRow.field.valid)
+                    return;
+                root.setWindowsOption("fileManager", "arkePath", value.trim());
+            }
+        }
+
+        InfoRow {
+            label: Tr.tr("Arke status")
+            subtext: Tr.tr("Detection checks fixed install locations only; PATH is never searched")
+            value: root.fileManagerStatusText()
+        }
+
+        RowButton {
+            last: true
+            icon: "settings"
+            text: Tr.tr("Open Arke settings")
+            subtext: Tr.tr("Choose folder and browser integration in Arke. Caelestia does not change Windows associations.")
+            disabled: !FileManager.arkeExecutableReady
+            onClicked: FileManager.openArkeSettings()
         }
     }
 }

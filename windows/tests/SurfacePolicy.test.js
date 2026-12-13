@@ -15,11 +15,11 @@ const P = vm.runInNewContext(
 const shipped = JSON.parse(read("defaults/windows/keybinds.json")).binds;
 const plain = value => JSON.parse(JSON.stringify(value));
 
-const READY = {shell: "running", launcher: "ready", sidebar: "ready", utilities: "ready", session: "ready"};
+const READY = {shell: "running", launcher: "ready", sidebar: "ready", utilities: "ready", session: "ready", fileManager: "ready"};
 const ALL_CAELESTIA = {start: "caelestia", search: "caelestia", notifications: "caelestia",
-    quickSettings: "caelestia", widgets: "off", powerMenu: "caelestia"};
+    quickSettings: "caelestia", widgets: "off", fileManager: "caelestia", powerMenu: "caelestia"};
 const ALL_WINDOWS = {start: "windows", search: "windows", notifications: "windows",
-    quickSettings: "windows", widgets: "windows", powerMenu: "windows"};
+    quickSettings: "windows", widgets: "windows", fileManager: "windows", powerMenu: "windows"};
 
 function run(policy, readiness = READY, userBinds = shipped) {
     return P.resolve({policy, readiness, userBinds, defaultBinds: shipped});
@@ -46,12 +46,12 @@ test("chords normalize aliases and modifier order", () => {
 
 test("fresh defaults keep today's behavior and the shipped table unchanged in effect", () => {
     assert.deepEqual(plain(P.defaultPolicy()), {start: "caelestia", search: "windows",
-        notifications: "caelestia", quickSettings: "windows", widgets: "windows", powerMenu: "windows"});
+        notifications: "caelestia", quickSettings: "windows", widgets: "windows", fileManager: "windows", powerMenu: "windows"});
     const table = effective({});
     assert.deepEqual(on(table, "Super").map(b => [b.name, b.onRelease, b.surface]),
         [["caelestia:launcher", true, "start"]]);
     assert.deepEqual(on(table, "Super+N").map(b => b.name), ["caelestia:sidebar"]);
-    for (const chord of ["Super+S", "Super+Q", "Super+A", "Super+W", "Super+X"])
+    for (const chord of ["Super+S", "Super+Q", "Super+A", "Super+W", "Super+E", "Super+X"])
         assert.equal(on(table, chord).length, 0, `${chord} stays native`);
     // Non-surface defaults are untouched.
     assert.equal(on(table, "Super+Shift+Space").length, 1);
@@ -107,9 +107,35 @@ test("readiness gates each surface separately", () => {
     assert.match(status(result, "notifications").reason, /unavailable/);
     assert.equal(status(result, "quickSettings").effectiveMode, "caelestia");
     assert.equal(status(result, "widgets").effectiveMode, "off");
+    assert.equal(status(result, "fileManager").effectiveMode, "windows");
     assert.deepEqual(plain(result.binds.map(b => b.surface).sort()), ["powerMenu", "quickSettings", "widgets"]);
     assert.match(status(run(ALL_CAELESTIA, {shell: "stopped"}), "widgets").reason, /not running/);
     assert.match(status(run(ALL_CAELESTIA, {shell: "starting"}), "start").reason, /starting/);
+});
+
+test("Win+E file-manager routing is opt-in, readiness-gated and conflict-aware", () => {
+    const active = run({fileManager: "caelestia"}, READY);
+    assert.deepEqual(plain(active.binds.filter(bind => bind.surface === "fileManager")), [{
+        keys: "Super+E",
+        action: "global",
+        name: "caelestia:fileManager",
+        surface: "fileManager",
+        description: "Open the preferred file manager instead of File Explorer"
+    }]);
+    assert.equal(status(active, "fileManager").effectiveMode, "caelestia");
+
+    for (const [value, pattern] of [["takeover-off", /not taking over/], ["arke-unavailable", /Arke is not enabled or available/]]) {
+        const gated = run({fileManager: "caelestia"}, Object.assign({}, READY, {fileManager: value}));
+        assert.equal(gated.binds.some(bind => bind.keys === "Super+E"), false, value);
+        assert.equal(status(gated, "fileManager").effectiveMode, "windows", value);
+        assert.match(status(gated, "fileManager").reason, pattern, value);
+    }
+
+    const user = shipped.concat([{keys: "Win+E", action: "exec", command: "everything.exe", description: "Open Everything"}]);
+    const conflicted = run({fileManager: "caelestia"}, READY, user);
+    assert.equal(conflicted.binds.some(bind => bind.surface === "fileManager"), false);
+    assert.equal(status(conflicted, "fileManager").effectiveMode, "user");
+    assert.match(status(conflicted, "fileManager").collisions[0].message, /Super\+E runs Open Everything/);
 });
 
 test("an explicit user bind wins over the surface policy and explains the collision", () => {

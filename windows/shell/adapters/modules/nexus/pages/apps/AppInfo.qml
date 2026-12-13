@@ -107,6 +107,22 @@ PageBase {
         root.reportElevation(result);
     }
 
+    // Non-packaged Windows catalog entries carry their shortcut path in the
+    // comment. Prefer Arke for selecting it, with the original native action
+    // as the only fallback so failure never suppresses the menu action.
+    function openFileLocation(): void {
+        const entryId = root.app?.id ?? "";
+        if (!entryId || root.actionInfo?.canOpenLocation !== true)
+            return;
+        const fallback = Paths.nativeAppLocationFallback(root.appActions, entryId,
+            Tr.tr("App action unavailable"), Tr.tr("Windows could not open the application location."));
+        const shortcut = typeof root.app?.comment === "string" ? root.app.comment : "";
+        if (shortcut)
+            Paths.revealFileWithFallback(shortcut, fallback);
+        else
+            fallback();
+    }
+
     function runSimpleAction(name, failureText): void {
         const action = root.appActions ? root.appActions[name] : null;
         if (!root.app?.id || typeof action !== "function")
@@ -295,8 +311,8 @@ PageBase {
             visible: root.actionInfo.canOpenLocation === true
             icon: "folder_open"
             text: Tr.tr("Open file location")
-            subtext: Tr.tr("Show the app shortcut or executable in Explorer")
-            onClicked: root.runSimpleAction("openFileLocation", Tr.tr("Windows could not open the application location."))
+            subtext: Tr.tr("Show the app shortcut or executable in its folder")
+            onClicked: root.openFileLocation()
         }
 
         RowButton {

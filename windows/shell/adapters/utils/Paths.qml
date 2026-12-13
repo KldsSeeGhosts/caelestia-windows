@@ -124,13 +124,65 @@ QtObject {
         return probes[folderKey(plan.legacy)] === true ? plan.legacy : plan.known;
     }
     function shortenHome(path: string): string { return path.replace(home, "~"); }
+    function parentPath(path: string): string {
+        const local = path.replace(/\\/g, "/");
+        const slash = local.lastIndexOf("/");
+        if (/^[A-Za-z]:\//.test(local) && slash === 2)
+            return local.slice(0, 3);
+        return slash > 1 ? local.slice(0, slash) : "";
+    }
+
+    // Preferred-manager routing is opt-in. Clear failure uses the caller's Windows behavior.
+    function routeWithFallback(reveal, path, fallback): bool {
+        const local = path.replace(/\\/g, "/");
+        if (!local)
+            return false;
+        const arkeFallback = function() { return fallback(local) === true; };
+        const routed = reveal ? FileManager.revealFile(local, arkeFallback) : FileManager.openFolder(local, arkeFallback);
+        return routed || fallback(local) === true;
+    }
+    function openFolderWithFallback(path: string, fallback: var): bool {
+        return routeWithFallback(false, path, fallback);
+    }
+    function openFolderWithOpener(path: string, opener: var): bool {
+        return openFolderWithFallback(path, folder => opener(FileUrls.fromLocalPath(folder)) === true);
+    }
+    function openFolder(path: string): bool {
+        return openFolderWithOpener(path, url => Qt.openUrlExternally(url));
+    }
+    function revealFileWithFallback(path: string, fallback: var): bool {
+        return routeWithFallback(true, path, fallback);
+    }
+    function revealFileWithOpener(path: string, opener: var): bool {
+        return revealFileWithFallback(path, file => {
+            const folder = parentPath(file);
+            return folder ? opener(FileUrls.fromLocalPath(folder)) === true : false;
+        });
+    }
+    function revealFile(path: string): bool {
+        return revealFileWithOpener(path, url => Qt.openUrlExternally(url));
+    }
+
+    function nativeAppLocationFallback(actions, entryId, title, failureText): var {
+        return function() {
+            let accepted = false;
+            try {
+                accepted = actions && typeof actions.openFileLocation === "function" && actions.openFileLocation(String(entryId || "")) === true;
+            } catch (error) {
+                accepted = false;
+            }
+            if (!accepted)
+                Toaster.toast(String(title || ""), String(failureText || ""), "error", Toast.Warning);
+            return accepted;
+        };
+    }
+
     // Use Windows default applications, not upstream's mpv/thunar commands.
     function openRecording(path: string): bool {
         return Qt.openUrlExternally(absolutePath(path));
     }
     function revealRecording(path: string): bool {
-        const local = path.replace(/\\/g, "/");
-        return Qt.openUrlExternally(absolutePath(local.slice(0, local.lastIndexOf("/"))));
+        return revealFile(path);
     }
     function deleteRecording(path: string): bool {
         // The list shows every .mp4 in the output folder (upstream); only delete

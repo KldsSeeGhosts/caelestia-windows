@@ -13,16 +13,6 @@ QtObject {
     property var page: null
 
     readonly property NexusState nState: NexusState {}
-    readonly property Component entryComponent: Component {
-        QtObject {
-            property string id
-            property string name
-            property string comment
-            property string execString
-            property var command: []
-            property string icon
-        }
-    }
     property var terminalEntry: null
     readonly property Window host: Window {
         width: 560
@@ -74,6 +64,7 @@ QtObject {
         property int runAsAdminCalls: 0
         property int launches: 0
         property int openPropertiesCalls: 0
+        property int openLocationCalls: 0
         property string lastEntryId: ""
         property var lastSpec: null
 
@@ -102,11 +93,21 @@ QtObject {
             lastEntryId = appId;
             return true;
         }
+
+        function openFileLocation(appId): bool {
+            openLocationCalls++;
+            lastEntryId = appId;
+            return true;
+        }
     }
 
     readonly property FakeCatalog catalog: FakeCatalog {}
     readonly property FakeStore store: FakeStore {}
     readonly property FakeActions actions: FakeActions {}
+
+    function createEntry(values): var {
+        return values;
+    }
 
     function check(value, message): void {
         assertions++;
@@ -135,7 +136,7 @@ QtObject {
     function setup(): void {
         try {
             // Inline sudo needs a shell entry; it opens that shell, not a guess.
-            terminalEntry = entryComponent.createObject(test, {
+            terminalEntry = createEntry({
                 id: "powershell-7",
                 name: "PowerShell 7",
                 comment: "Shell",
@@ -197,6 +198,17 @@ QtObject {
                 "launch-disabled inline sudo does not reach Windows");
             check(actions.openPropertiesCalls === propertyCalls + 1,
                 "launch-disabled Properties still opens through Windows");
+            const locationCalls = actions.openLocationCalls;
+            page.openFileLocation();
+            check(actions.openLocationCalls === locationCalls + 1,
+                "Open file location uses the shared Windows fallback callback");
+            check(actions.lastEntryId === terminalEntry.id,
+                "Open file location keeps the selected app id after callback consolidation");
+            page.app = Object.assign({}, terminalEntry, { comment: "" });
+            page.openFileLocation();
+            check(actions.openLocationCalls === locationCalls + 2 && actions.lastEntryId === terminalEntry.id,
+                "An empty shortcut comment still makes one native location call");
+            page.app = terminalEntry;
 
             Apps.launchEnabledOverride = true;
             check(run.visible === true && admin.visible === true && inline.visible === true,
@@ -234,7 +246,7 @@ QtObject {
 
             // Windows Terminal names no shell: no inline action, and the
             // separate elevated window keeps the selected entry.
-            const wt = entryComponent.createObject(test, {
+            const wt = createEntry({
                 id: "windows-terminal", name: "Windows Terminal", execString: "wt.exe", command: ["wt.exe"]
             });
             catalog.applications = ({ values: [terminalEntry, wt] });
