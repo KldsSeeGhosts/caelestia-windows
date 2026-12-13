@@ -10,6 +10,7 @@ param(
     [switch]$InstallPrerequisites,
     [switch]$NonInteractive,
     [switch]$WithArke,
+    [switch]$OfferArke,
     # Optional Python/CLI downloads are not part of the basic shell install.
     [switch]$PrepareSchemeRuntime,
     # Obtain this digest from trusted release metadata, not the extracted ZIP.
@@ -1161,7 +1162,8 @@ function Set-ReleaseArkePreference([string]$Profile, [string]$Defaults) {
     } finally { [IO.File]::Delete($temp) }
 }
 
-function Install-ReleaseArke([string]$Profile, [string]$Defaults, [switch]$Consent, [switch]$Unattended) {
+function Install-ReleaseArke([string]$Profile, [string]$Defaults, [switch]$Consent, [switch]$Offer, [switch]$Unattended) {
+    if (-not $Consent -and -not $Offer) { return }
     if (-not $Consent -and ($Unattended -or -not [Environment]::UserInteractive -or
         [Console]::IsInputRedirected -or [Environment]::GetCommandLineArgs() -match '^-NonI(?:nteractive)?$')) { return }
     $temporary = $null
@@ -1207,7 +1209,7 @@ function Install-ReleaseArke([string]$Profile, [string]$Defaults, [switch]$Conse
 $BundleRoot = Assert-ReleaseDirectory $BundleRoot
 $powerShell7Minimum = $null
 if ($DeployProtected -and ($VerifyOnly -or -not $ExpectedManifestSha256 -or -not $PSBoundParameters.ContainsKey('Prefix') -or
-    -not $ProfileRoot -or $Restart -or $Autostart -or $DesktopShortcut -or $InstallPrerequisites -or $PrepareSchemeRuntime -or $WithArke)) {
+    -not $ProfileRoot -or $Restart -or $Autostart -or $DesktopShortcut -or $InstallPrerequisites -or $PrepareSchemeRuntime -or $WithArke -or $OfferArke)) {
     throw '-DeployProtected requires a trusted -ExpectedManifestSha256, explicit -Prefix and -ProfileRoot, and no launch, prerequisite, integration or scheme actions.'
 }
 $verified = Test-ReleaseBundle $BundleRoot $ExpectedManifestSha256
@@ -1320,7 +1322,7 @@ try {
         if (-not $scheme.available) { Write-Warning 'Optional scheme runtime unavailable; the shell will use its fixed palette.' }
     }
     $runtime = Install-CaelestiaVersion $Prefix $payload -Restart:$Restart -Autostart:$Autostart -NoIntegration:$NoIntegration
-    Install-ReleaseArke $ProfileRoot (Join-Path $payloadSource 'defaults\windows.json') -Consent:$WithArke -Unattended:$NonInteractive
+    Install-ReleaseArke $ProfileRoot (Join-Path $payloadSource 'defaults\windows.json') -Consent:$WithArke -Offer:$OfferArke -Unattended:$NonInteractive
     Remove-CaelestiaSchemeGenerations $Prefix $ProfileRoot
     $installed = Read-CaelestiaInstall $Prefix
     if (-not $NoIntegration) {

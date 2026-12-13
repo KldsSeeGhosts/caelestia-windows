@@ -7,7 +7,7 @@ rem After the bundle passes, the verifier locates or installs the verified x64
 rem pwsh itself. Never run the first existing pwsh.exe: it may be a shim, a
 rem symlink or an unsupported architecture.
 set "CaelestiaPwsh=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
-"%CaelestiaPwsh%" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install-CaelestiaRelease.ps1" %*
+"%CaelestiaPwsh%" -NoLogo -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install-CaelestiaRelease.ps1" -OfferArke %*
 set "CaelestiaExit=%ERRORLEVEL%"
 if not "%CaelestiaExit%"=="0" echo Caelestia installation failed. See the error above and INSTALL-RELEASE.md.
 set "CaelestiaNoPause="
