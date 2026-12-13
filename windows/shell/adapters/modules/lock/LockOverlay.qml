@@ -38,6 +38,7 @@ Variants {
 
             anchors.fill: parent
             inputOwner: window.inputOwner
+            screen: modelData
         }
 
         Timer {

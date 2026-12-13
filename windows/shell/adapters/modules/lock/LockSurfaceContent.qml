@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import Quickshell
 import M3Shapes
 import Caelestia.Config
+import Caelestia.Multimedia
 import qs.components
 import qs.components.controls
 import qs.components.effects
@@ -19,6 +20,7 @@ Item {
     id: root
 
     required property bool inputOwner
+    required property ShellScreen screen
 
     function focusPassword(): void {
         if (inputOwner)
@@ -37,8 +39,10 @@ Item {
             autoPaddingEnabled: false
         }
 
-        WallpaperImpl {
+        Visual {
             anchors.fill: parent
+            source: Wallpapers.currentForScreen(root.screen)
+            playing: false
         }
     }
 
