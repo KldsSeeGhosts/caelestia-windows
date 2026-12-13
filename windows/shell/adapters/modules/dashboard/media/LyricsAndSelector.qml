@@ -12,9 +12,8 @@ import qs.services
 
 // Windows port of modules/dashboard/media/LyricsAndSelector.qml. It keeps the
 // upstream column: a header row, a section filling the middle and the tonal
-// player SplitButton at the bottom. Windows has no lyrics provider, so the
-// middle section shows the session data GSMTC does report for the active
-// player instead of a lyric list.
+// player SplitButton at the bottom. Session details remain the default until
+// the user pastes timed lyrics for this track.
 //
 // Windows differences:
 // - The selector menu shows at most maxMenuItems sessions, a window around the
@@ -32,6 +31,10 @@ Item {
     readonly property var players: Players.list
     readonly property var activePlayer: Players.active
     readonly property int activeIndex: activePlayer ? players.indexOf(activePlayer) : -1
+    readonly property bool hasLyrics: Players.lyricLines.length > 0
+    readonly property var track: Players.lyricTrack
+    property bool editing: false
+    onTrackChanged: editing = false
 
     readonly property int maxMenuItems: 5
     readonly property int menuStart: {
@@ -97,13 +100,13 @@ Item {
 
             MaterialIcon {
                 Layout.topMargin: Math.round(fontInfo.pointSize * 0.12)
-                text: "graphic_eq"
+                text: root.hasLyrics || root.editing ? "lyrics" : "graphic_eq"
                 fontStyle: Tokens.font.icon.medium
             }
 
             StyledText {
                 Layout.fillWidth: true
-                text: Tr.trCtx("Session", "active media session")
+                text: root.hasLyrics || root.editing ? Tr.tr("Lyrics") : Tr.trCtx("Session", "active media session")
                 font: Tokens.font.title.medium
                 elide: Text.ElideRight
             }
@@ -135,8 +138,91 @@ Item {
             }
         }
 
+        Loader {
+            objectName: "mediaLyricsEditor"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            active: root.editing
+            visible: active
+            sourceComponent: ColumnLayout {
+                id: editor
+                property bool invalid: false
+                StyledText {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    text: editor.invalid ? Tr.tr("No timed lines found. Try [00:12.34]Words")
+                                         : Tr.tr("Paste LRC text for this track only")
+                    font: Tokens.font.label.medium
+                }
+                TextEdit {
+                    id: draft
+                    objectName: "mediaLyricsDraft"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: 0
+                    Layout.preferredHeight: 0
+                    clip: true
+                    textFormat: TextEdit.PlainText
+                    color: Colours.palette.m3onSurface
+                    font: Tokens.font.body.medium
+                    selectByMouse: true
+                    Accessible.name: Tr.tr("Timed lyrics")
+                    Component.onCompleted: forceActiveFocus()
+                }
+                RowLayout {
+                    TextButton {
+                        objectName: "mediaLyricsApply"
+                        text: Tr.tr("Apply")
+                        onClicked: {
+                            if (Players.attachLyrics(root.track, draft.text))
+                                root.editing = false;
+                            else
+                                editor.invalid = true;
+                        }
+                    }
+                    TextButton {
+                        type: TextButton.Text
+                        text: Tr.tr("Cancel")
+                        onClicked: root.editing = false
+                    }
+                }
+            }
+        }
+
+        ListView {
+            id: lyrics
+            objectName: "mediaLyrics"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: root.hasLyrics
+            clip: true
+            model: Players.lyricLines
+            spacing: Tokens.spacing.small
+            preferredHighlightBegin: height * 0.35
+            preferredHighlightEnd: height * 0.65
+            highlightRangeMode: ListView.ApplyRange
+            highlightMoveDuration: 160
+            highlightMoveVelocity: -1
+            interactive: false
+            // Details already refreshes positionChanged while playing.
+            currentIndex: Players.lyricIndex(root.activePlayer?.position ?? -1)
+            onCurrentIndexChanged: if (currentIndex < 0) positionViewAtBeginning()
+            delegate: StyledText {
+                required property var modelData
+                width: lyrics.width
+                textFormat: Text.PlainText
+                text: modelData.text
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                font: Tokens.font.body.medium
+                color: ListView.isCurrentItem ? Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
+            }
+        }
+
         ColumnLayout {
             objectName: "mediaSessionInfo"
+            visible: !root.hasLyrics && !root.editing
 
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -167,6 +253,20 @@ Item {
 
             Item {
                 Layout.fillHeight: true
+            }
+        }
+
+        TextButton {
+            objectName: "mediaLyricsToggle"
+            Layout.alignment: Qt.AlignHCenter
+            visible: !!root.track && !root.editing
+            type: TextButton.Text
+            text: root.hasLyrics ? Tr.tr("Clear lyrics") : Tr.tr("Add local lyrics")
+            onClicked: {
+                if (root.hasLyrics)
+                    Players.lyricLines = [];
+                else
+                    root.editing = true;
             }
         }
 

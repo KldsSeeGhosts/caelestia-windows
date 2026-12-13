@@ -54,6 +54,7 @@ try {
         'windows/services/tiling/NativeTilingBackend.qml',
         'windows/services/tiling/Tiling.qml',
         'windows/shell/adapters/modules/nexus/pages/WindowManagementPage.qml',
+        'windows/shell/adapters/modules/nexus/pages/TilingRuleEditor.qml',
         'windows/shell/adapters/modules/nexus/pages/ElevatedHelperLogic.js'
     )
     $stagedSources = @()
@@ -488,6 +489,7 @@ ConnectedRect {
     Write-Text 'imports/qs/modules/nexus/pages/qmldir' @"
 module qs.modules.nexus.pages
 WindowManagementPage 1.0 WindowManagementPage.qml
+TilingRuleEditor 1.0 TilingRuleEditor.qml
 "@
 
     $info = New-Object Diagnostics.ProcessStartInfo

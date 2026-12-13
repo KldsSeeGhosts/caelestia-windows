@@ -365,21 +365,29 @@ PageBase {
             onOptionSelected: value => root.setWindowsOption("tiling", "scrollingCenter", value)
         }
 
-        InfoRow {
-            label: Tr.tr("Tiling list")
-            subtext: Tr.tr("Edit windows.tiling.include in shell.json")
-            value: {
-                const include = GlobalConfig.windows?.tiling?.include;
-                // A QVariantList from GlobalConfig fails Array.isArray, so copy it first.
-                return typeof include === "string" ? include.split(";").filter(s => s.trim()).length : Array.from(include ?? []).length;
-            }
-        }
-
         ToggleRow {
             last: true
             text: Tr.tr("Colour borders by focus")
             checked: root.borderColours
             onToggled: root.setWindowsOption("tiling", "borderColours", checked)
+        }
+
+        SectionHeader {
+            text: Tr.tr("Application rules")
+        }
+
+        TilingRuleEditor {
+            first: true
+            ruleKey: "include"
+            settings: root.tilingConfig
+            onSaved: value => root.setWindowsOption("tiling", ruleKey, value)
+        }
+
+        TilingRuleEditor {
+            last: true
+            ruleKey: "exclude"
+            settings: root.tilingConfig
+            onSaved: value => root.setWindowsOption("tiling", ruleKey, value)
         }
 
         // Tiling shortcut preset. The toggle saves the activation choice in
