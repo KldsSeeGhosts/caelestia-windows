@@ -1057,6 +1057,39 @@ Do **not** enable Caelestia's tiler while another tiling window manager (Komoreb
 
 ---
 
+## Admin helper (opt-in scoped approvals)
+
+The Caelestia admin helper is an optional per-user elevated service (`caelestia-admin-helper.exe`) paired with the `caelestia-admin.exe` CLI. It lets AI agents and local scripts run elevated PowerShell 7 commands with a Caelestia-styled approval card and optional 15-minute per-app grants instead of a Windows UAC prompt on every command.
+
+- **Off by default.** Turn it on or off in **Nexus > Services > Admin helper**. Enabling it registers the per-user scheduled task `CaelestiaWindowsAdminHelper` (`RunLevel: Highest`, logon trigger), which costs one UAC prompt. Disabling it removes the task and stops the helper.
+- **No shell dependency.** Neither the shell nor the supervisor depends on the helper. If it is disabled, missing, or stopped, the rest of Caelestia works normally.
+- **Approval card.** When an app requests elevation, the elevated helper shows a topmost Caelestia card on the primary monitor displaying the exact command, working directory, requester app (name, path, PID), and parent chain down to `caelestia-admin.exe`.
+  - **Allow once** runs that single command.
+  - **Allow \<app\> for 15 min** grants only that requester identity (`PID + process creation time + image path`) for 15 minutes and ends early if that process exits.
+  - **Deny** rejects the request.
+  - Enter never approves, Escape denies, clicks are ignored for 500 ms after the card appears, and unanswered requests time out and deny after 60 seconds.
+- **Locked sessions.** While the Caelestia lock screen, Windows lock, or secure desktop is active, every request is automatically denied and nothing is queued.
+- **Revoking grants and audit log.** View active grants, revoke any grant immediately, and inspect recent requests in **Nexus > Services > Admin helper**, or run `caelestia-admin --status` and `caelestia-admin --revoke`. One JSON line per request is appended to `%LOCALAPPDATA%\caelestia-windows\logs\admin-helper.jsonl` without logging command output.
+- **For AI agents:** See [Admin helper agent note](ADMIN-HELPER-AGENTS.md) for CLI invocation details.
+
+### Threat model
+
+What it protects against:
+
+- **Normal-integrity processes clicking the approval:** the approval window is owned by the high-integrity helper, so Windows UIPI blocks synthetic input from normal-integrity processes.
+- **Remote and other-user pipe clients:** the named pipe DACL grants access only to the owner's SID and `SYSTEM`, and sets `PIPE_REJECT_REMOTE_CLIENTS`.
+- **Other programs riding on a grant by accident:** grants are scoped to the resolved requester identity (`PID + process creation time + image path`), so a reused PID or another running app does not inherit an active grant.
+- **Silent elevation:** there is no "always allow" and no global window; every grant starts with a human click.
+
+Residual risks and limits:
+
+- **Parent-process spoofing:** on Windows, a same-user process can fake its parent with `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`. Requester scoping therefore stops honest mistakes, not determined same-user malware.
+- **Same-user process injection:** same-user malware can also inject code into an approved requester while its 15-minute grant is active.
+- **Full elevated power:** an approved command runs with an administrator token and can do anything an elevated process can do.
+- **Comparison with Linux `sudo`, Windows `sudo`, and UAC:** the grant is effectively as strong as Linux `sudo`'s timestamp cache. Windows `sudo` prompts through UAC on every command, while Caelestia's helper keeps UAC enabled for the system and replaces per-command UAC prompts with timed per-app grants. Microsoft does not treat UAC as a security boundary for administrator accounts.
+
+---
+
 ## Credits and licenses
 
 The interface comes from Caelestia Shell and m3shapes. Windows platform support
