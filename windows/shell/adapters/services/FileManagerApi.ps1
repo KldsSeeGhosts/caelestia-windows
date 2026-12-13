@@ -6,6 +6,13 @@ $temp = [IO.Path]::GetTempPath()
 $utf8 = New-Object System.Text.UTF8Encoding($false, $true)
 $resultPath = [Environment]::GetEnvironmentVariable('CAELESTIA_ARKE_RESULT')
 $requestId = [Environment]::GetEnvironmentVariable('CAELESTIA_ARKE_ID')
+function Trace-Fixture([string]$Event) {
+    if (!$env:ARKE_FAKE_BROKER_LOG) { return }
+    try {
+        [IO.File]::AppendAllText($env:ARKE_FAKE_BROKER_LOG, "$([DateTime]::UtcNow.ToString('o')) $Event $resultPath`n")
+    } catch { }
+}
+Trace-Fixture 'started'
 function Write-Result([hashtable]$Result) {
     if ([string]::IsNullOrEmpty($resultPath)) { return }
     $Result.v = 1
@@ -16,7 +23,8 @@ function Write-Result([hashtable]$Result) {
         if ($parent) { [IO.Directory]::CreateDirectory($parent) | Out-Null }
         [IO.File]::WriteAllText($temporary, (ConvertTo-Json $Result -Compress -Depth 4), $utf8)
         Move-Item -LiteralPath $temporary -Destination $resultPath -Force
-    } catch { }
+        Trace-Fixture 'published'
+    } catch { Trace-Fixture "write failed: $($_.Exception.Message)" }
 }
 $executable = [Environment]::GetEnvironmentVariable('CAELESTIA_ARKE_EXE')
 $payload = [Environment]::GetEnvironmentVariable('CAELESTIA_ARKE_PAYLOAD')

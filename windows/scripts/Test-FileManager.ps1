@@ -9,6 +9,8 @@ $root = Join-Path $tempRoot ('caelestia-file-manager-fixture-' + [guid]::NewGuid
 New-Item -ItemType Directory -Path $root | Out-Null
 $ownedStage = Enter-QmlSharedStage
 $residentProcess = $null
+$brokerLog = Join-Path $root 'broker.log'
+$result = $null
 try {
     # A space- and Unicode-bearing executable path proves direct process launch.
     # The fake implements only Arke's one-shot stdin/stdout protocol.
@@ -82,6 +84,7 @@ public static class FakeArke {
         -Environment @{
             CAELESTIA_SHELL_LIVE = '1'
             ARKE_FAKE_LOG = $log
+            ARKE_FAKE_BROKER_LOG = $brokerLog
             ARKE_FAKE_COMMAND_LINE_LOG = $commandLineLog
             ARKE_FAKE_SURVIVAL = $survival
             ARKE_FAKE_RESIDENT_PID = $residentPid
@@ -107,6 +110,17 @@ public static class FakeArke {
         if ($line -cne '2:--api|-') { throw "Fake Arke was not launched with exactly '--api -': $line" }
         if ($line -match 'Work Dir|snowman|marker|server\\share') { throw "A target path appeared on the fake Arke command line: $line" }
     }
+} catch {
+    if ($result) {
+        Select-String -LiteralPath $result.stdout,$result.stderr -SimpleMatch 'ARKE_EXPECTED_RESULT' |
+            ForEach-Object { Write-Host $_.Line }
+    }
+    if (Test-Path -LiteralPath $brokerLog) {
+        Write-Host ([IO.File]::ReadAllText($brokerLog))
+    } else {
+        Write-Host 'No broker startup recorded.'
+    }
+    throw
 } finally {
     if ($null -ne $residentProcess) {
         try {

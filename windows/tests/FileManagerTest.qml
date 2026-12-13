@@ -13,6 +13,13 @@ ShellRoot {
     property string fakeArkePath: ""
     property var fallbackCalls: []
     property var waitState: null
+    Connections {
+        target: FileManager
+        function onActiveEntryChanged(): void {
+            if (FileManager.activeEntry)
+                console.log("ARKE_EXPECTED_RESULT " + new Date().toISOString() + " " + FileManager.activeEntry.resultFile);
+        }
+    }
     Timer {
         id: driver
         interval: 10
