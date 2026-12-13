@@ -11,8 +11,8 @@ namespace caelestia::shell::windows {
 
 // Native boundary for the opt-in in-session lock. The object verifies the
 // current local account without putting the password on a command line,
-// owns the lock-time keyboard capture, writes the supervisor recovery
-// record before changing the Task Manager policy, and forwards Windows
+// owns the lock-time keyboard capture, writes the supervisor crash marker,
+// exposes fail-closed process and foreground probes, and forwards Windows
 // session-unlock notifications.
 class WindowsSessionLock : public QObject {
 	Q_OBJECT
@@ -37,15 +37,19 @@ public:
 	// request can fall back to Windows' real lock.
 	Q_INVOKABLE bool lockWorkstation();
 
-	// Writes the exact prior policy into recoveryPath before setting
-	// DisableTaskMgr=1, then installs session observation and input capture.
-	// A partial start is rolled back; the overlay must not start without its
-	// fail-closed record.
+	// Writes the supervisor crash marker, then installs session observation
+	// and input capture. A partial start is rolled back; the overlay must not
+	// start without its fail-closed record.
 	Q_INVOKABLE bool beginLock(const QString& recoveryPath);
 
-	// Removes input capture, restores the exact registry value recorded by
-	// beginLock (deleting it when it was absent), then removes recoveryPath.
+	// Removes recoveryPath, input capture and session observation. A marker
+	// removal failure keeps the lock contract active.
 	Q_INVOKABLE bool endLock(const QString& recoveryPath);
+
+	// Process and foreground probes used only while the overlay is active.
+	// Process-scan failure is conservative and reports a Task Manager hit.
+	Q_INVOKABLE bool taskManagerRunning();
+	Q_INVOKABLE bool foregroundOwned();
 
 	// Starts one asynchronous LogonUserW verification. False means another
 	// verification is already running; no result is emitted for this call.

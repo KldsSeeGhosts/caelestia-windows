@@ -6,9 +6,10 @@ import Caelestia.Config
 import Caelestia.Windows
 
 // Production boundary for the opt-in in-session lock. All native effects are
-// confined here and in WindowsSessionLock: registry preparation, low-level
-// input capture, password verification, session-unlock observation and the
-// LockWorkStation fallback. LockScreenService remains a pure state machine.
+// confined here and in WindowsSessionLock: crash-marker preparation, low-level
+// input capture, password verification, fail-closed probes, session-unlock
+// observation and the LockWorkStation fallback. LockScreenService remains a
+// pure state machine.
 Singleton {
     id: root
 
@@ -77,6 +78,14 @@ Singleton {
 
         function lockWorkstation(): bool {
             return WindowsSessionLock.lockWorkstation();
+        }
+
+        function taskManagerRunning(): bool {
+            return WindowsSessionLock.taskManagerRunning();
+        }
+
+        function foregroundOwned(): bool {
+            return WindowsSessionLock.foregroundOwned();
         }
     }
 

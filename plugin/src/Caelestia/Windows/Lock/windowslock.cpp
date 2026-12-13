@@ -19,13 +19,12 @@
 #include <lm.h>
 #define SECURITY_WIN32
 #include <security.h>
+#include <tlhelp32.h>
 #include <wtsapi32.h>
 
 namespace caelestia::shell::windows {
 namespace {
 
-constexpr wchar_t kPolicySubkey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Policies\\System";
-constexpr wchar_t kPolicyValue[] = L"DisableTaskMgr";
 constexpr wchar_t kSessionWindowClass[] = L"CaelestiaWindowsSessionLockListener";
 
 std::atomic<bool> g_lockInputCapture {false};
@@ -35,42 +34,6 @@ struct AccountInfo {
 	QString userName;
 	QString displayName;
 };
-
-struct RecordedPolicyValue {
-	bool present = false;
-	DWORD type = REG_DWORD;
-	std::vector<BYTE> data;
-};
-
-QString hexEncode(const std::vector<BYTE>& bytes) {
-	static constexpr char digits[] = "0123456789abcdef";
-	QString result;
-	result.reserve(static_cast<qsizetype>(bytes.size() * 2));
-	for (const BYTE byte : bytes) {
-		result.append(QLatin1Char(digits[(byte >> 4) & 0xf]));
-		result.append(QLatin1Char(digits[byte & 0xf]));
-	}
-	return result;
-}
-
-bool hexDecode(const QString& hex, std::vector<BYTE>* out) {
-	if ((hex.size() % 2) != 0) return false;
-	auto value = [](QChar c) -> int {
-		if (c >= QLatin1Char('0') && c <= QLatin1Char('9')) return c.unicode() - u'0';
-		if (c >= QLatin1Char('a') && c <= QLatin1Char('f')) return c.unicode() - u'a' + 10;
-		if (c >= QLatin1Char('A') && c <= QLatin1Char('F')) return c.unicode() - u'A' + 10;
-		return -1;
-	};
-	out->clear();
-	out->reserve(static_cast<size_t>(hex.size() / 2));
-	for (qsizetype index = 0; index < hex.size(); index += 2) {
-		const int high = value(hex[index]);
-		const int low = value(hex[index + 1]);
-		if (high < 0 || low < 0) return false;
-		out->push_back(static_cast<BYTE>((high << 4) | low));
-	}
-	return true;
-}
 
 AccountInfo queryCurrentAccount() {
 	AccountInfo result;
@@ -119,60 +82,10 @@ AccountInfo queryCurrentAccount() {
 	return result;
 }
 
-bool readRecordedPolicyValue(RecordedPolicyValue* recorded) {
-	HKEY key = nullptr;
-	LSTATUS status = RegOpenKeyExW(HKEY_CURRENT_USER, kPolicySubkey, 0, KEY_QUERY_VALUE, &key);
-	if (status == ERROR_FILE_NOT_FOUND) {
-		recorded->present = false;
-		return true;
-	}
-	if (status != ERROR_SUCCESS) {
-		qWarning() << "WindowsSessionLock: unable to open the Task Manager policy key for reading" << status;
-		return false;
-	}
-
-	DWORD type = 0;
-	DWORD size = 0;
-	status = RegQueryValueExW(key, kPolicyValue, nullptr, &type, nullptr, &size);
-	if (status == ERROR_FILE_NOT_FOUND) {
-		recorded->present = false;
-		RegCloseKey(key);
-		return true;
-	}
-	if (status != ERROR_SUCCESS && status != ERROR_MORE_DATA) {
-		qWarning() << "WindowsSessionLock: unable to query the Task Manager policy" << status;
-		RegCloseKey(key);
-		return false;
-	}
-
-	recorded->present = true;
-	recorded->type = type;
-	recorded->data.resize(size);
-	if (size != 0) {
-		DWORD actualType = type;
-		DWORD actualSize = size;
-		status = RegQueryValueExW(key, kPolicyValue, nullptr, &actualType, recorded->data.data(), &actualSize);
-		if (status != ERROR_SUCCESS || actualType != type) {
-			qWarning() << "WindowsSessionLock: unable to read the Task Manager policy bytes" << status;
-			RegCloseKey(key);
-			return false;
-		}
-		recorded->data.resize(actualSize);
-	}
-	RegCloseKey(key);
-	return true;
-}
-
-QByteArray recoveryJson(const RecordedPolicyValue& recorded) {
-	QJsonObject policy;
-	policy.insert(QStringLiteral("present"), recorded.present);
-	policy.insert(QStringLiteral("type"), static_cast<int>(recorded.type));
-	policy.insert(QStringLiteral("data"), hexEncode(recorded.data));
-
+QByteArray recoveryJson() {
 	QJsonObject root;
-	root.insert(QStringLiteral("version"), 1);
+	root.insert(QStringLiteral("version"), 2);
 	root.insert(QStringLiteral("locked"), true);
-	root.insert(QStringLiteral("taskManager"), policy);
 	return QJsonDocument(root).toJson(QJsonDocument::Compact);
 }
 
@@ -213,107 +126,11 @@ bool writeAtomicFile(const QString& path, const QByteArray& bytes) {
 	return true;
 }
 
-bool parseRecoveryJson(const QByteArray& bytes, RecordedPolicyValue* recorded) {
-	QJsonParseError parseError {};
-	const QJsonDocument document = QJsonDocument::fromJson(bytes, &parseError);
-	if (parseError.error != QJsonParseError::NoError || !document.isObject()) return false;
-	const QJsonObject root = document.object();
-	if (root.value(QStringLiteral("version")).toInt() != 1) return false;
-	const QJsonObject policy = root.value(QStringLiteral("taskManager")).toObject();
-	if (!policy.contains(QStringLiteral("present")) || !policy.contains(QStringLiteral("type"))
-	    || !policy.contains(QStringLiteral("data"))) {
-		return false;
-	}
-
-	recorded->present = policy.value(QStringLiteral("present")).toBool(false);
-	const int type = policy.value(QStringLiteral("type")).toInt(-1);
-	if (type < 0) return false;
-	recorded->type = static_cast<DWORD>(type);
-	return hexDecode(policy.value(QStringLiteral("data")).toString(), &recorded->data);
-}
-
-bool readRecoveryFile(const QString& path, RecordedPolicyValue* recorded, bool* exists) {
-	*exists = false;
-	QFile file(path);
-	if (!file.exists()) return true;
-	*exists = true;
-	if (!file.open(QIODevice::ReadOnly)) {
-		qWarning() << "WindowsSessionLock: unable to read the lock recovery file" << file.errorString();
-		return false;
-	}
-	if (!parseRecoveryJson(file.readAll(), recorded)) {
-		qWarning() << "WindowsSessionLock: the lock recovery file is malformed";
-		return false;
-	}
-	return true;
-}
-
-bool restoreRecordedPolicyValue(const RecordedPolicyValue& recorded) {
-	if (!recorded.present) {
-		HKEY key = nullptr;
-		LSTATUS status = RegOpenKeyExW(HKEY_CURRENT_USER, kPolicySubkey, 0, KEY_SET_VALUE, &key);
-		if (status == ERROR_FILE_NOT_FOUND) return true;
-		if (status != ERROR_SUCCESS) {
-			qWarning() << "WindowsSessionLock: unable to open the Task Manager policy key for deletion" << status;
-			return false;
-		}
-		status = RegDeleteValueW(key, kPolicyValue);
-		RegCloseKey(key);
-		if (status != ERROR_SUCCESS && status != ERROR_FILE_NOT_FOUND) {
-			qWarning() << "WindowsSessionLock: unable to delete the Task Manager policy" << status;
-			return false;
-		}
-		return true;
-	}
-
-	HKEY key = nullptr;
-	LSTATUS status = RegOpenKeyExW(HKEY_CURRENT_USER, kPolicySubkey, 0, KEY_SET_VALUE, &key);
-	if (status == ERROR_FILE_NOT_FOUND) {
-		status = RegCreateKeyExW(HKEY_CURRENT_USER, kPolicySubkey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr);
-	}
-	if (status != ERROR_SUCCESS) {
-		qWarning() << "WindowsSessionLock: unable to open the Task Manager policy key for restore" << status;
-		return false;
-	}
-	status = RegSetValueExW(key, kPolicyValue, 0, recorded.type,
-	    recorded.data.empty() ? nullptr : recorded.data.data(), static_cast<DWORD>(recorded.data.size()));
-	RegCloseKey(key);
-	if (status != ERROR_SUCCESS) {
-		qWarning() << "WindowsSessionLock: unable to restore the Task Manager policy" << status;
-		return false;
-	}
-	return true;
-}
-
-bool disableTaskManager() {
-	HKEY key = nullptr;
-	LSTATUS status = RegCreateKeyExW(HKEY_CURRENT_USER, kPolicySubkey, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr);
-	if (status != ERROR_SUCCESS) {
-		qWarning() << "WindowsSessionLock: unable to open the Task Manager policy key" << status;
-		return false;
-	}
-	const DWORD disabled = 1;
-	status = RegSetValueExW(key, kPolicyValue, 0, REG_DWORD, reinterpret_cast<const BYTE*>(&disabled), sizeof(disabled));
-	RegCloseKey(key);
-	if (status != ERROR_SUCCESS) {
-		qWarning() << "WindowsSessionLock: unable to set the Task Manager policy" << status;
-		return false;
-	}
-	return true;
-}
-
-bool restorePolicyFromFile(const QString& path) {
-	RecordedPolicyValue recorded;
-	bool exists = false;
-	if (!readRecoveryFile(path, &recorded, &exists)) return false;
-	if (!exists) return true;
-	return restoreRecordedPolicyValue(recorded);
-}
-
-void removeRecoveryFile(const QString& path) {
-	if (!path.isEmpty() && !QFile::remove(path) && QFile::exists(path)) {
-		qWarning() << "WindowsSessionLock: unable to remove the lock recovery file";
-	}
+bool removeRecoveryFile(const QString& path) {
+	if (path.isEmpty() || !QFile::exists(path)) return true;
+	if (QFile::remove(path)) return true;
+	qWarning() << "WindowsSessionLock: unable to remove the lock recovery file";
+	return false;
 }
 
 LRESULT CALLBACK lockKeyboardProc(int code, WPARAM wParam, LPARAM lParam) {
@@ -351,16 +168,9 @@ bool WindowsSessionLock::beginLock(const QString& recoveryPath) {
 		return false;
 	}
 
-	RecordedPolicyValue recorded;
-	if (!readRecordedPolicyValue(&recorded)) return false;
-	if (!writeAtomicFile(recoveryPath, recoveryJson(recorded))) return false;
-	if (!disableTaskManager()) {
-		removeRecoveryFile(recoveryPath);
-		return false;
-	}
-
+	if (!writeAtomicFile(recoveryPath, recoveryJson())) return false;
 	if (!ensureSessionListener() || !setInputCapture(true)) {
-		if (restorePolicyFromFile(recoveryPath)) removeRecoveryFile(recoveryPath);
+		removeRecoveryFile(recoveryPath);
 		setInputCapture(false);
 		destroySessionListener();
 		return false;
@@ -369,14 +179,43 @@ bool WindowsSessionLock::beginLock(const QString& recoveryPath) {
 }
 
 bool WindowsSessionLock::endLock(const QString& recoveryPath) {
-	// Keep input capture until the policy restore succeeds. A restore failure
-	// leaves the lock contract intact instead of producing a half-released
-	// overlay that still reports itself as locked.
-	if (!restorePolicyFromFile(recoveryPath)) return false;
+	// Keep input capture until the supervisor marker is removed. A removal
+	// failure leaves the lock contract intact instead of producing a stale
+	// crash handoff after the user has unlocked.
+	if (!removeRecoveryFile(recoveryPath)) return false;
 	setInputCapture(false);
 	destroySessionListener();
-	removeRecoveryFile(recoveryPath);
 	return true;
+}
+
+bool WindowsSessionLock::taskManagerRunning() {
+	const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+	if (snapshot == INVALID_HANDLE_VALUE) {
+		qWarning() << "WindowsSessionLock: unable to scan processes" << GetLastError();
+		return true;
+	}
+
+	PROCESSENTRY32W entry {};
+	entry.dwSize = sizeof(entry);
+	bool found = false;
+	if (Process32FirstW(snapshot, &entry)) {
+		do {
+			if (lstrcmpiW(entry.szExeFile, L"taskmgr.exe") == 0) {
+				found = true;
+				break;
+			}
+		} while (Process32NextW(snapshot, &entry));
+	}
+	CloseHandle(snapshot);
+	return found;
+}
+
+bool WindowsSessionLock::foregroundOwned() {
+	const HWND foreground = GetForegroundWindow();
+	if (foreground == nullptr) return false;
+	DWORD pid = 0;
+	if (GetWindowThreadProcessId(foreground, &pid) == 0 || pid == 0) return false;
+	return pid == GetCurrentProcessId();
 }
 
 bool WindowsSessionLock::verifyPassword(const QString& password) {

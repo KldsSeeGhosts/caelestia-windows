@@ -3,7 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // Standalone lock-service fixture. It uses a recording fake backend and never
-// invokes LogonUser, LockWorkStation, a registry mutation or a keyboard hook.
+// invokes LogonUser, LockWorkStation or a keyboard hook.
 // Runner:
 // powershell -NoProfile -File windows/scripts/Test-LockScreenService.ps1 -QtPrefix <Windows Qt prefix>
 QtObject {
@@ -13,6 +13,8 @@ QtObject {
         property bool beginResult: true
         property bool endResult: true
         property bool lockResult: true
+        property bool taskManagerDetected: false
+        property bool foregroundOwnedValue: true
         property string correctPassword: "fixture-password"
         property var service: null
         property var calls: []
@@ -20,6 +22,8 @@ QtObject {
         function beginLock(): bool { calls.push("beginLock"); return beginResult; }
         function endLock(): bool { calls.push("endLock"); return endResult; }
         function lockWorkstation(): bool { calls.push("lockWorkstation"); return lockResult; }
+        function taskManagerRunning(): bool { return taskManagerDetected; }
+        function foregroundOwned(): bool { return foregroundOwnedValue; }
         function verifyPassword(password): void {
             calls.push("verifyPassword");
             if (service)
@@ -30,6 +34,7 @@ QtObject {
     readonly property LockScreenService service: LockScreenService {
         backoffBaseMilliseconds: 20
         backoffMaximumMilliseconds: 40
+        foregroundLossMilliseconds: 20
     }
     readonly property FakeBackend backend: FakeBackend {}
     property int assertions: 0
@@ -67,6 +72,9 @@ QtObject {
         backend.calls = [];
         backend.beginResult = true;
         backend.endResult = true;
+        backend.lockResult = true;
+        backend.taskManagerDetected = false;
+        backend.foregroundOwnedValue = true;
         service.accountLocal = true;
         service.settingEnabled = true;
         service.idleSeconds = 0;
@@ -186,20 +194,59 @@ QtObject {
             }},
             {delay: 10, run: function() {
                 service.idleSeconds = 0;
+                equal(service.requestLock(), true, "task manager detector case locks");
+                equal(service.watchdogRunning, true, "locked state runs the integrity watchdog");
+                backend.taskManagerDetected = true;
+                equal(service.checkLockIntegrity(), true, "task manager probe requests Windows lock");
+                equal(countCall("lockWorkstation"), 2, "task manager probe calls LockWorkStation once");
+                equal(service.secureHandoffActive, true, "task manager handoff marked active");
+                equal(service.secureHandoffReason, "task-manager", "task manager handoff reason recorded");
+                equal(service.checkLockIntegrity(), false, "active handoff does not repeat detection");
+                equal(countCall("lockWorkstation"), 2, "task manager handoff is not repeated");
+                service.sessionUnlock();
+                equal(service.locked, false, "task manager case resets after Windows unlock");
+                equal(countCall("endLock"), 4, "task manager case ends native lock");
+                equal(service.secureHandoffActive, false, "unlock clears handoff state");
+            }},
+            {delay: 10, run: function() {
+                backend.taskManagerDetected = false;
+                equal(service.requestLock(), true, "foreground detector case locks");
+                equal(service.foregroundWasOwned, false, "foreground detector starts unarmed");
+                backend.foregroundOwnedValue = false;
+                equal(service.checkLockIntegrity(), false, "initial foreign foreground does not count as a loss");
+                equal(countCall("lockWorkstation"), 2, "unarmed foreground loss does not lock");
+                backend.foregroundOwnedValue = true;
+                equal(service.checkLockIntegrity(), false, "owned foreground arms detector without locking");
+                equal(service.foregroundWasOwned, true, "owned foreground observed");
+                backend.foregroundOwnedValue = false;
+                equal(service.checkLockIntegrity(), false, "foreground loss starts grace period");
+                check(service.foregroundLostSinceMilliseconds > 0, "foreground loss timestamp recorded");
+                equal(countCall("lockWorkstation"), 2, "short foreground loss does not lock");
+            }},
+            {delay: 35, run: function() {
+                equal(service.checkLockIntegrity(), true, "sustained foreground loss requests Windows lock");
+                equal(countCall("lockWorkstation"), 3, "sustained foreground loss calls LockWorkStation");
+                equal(service.secureHandoffReason, "foreground", "foreground handoff reason recorded");
+                service.sessionUnlock();
+                equal(service.locked, false, "foreground case resets after Windows unlock");
+                equal(countCall("endLock"), 5, "foreground case ends native lock");
+            }},
+            {delay: 10, run: function() {
+                service.idleSeconds = 0;
                 unlockedCount = 0;
                 backend.endResult = false;
-                equal(service.requestLock(), true, "restore-failure case locks");
-                equal(service.submitPassword(backend.correctPassword), true, "restore-failure password accepted");
-                equal(countCall("endLock"), 4, "restore failure attempted cleanup");
-                equal(service.locked, true, "failed policy restoration stays locked");
-                equal(unlockedCount, 0, "failed restoration emits no unlock");
-                equal(service.verificationRunning, false, "failed restoration completes verification state");
+                equal(service.requestLock(), true, "cleanup-failure case locks");
+                equal(service.submitPassword(backend.correctPassword), true, "cleanup-failure password accepted");
+                equal(countCall("endLock"), 6, "cleanup failure attempted cleanup");
+                equal(service.locked, true, "failed cleanup stays locked");
+                equal(unlockedCount, 0, "failed cleanup emits no unlock");
+                equal(service.verificationRunning, false, "failed cleanup completes verification state");
 
                 backend.endResult = true;
                 service.sessionUnlock();
-                equal(service.locked, false, "successful retry restores and unlocks");
+                equal(service.locked, false, "successful retry cleans up and unlocks");
                 equal(unlockedCount, 1, "successful retry emits unlock");
-                equal(countCall("endLock"), 5, "successful retry ends native lock");
+                equal(countCall("endLock"), 7, "successful retry ends native lock");
                 check(JSON.stringify(backend.calls).indexOf("fixture-password") < 0,
                     "fake backend never records password text");
             }}

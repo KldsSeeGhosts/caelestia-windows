@@ -77,29 +77,12 @@ namespace Caelestia.Takeover {
             persist(snapshot);
         }
     }
-    // Recovery for the opt-in in-session lock. The shell writes the exact
-    // prior DisableTaskMgr value before setting the policy. If the shell then
-    // dies, the real Windows lock is engaged and that byte-for-byte value is
-    // restored here. A malformed record is treated as "absent" because leaving
-    // Task Manager disabled would be worse than losing the corrupt record.
+    // Recovery for the opt-in in-session lock. The shell leaves a small
+    // marker in the runtime directory only while locked. If the shell dies,
+    // that marker hands the session off to Windows' real lock. The marker has
+    // no registry payload; presence alone is the fail-closed signal.
     public static class LockRecovery {
-        const string PolicySubkey = @"Software\Microsoft\Windows\CurrentVersion\Policies\System";
-        const string PolicyValue = "DisableTaskMgr";
-        const int KeySetValue = 0x0002;
-        const int ErrorSuccess = 0;
-        const int ErrorFileNotFound = 2;
-        static readonly IntPtr HkeyCurrentUser = new IntPtr(unchecked((int)0x80000001));
-
         [DllImport("user32.dll")] static extern bool LockWorkStation();
-        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegOpenKeyExW(
-            IntPtr key, string subKey, int options, int access, out IntPtr result);
-        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegCreateKeyExW(
-            IntPtr key, string subKey, int reserved, string className, int options, int access,
-            IntPtr securityAttributes, out IntPtr result, out int disposition);
-        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegSetValueExW(
-            IntPtr key, string name, int reserved, int type, byte[] data, int size);
-        [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int RegDeleteValueW(IntPtr key, string name);
-        [DllImport("advapi32.dll")] static extern int RegCloseKey(IntPtr key);
 
         public static void RecoverForStateDirectory(string stateDirectory) {
             if (String.IsNullOrEmpty(stateDirectory)) return;
@@ -110,87 +93,13 @@ namespace Caelestia.Takeover {
 
             bool lockCalled = false;
             try { lockCalled = LockWorkStation(); } catch (EntryPointNotFoundException) {} catch (DllNotFoundException) {}
-
-            bool present = false;
-            int type = 4; // REG_DWORD, only the fallback type for a corrupt record.
-            byte[] data = new byte[0];
-            try {
-                var root = (Dictionary<string, object>)TakeoverJson.DeserializeObject(File.ReadAllText(path));
-                object policyValue;
-                if (!root.TryGetValue("taskManager", out policyValue) || !(policyValue is Dictionary<string, object>))
-                    throw new FormatException("Missing taskManager recovery object.");
-                var policy = (Dictionary<string, object>)policyValue;
-                object storedPresent, storedType, storedData;
-                if (!policy.TryGetValue("present", out storedPresent) || !(storedPresent is bool)
-                    || !policy.TryGetValue("type", out storedType) || !policy.TryGetValue("data", out storedData))
-                    throw new FormatException("Incomplete Task Manager recovery object.");
-                present = (bool)storedPresent;
-                type = Convert.ToInt32(storedType, CultureInfo.InvariantCulture);
-                if (type < 0) throw new FormatException("Negative registry type.");
-                if (!TryDecodeHex(Convert.ToString(storedData, CultureInfo.InvariantCulture), out data))
-                    throw new FormatException("Malformed registry data.");
-            } catch (Exception error) when (error is FormatException || error is InvalidCastException
-                || error is InvalidOperationException || error is IOException || error is UnauthorizedAccessException
-                || error is OverflowException) {
-                present = false;
-                type = 4;
-                data = new byte[0];
-            }
-
-            var restored = present ? SetValue(type, data) : DeleteValue();
-            if (restored) {
-                try { File.Delete(path); } catch (IOException) {} catch (UnauthorizedAccessException) {}
-            }
+            bool markerRemoved = false;
+            try { File.Delete(path); markerRemoved = true; } catch (IOException) {} catch (UnauthorizedAccessException) {}
             SupervisorSafety.Log(delegate {
                 File.AppendAllText(Path.Combine(stateDirectory, "lock-recovery.log"),
                     DateTime.UtcNow.ToString("o") + " lockWorkstation=" + lockCalled
-                    + " policyRestored=" + restored + " priorPresent=" + present + Environment.NewLine);
+                    + " markerRemoved=" + markerRemoved + Environment.NewLine);
             });
-        }
-
-        static bool TryDecodeHex(string text, out byte[] data) {
-            data = new byte[0];
-            if (text == null || (text.Length % 2) != 0) return false;
-            var result = new byte[text.Length / 2];
-            for (int i = 0; i < result.Length; i++) {
-                int high = HexDigit(text[i * 2]);
-                int low = HexDigit(text[i * 2 + 1]);
-                if (high < 0 || low < 0) return false;
-                result[i] = (byte)((high << 4) | low);
-            }
-            data = result;
-            return true;
-        }
-
-        static int HexDigit(char c) {
-            if (c >= '0' && c <= '9') return c - '0';
-            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-            return -1;
-        }
-
-        static bool DeleteValue() {
-            IntPtr key;
-            var status = RegOpenKeyExW(HkeyCurrentUser, PolicySubkey, 0, KeySetValue, out key);
-            if (status == ErrorFileNotFound) return true;
-            if (status != ErrorSuccess) return false;
-            status = RegDeleteValueW(key, PolicyValue);
-            RegCloseKey(key);
-            return status == ErrorSuccess || status == ErrorFileNotFound;
-        }
-
-        static bool SetValue(int type, byte[] data) {
-            IntPtr key;
-            var status = RegOpenKeyExW(HkeyCurrentUser, PolicySubkey, 0, KeySetValue, out key);
-            if (status == ErrorFileNotFound) {
-                int disposition;
-                status = RegCreateKeyExW(HkeyCurrentUser, PolicySubkey, 0, null, 0, KeySetValue,
-                    IntPtr.Zero, out key, out disposition);
-            }
-            if (status != ErrorSuccess) return false;
-            status = RegSetValueExW(key, PolicyValue, 0, type, data, data == null ? 0 : data.Length);
-            RegCloseKey(key);
-            return status == ErrorSuccess;
         }
     }
 

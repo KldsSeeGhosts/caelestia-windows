@@ -4,7 +4,7 @@
 // beginLock/endLock are synchronous preparation and restore operations,
 // verifyPassword is asynchronous, and lockWorkstation is the optional real
 // Windows-lock escalation. The service is fixture-testable without touching
-// the interactive session, registry, keyboard or secure desktop.
+// the interactive session, keyboard or secure desktop.
 QtObject {
     id: root
 
@@ -18,9 +18,15 @@ QtObject {
 
     property int backoffBaseMilliseconds: 1000
     property int backoffMaximumMilliseconds: 8000
+    property int watchdogIntervalMilliseconds: 250
+    property int foregroundLossMilliseconds: 1000
 
     property bool locked: false
     property bool verificationRunning: false
+    property bool secureHandoffActive: false
+    property string secureHandoffReason: ""
+    property bool foregroundWasOwned: false
+    property double foregroundLostSinceMilliseconds: 0
     property int failedAttempts: 0
     property int backoffUntilMilliseconds: 0
     property int backoffDelayMilliseconds: 0
@@ -33,6 +39,7 @@ QtObject {
     readonly property bool idleTimerRunning: root.idleTimer.running
     readonly property int idleTimerIntervalMilliseconds: root.idleTimer.interval
     readonly property bool lockOnIdleActive: locked && idleSeconds > 0
+    readonly property bool watchdogRunning: root.watchdogTimer.running
 
     signal lockShown
     signal unlocked
@@ -80,11 +87,17 @@ QtObject {
         locked = true;
         unlockSource = "";
         verificationRunning = false;
+        secureHandoffActive = false;
+        secureHandoffReason = "";
+        foregroundWasOwned = false;
+        foregroundLostSinceMilliseconds = 0;
         failedAttempts = 0;
         backoffUntilMilliseconds = 0;
         backoffDelayMilliseconds = 0;
         statusMessage = "";
         root.cooldownTimer.stop();
+        root.watchdogTimer.interval = watchdogIntervalMilliseconds;
+        root.watchdogTimer.restart();
         if (idleSeconds > 0) {
             root.idleTimer.interval = idleSeconds * 1000;
             root.idleTimer.restart();
@@ -155,13 +168,18 @@ QtObject {
             restored = false;
         }
         if (!restored) {
-            statusMessage = "Windows could not restore the session lock policy. Try again.";
+            statusMessage = "Windows could not finish the session lock cleanup. Try again.";
             return false;
         }
 
+        root.watchdogTimer.stop();
         locked = false;
         unlockSource = source || "";
         verificationRunning = false;
+        secureHandoffActive = false;
+        secureHandoffReason = "";
+        foregroundWasOwned = false;
+        foregroundLostSinceMilliseconds = 0;
         failedAttempts = 0;
         backoffUntilMilliseconds = 0;
         backoffDelayMilliseconds = 0;
@@ -179,18 +197,81 @@ QtObject {
     function idleTimeout(): bool {
         if (!locked || idleSeconds <= 0)
             return false;
+        return secureHandoff("idle");
+    }
+
+    function secureHandoff(reason): bool {
+        if (!locked)
+            return false;
+        if (secureHandoffActive)
+            return true;
         if (!backend || typeof backend.lockWorkstation !== "function")
             return false;
+
+        let accepted = false;
         try {
-            return backend.lockWorkstation() === true;
+            accepted = backend.lockWorkstation() === true;
         } catch (error) {
+            accepted = false;
+        }
+        if (accepted) {
+            secureHandoffActive = true;
+            secureHandoffReason = reason || "";
+        }
+        return accepted;
+    }
+
+    function checkLockIntegrity(): bool {
+        if (!locked || secureHandoffActive)
+            return false;
+
+        if (backend && typeof backend.taskManagerRunning === "function") {
+            let taskManager = false;
+            try {
+                taskManager = backend.taskManagerRunning() === true;
+            } catch (error) {
+                taskManager = true;
+            }
+            if (taskManager)
+                return secureHandoff("task-manager");
+        }
+
+        if (!backend || typeof backend.foregroundOwned !== "function")
+            return false;
+
+        let owned = false;
+        try {
+            owned = backend.foregroundOwned() === true;
+        } catch (error) {
+            owned = false;
+        }
+        if (owned) {
+            foregroundWasOwned = true;
+            foregroundLostSinceMilliseconds = 0;
             return false;
         }
+        if (!foregroundWasOwned)
+            return false;
+
+        const now = Date.now();
+        if (foregroundLostSinceMilliseconds === 0) {
+            foregroundLostSinceMilliseconds = now;
+            return false;
+        }
+        if (now - foregroundLostSinceMilliseconds < foregroundLossMilliseconds)
+            return false;
+        return secureHandoff("foreground");
     }
 
     readonly property Timer idleTimer: Timer {
         repeat: false
         onTriggered: root.idleTimeout()
+    }
+
+    readonly property Timer watchdogTimer: Timer {
+        repeat: true
+        interval: root.watchdogIntervalMilliseconds
+        onTriggered: root.checkLockIntegrity()
     }
 
     readonly property Timer cooldownTimer: Timer {
