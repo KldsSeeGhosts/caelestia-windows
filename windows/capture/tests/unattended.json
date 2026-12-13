@@ -2,6 +2,9 @@
   "schemaVersion": 1,
   "description": "Reviewed unattended tests. New nonignored tests require explicit side-effect review before this allowlist changes.",
   "tests": [
+    "arke::tests::settings_and_executable_resolution_use_the_fixed_opt_in_contract",
+    "arke::tests::reveal_requests_select_exact_names_in_full_folders",
+    "arke::tests::replies_have_exactly_three_outcomes",
     "config::tests::template_matches_defaults",
     "config::tests::legacy_settings_copy_only_if_missing_and_never_rewrite_user_files",
     "control::tests::parses_commands_and_audio",

@@ -236,6 +236,7 @@ fn main() {{
         reveal_request(Path::new(&format!(r"D:\Work Dir\{marker} snowman ☃.txt"))).unwrap()
     }
     #[test]
+    #[ignore = "process integration: compiles and launches a temporary fake Arke client"]
     fn fake_arke_round_trips_json_and_bound_failures() {
         assert_eq!(run_api(compile_fake_arke(), &fake_request("ok-marker"), Duration::from_secs(5)), ApiOutcome::Accepted);
         let log = fs::read_to_string(compile_fake_arke().parent().unwrap().join("requests.jsonl")).unwrap();
