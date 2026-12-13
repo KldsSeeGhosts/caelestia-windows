@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Caelestia.Admin;
 
@@ -258,11 +259,23 @@ namespace Caelestia.Admin.Tests {
                         "ConvertSecurityDescriptorToStringSecurityDescriptorW failed.");
                     try {
                         string actualDacl = Marshal.PtrToStringUni(strPtr);
-                        Assert(actualDacl.Contains("(A;;FA;;;SY)") || actualDacl.Contains("(A;;GA;;;SY)"),
-                            "Live pipe DACL missing SYSTEM ACE: " + actualDacl);
-                        Assert(actualDacl.Contains(sid), "Live pipe DACL missing owner SID: " + actualDacl);
-                        Assert(!actualDacl.Contains(";;;WD)") && !actualDacl.Contains(";;;AU)") && !actualDacl.Contains(";;;BU)"),
-                            "Live pipe DACL must not grant Everyone/AU/Users: " + actualDacl);
+                        var parsed = new RawSecurityDescriptor(actualDacl);
+                        Assert(parsed.DiscretionaryAcl != null && parsed.DiscretionaryAcl.Count == 2,
+                            "Expected exactly 2 ACEs in live pipe DACL: " + actualDacl);
+                        var systemSid = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+                        SecurityIdentifier ownerSid = WindowsIdentity.GetCurrent().User;
+                        bool hasSystem = false;
+                        bool hasOwner = false;
+                        foreach (GenericAce genericAce in parsed.DiscretionaryAcl) {
+                            var ace = genericAce as CommonAce;
+                            Assert(ace != null && ace.AceQualifier == AceQualifier.AccessAllowed,
+                                "Unexpected ACE type in live pipe DACL: " + actualDacl);
+                            if (ace.SecurityIdentifier.Equals(systemSid)) hasSystem = true;
+                            else if (ace.SecurityIdentifier.Equals(ownerSid)) hasOwner = true;
+                            else Assert(false, "Unexpected trustee SID in live pipe DACL: " + ace.SecurityIdentifier.Value);
+                        }
+                        Assert(hasSystem, "Live pipe DACL missing SYSTEM ACE: " + actualDacl);
+                        Assert(hasOwner, "Live pipe DACL missing owner SID ACE: " + actualDacl);
                     } finally {
                         LocalFree(strPtr);
                     }
