@@ -218,7 +218,7 @@ function Get-ReleaseVendorPrivacyExceptions([string]$PayloadRoot, [string]$Revie
             @($relative.Split('/') | Where-Object { $_ -in @('', '.', '..') }).Count -or
             $entry.sha256 -notmatch '^[a-f0-9]{64}$' -or
             $exceptions.ContainsKey($relative) -or $nativeHashes.ContainsKey([string]$entry.sha256) -or
-            $relative -match '^(qs\.exe|caelestia-(capture|elevated-helper)\.exe|glazier\.exe|m3shapes\.dll|caelestia-windows\.dll|DesktopTakeover\.dll)$|^qml/(Caelestia|M3Shapes|Quickshell)(/|$)') {
+            $relative -match '^(qs\.exe|caelestia-(capture|elevated-helper|admin-helper|admin)\.exe|glazier\.exe|m3shapes\.dll|caelestia-windows\.dll|DesktopTakeover\.dll)$|^qml/(Caelestia|M3Shapes|Quickshell)(/|$)') {
             throw 'Vendor exceptions cannot cover project binaries or unsafe review entries.'
         }
         $deployed = Join-Path $PayloadRoot $relative

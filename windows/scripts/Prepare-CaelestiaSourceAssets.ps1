@@ -385,6 +385,10 @@ try {
     if (Invoke-SourceGit $SourceRoot @('ls-tree', $SourceRevision, '--', $helperSource)) {
         $supportPayloads += ,@($helperSource, 'payload/Caelestia-ElevatedHelper.ps1')
     }
+    $adminHelperSource = 'windows/scripts/Caelestia-AdminHelper.ps1'
+    if (Invoke-SourceGit $SourceRoot @('ls-tree', $SourceRevision, '--', $adminHelperSource)) {
+        $supportPayloads += ,@($adminHelperSource, 'payload/Caelestia-AdminHelper.ps1')
+    }
     $supportSources = Join-Path $scratch 'support-source-inputs'
     Export-SourceGitMembers $SourceRoot $SourceRevision @($supportPayloads | ForEach-Object { $_[0] }) $supportSources $scratch
     $supportHashes = Get-SourceHashes ([string[]]@($supportPayloads | ForEach-Object { Join-Path $supportSources $_[0] }))

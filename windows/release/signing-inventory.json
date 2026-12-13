@@ -4,6 +4,7 @@
   "signedFiles": [
     "Install-CaelestiaRelease.ps1",
     "payload/Banner-Suppression.ps1",
+    "payload/Caelestia-AdminHelper.ps1",
     "payload/Caelestia-ElevatedHelper.ps1",
     "payload/Caelestia-InstallCommon.ps1",
     "payload/Caelestia-Launcher.ps1",
@@ -23,6 +24,8 @@
     "payload/Switch-CaelestiaToWindows.ps1",
     "payload/Uninstall-Caelestia.ps1",
     "payload/Watch-DesktopShell.ps1",
+    "payload/caelestia-admin-helper.exe",
+    "payload/caelestia-admin.exe",
     "payload/caelestia-blobs.dll",
     "payload/caelestia-capture.exe",
     "payload/caelestia-components.dll",

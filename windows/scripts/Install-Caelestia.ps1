@@ -190,6 +190,16 @@ try {
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $script) -Destination $payload
     }
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Caelestia-ElevatedHelper.ps1') -Destination $payload
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Caelestia-AdminHelper.ps1') -Destination $payload
+    $adminHelperPrebuilt = Join-Path $BuildRoot 'install\caelestia-admin-helper.exe'
+    $adminCliPrebuilt = Join-Path $BuildRoot 'install\caelestia-admin.exe'
+    if ((Test-Path -LiteralPath $adminHelperPrebuilt -PathType Leaf) -and
+        (Test-Path -LiteralPath $adminCliPrebuilt -PathType Leaf)) {
+        Copy-Item -LiteralPath $adminHelperPrebuilt -Destination $payload
+        Copy-Item -LiteralPath $adminCliPrebuilt -Destination $payload
+    } else {
+        & (Join-Path $repoRoot 'windows\admin\Build-AdminHelper.ps1') -OutputDirectory $payload | Out-Null
+    }
     Copy-Item -LiteralPath "$repoRoot\windows\release\version.json", "$repoRoot\windows\release\update-trust.json" -Destination $payload
     New-Item -ItemType Directory -Path "$payload\docs", "$payload\support" | Out-Null
     Copy-Item -LiteralPath "$repoRoot\windows\docs\SUPPORT-BUNDLE.md" -Destination "$payload\docs"
