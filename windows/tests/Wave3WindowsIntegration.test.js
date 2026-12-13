@@ -280,11 +280,15 @@ test("default keybinds add terminal elevation and registered escape chords", () 
     assert.equal(byKeys["Win+Shift+S"].register, undefined);
     assert.equal(byKeys["Win+Shift+R"].register, undefined);
     assert.equal(byKeys.Super.register, undefined);
-    assert.equal(byKeys["Super+L"].register, undefined);
+    assert.equal(byKeys["Super+L"], undefined);
+    assert.equal(byKeys["Super+Shift+L"], undefined,
+        "the Caelestia lock shortcut is runtime policy only while the feature is available");
 
     const docs = read("windows/docs/KEYBINDS.md");
     for (const text of [
         "`Super+Shift+Space` (registered)",
+        "adds `Super+Shift+L` at runtime as a registered policy bind",
+        "global lock shortcut",
         "`Super+T` (hook-backed while `windows.hideTaskbar` is off; registered while it is on)",
         "`Ctrl+Super+Shift+T` (registered, elevated)",
         "reserves Win+Space for keyboard layout switching",

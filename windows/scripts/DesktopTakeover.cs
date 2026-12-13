@@ -77,6 +77,32 @@ namespace Caelestia.Takeover {
             persist(snapshot);
         }
     }
+    // Recovery for the opt-in in-session lock. The shell leaves a small
+    // marker in the runtime directory only while locked. If the shell dies,
+    // that marker hands the session off to Windows' real lock. The marker has
+    // no registry payload; presence alone is the fail-closed signal.
+    public static class LockRecovery {
+        [DllImport("user32.dll")] static extern bool LockWorkStation();
+
+        public static void RecoverForStateDirectory(string stateDirectory) {
+            if (String.IsNullOrEmpty(stateDirectory)) return;
+            var parent = Directory.GetParent(stateDirectory);
+            if (parent == null) return;
+            var path = Path.Combine(parent.FullName, "caelestia-lock-recovery.json");
+            if (!File.Exists(path)) return;
+
+            bool lockCalled = false;
+            try { lockCalled = LockWorkStation(); } catch (EntryPointNotFoundException) {} catch (DllNotFoundException) {}
+            bool markerRemoved = false;
+            try { File.Delete(path); markerRemoved = true; } catch (IOException) {} catch (UnauthorizedAccessException) {}
+            SupervisorSafety.Log(delegate {
+                File.AppendAllText(Path.Combine(stateDirectory, "lock-recovery.log"),
+                    DateTime.UtcNow.ToString("o") + " lockWorkstation=" + lockCalled
+                    + " markerRemoved=" + markerRemoved + Environment.NewLine);
+            });
+        }
+    }
+
     public static class SupervisorSafety {
         // A diagnostic write must never prevent cleanup. Snapshot persistence
         // is deliberately not routed through this helper.
@@ -3115,6 +3141,7 @@ namespace Caelestia.Takeover {
                 childDrain = null;
                 childBecameReady = false;
                 Status("restoring", 0);
+                LockRecovery.RecoverForStateDirectory(launch.StateDirectory);
                 // Decide the outcome first, so the desktop work matches it and
                 // always precedes a potentially slow banner replay.
                 // A freeze takes minutes to detect, so it gets a longer window
@@ -3156,6 +3183,7 @@ namespace Caelestia.Takeover {
             if (drainDeadline == 0) drainDeadline = Stopwatch.GetTimestamp() + 2 * Stopwatch.Frequency;
         }
         void Finish(string phase, int code) {
+            LockRecovery.RecoverForStateDirectory(launch.StateDirectory);
             ExitCode = code;
             Status("restoring", 0);
             try { Dispose(); }

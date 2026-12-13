@@ -44,6 +44,20 @@ QtObject {
         }
     }
 
+    component FakeLockController: QtObject {
+        property bool available: true
+        property bool accepted: true
+        property bool throwing: false
+        property var calls: []
+
+        function requestOverlay(): bool {
+            calls.push("requestOverlay");
+            if (throwing)
+                throw new Error("fixture overlay failure");
+            return accepted;
+        }
+    }
+
     component ThrowingBackend: QtObject {
         property bool canHibernate: true
         property bool switchBackSupported: true
@@ -57,6 +71,7 @@ QtObject {
     readonly property FakeBackend backend: FakeBackend {}
     readonly property ThrowingBackend throwing: ThrowingBackend {}
     readonly property DecliningBackend declining: DecliningBackend {}
+    readonly property FakeLockController lockController: FakeLockController {}
 
     property int assertions: 0
 
@@ -251,6 +266,50 @@ QtObject {
         reset();
         equal(service.exec(["loginctl", "lock-session"]), true, "lock alias consumed");
         expectRequested("lock", "lock alias dispatch");
+
+        // The opt-in overlay is a lock-controller handoff, not a new arbitrary
+        // command. An accepted request consumes the trigger without invoking
+        // LockWorkStation; refusal or failure falls back to the real lock.
+        lockController.available = true;
+        lockController.accepted = true;
+        lockController.throwing = false;
+        lockController.calls = [];
+        service.lockController = lockController;
+        reset();
+        equal(service.exec(["lock"]), true, "overlay lock consumed");
+        expectOutcome("requested", "overlay lock outcome");
+        equal(service.lastResult.dispatched, true, "overlay lock dispatched");
+        equal(service.lastResult.succeeded, false, "overlay lock does not claim unlock success");
+        callsAre([], "accepted overlay skips Windows lock backend");
+        equal(JSON.stringify(lockController.calls), JSON.stringify(["requestOverlay"]),
+            "accepted overlay invoked controller once");
+
+        lockController.accepted = false;
+        lockController.calls = [];
+        reset();
+        equal(service.exec(["lock"]), true, "refused overlay lock consumed");
+        expectRequested("lock", "refused overlay falls back to Windows lock");
+        equal(JSON.stringify(lockController.calls), JSON.stringify(["requestOverlay"]),
+            "refused overlay still tried controller once");
+
+        lockController.accepted = true;
+        lockController.throwing = true;
+        lockController.calls = [];
+        reset();
+        equal(service.exec(["lock"]), true, "throwing overlay lock consumed");
+        expectRequested("lock", "throwing overlay falls back to Windows lock");
+        equal(JSON.stringify(lockController.calls), JSON.stringify(["requestOverlay"]),
+            "throwing overlay tried controller once");
+
+        lockController.throwing = false;
+        lockController.available = false;
+        lockController.calls = [];
+        reset();
+        equal(service.exec(["lock"]), true, "unavailable overlay lock consumed");
+        expectRequested("lock", "unavailable overlay uses Windows lock");
+        callsAre(["lock"], "unavailable overlay reaches Windows lock exactly once");
+        equal(lockController.calls.length, 0, "unavailable overlay is not invoked");
+        service.lockController = null;
 
         reset();
         service.request(["suspend"]);

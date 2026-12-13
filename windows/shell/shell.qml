@@ -21,6 +21,7 @@ import qs.modules.background
 import qs.modules.drawers
 import qs.modules.clipboard
 import qs.modules.launcher.services
+import qs.modules.lock
 import qs.modules.nexus as Nexus
 import qs.modules.tiling
 import qs.modules.wallpaperpicker
@@ -98,6 +99,10 @@ ShellRoot {
     AreaPicker {
         interactionEnabled: !root.smoke
     }
+
+    // The opt-in in-session lock. Its windows stay hidden until the pure
+    // service accepts a lock request; the setting defaults off.
+    LockOverlay {}
 
     // The post-capture preview of that picker. No window until a capture
     // finishes, and smoke never takes one.
@@ -182,6 +187,16 @@ ShellRoot {
         target: WindowsSurfaces
         property: "panelsReady"
         value: readiness.ready && drawers.instances.length > 0
+    }
+    Binding {
+        target: SessionManager
+        property: "lockController"
+        value: CaelestiaLock
+    }
+    Binding {
+        target: WindowsSurfaces
+        property: "lockActivation"
+        value: root.parityEnabled && CaelestiaLock.available
     }
 
     // Tiling shortcut preset gate: live effective state, never saved config
@@ -369,6 +384,18 @@ ShellRoot {
             return root.ipcDrawerState()?.[drawer] === true ? "1" : "0";
         }
         function list(): string { return root.ipcDrawerNames().join("\n"); }
+    }
+
+    IpcHandler {
+        target: "lock"
+
+        function lock(): bool {
+            return root.parityEnabled && CaelestiaLock.lock();
+        }
+
+        function isLocked(): bool {
+            return CaelestiaLock.locked;
+        }
     }
 
     IpcHandler {

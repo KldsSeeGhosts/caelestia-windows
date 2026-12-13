@@ -192,12 +192,6 @@
       "name": "caelestia:brightnessDown",
       "repeat": true,
       "description": "Lower the active display brightness"
-    },
-    {
-      "keys": "Super+L",
-      "action": "exec",
-      "command": "rundll32.exe user32.dll,LockWorkStation",
-      "description": "Lock Windows"
     }
   ]
 }

@@ -19,7 +19,7 @@ const P = vm.runInNewContext(library("windows/services/keybinds/SurfacePolicy.js
 const T = vm.runInNewContext(library("windows/services/keybinds/TilingShortcutPreset.js")
     + "\n;({PRESET_ENTRIES, overlayBind, resolvePreset})", {Policy: P});
 const C = vm.runInNewContext(library("windows/services/keybinds/SurfacePolicyController.js")
-    + "\n;({supported, tilingSupported, readiness, create, tryLoadedBinds})", {Policy: P, Preset: T});
+    + "\n;({supported, tilingSupported, readiness, lockPolicyBinds, create, tryLoadedBinds})", {Policy: P, Preset: T});
 
 const shipped = JSON.parse(read("defaults/windows/keybinds.json")).binds;
 const facade = read("windows/services/keybinds/WindowsSurfaces.qml");
@@ -196,6 +196,39 @@ test("a ready shell applies the default policy with backend release identities",
     assert.deepEqual(plain(result.surfaces.map(entry => entry.id)), plain(P.SURFACES.map(entry => entry.id)));
 });
 
+test("the Caelestia lock chord is absent while the feature is off and injected while available", () => {
+    assert.equal(shipped.some(bind => bind.action === "global" && bind.name === "caelestia:lock"), false,
+        "the shipped keybind table has no lock shortcut while the opt-in feature is off");
+
+    const hotkeys = fakeHotkeys();
+    const controller = C.create(hotkeys);
+    controller.update(Object.assign({policy: {}, lockActivation: false}, READY));
+    assert.equal(lastSet(hotkeys).binds.some(bind => bind.name === "caelestia:lock"), false,
+        "feature off adds no global lock shortcut");
+
+    controller.update(Object.assign({policy: {}, lockActivation: true}, READY));
+    const lock = lastSet(hotkeys).binds.find(bind => bind.name === "caelestia:lock");
+    assert.ok(lock, "feature on injects the runtime lock shortcut");
+    assert.equal(lock.keys, "Super+Shift+L");
+    assert.equal(lock.surface, "lock");
+    assert.equal(lock.register, true);
+    assert.equal(lock.policy, undefined, "the controller sends policy rows before the backend marks them");
+
+    controller.update(Object.assign({policy: {}, lockActivation: false}, READY));
+    assert.equal(lastSet(hotkeys).binds.some(bind => bind.name === "caelestia:lock"), false,
+        "turning the feature back off removes the runtime lock shortcut");
+});
+
+test("an explicit user lock bind or chord owner suppresses the default runtime lock injection", () => {
+    assert.equal(C.lockPolicyBinds([{keys: "Ctrl+Alt+L", action: "global", name: "caelestia:lock"}], true, {shell: "running"}).length, 0);
+    assert.equal(C.lockPolicyBinds([{keys: "Super+Shift+L", action: "exec", command: "other.exe"}], true, {shell: "running"}).length, 0);
+    assert.equal(C.lockPolicyBinds([], true, {shell: "running"}).length, 1);
+    assert.equal(C.lockPolicyBinds([], true, {shell: "stopped"}).length, 0);
+    assert.equal(C.lockPolicyBinds([], true, {shell: "starting"}).length, 0);
+    assert.equal(C.lockPolicyBinds([], true, undefined).length, 0);
+    assert.equal(C.lockPolicyBinds([], false, {shell: "running"}).length, 0);
+});
+
 test("Win+E routing joins the overlay only for the ready opt-in and switch-back is idempotent", () => {
     const hotkeys = fakeHotkeys();
     const controller = C.create(hotkeys);
@@ -323,16 +356,17 @@ test("the facade is staged, owned by the shell generation and follows Hotkeys re
     assert.match(facade, /function onBindsChanged\(\): void \{ root\.schedule\(\); \}/);
     assert.match(facade, /function onAboutToQuit\(\): void \{ root\.stop\(\); \}/);
     assert.match(facade, /Component\.onDestruction: root\.stop\(\)/);
-    for (const signal of ["onPolicyChanged", "onRunningChanged", "onShellReadyChanged", "onPanelsReadyChanged", "onFileManagerReadinessChanged"])
+    for (const signal of ["onPolicyChanged", "onRunningChanged", "onShellReadyChanged", "onPanelsReadyChanged", "onLockActivationChanged", "onFileManagerReadinessChanged"])
         assert.match(facade, new RegExp(`${signal}: root\\.schedule\\(\\)`));
     assert.match(facade, /fileManagerReadiness: root\.fileManagerReadiness/);
     assert.match(facade, /FileManager\.arkeReady/);
     assert.match(facade, /Native\.Supervisor\?\.taskbarTakenOver/);
     assert.match(shortcuts, /name: "fileManager"[\s\S]*?onPressed: Paths\.openFolder\(Paths\.home\)/);
     assert.match(facade, /windows\.surfaces = Object\.assign/);
-    for (const property of ["running", "shellReady", "panelsReady"])
+    for (const property of ["running", "shellReady", "panelsReady", "lockActivation"])
         assert.match(shell, new RegExp(`target: WindowsSurfaces\\s+property: "${property}"`));
     assert.match(shell, /property: "running"\s+value: root\.parityEnabled/);
+    assert.match(shell, /property: "lockActivation"\s+value: root\.parityEnabled && CaelestiaLock\.available/);
 });
 
 // Evaluate the page's note helper without a QML engine.

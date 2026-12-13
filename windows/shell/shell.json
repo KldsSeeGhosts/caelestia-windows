@@ -189,6 +189,11 @@
       "gapsOut": 10,
       "singleWindowGapsOut": 20,
       "borderColours": true
+    },
+    "lockScreen": {
+      "caelestiaLock": false,
+      "idleSeconds": 0,
+      "syncWallpaper": false
     }
   },
   "appearance": {
