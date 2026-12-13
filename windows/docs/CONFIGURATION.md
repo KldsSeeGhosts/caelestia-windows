@@ -305,6 +305,7 @@ Controls the top dashboard drawer and platform service intervals/units.
 - `session.commands`: Accepts canonical action names (`["logout"]`, `["poweroff"]` / `["shutdown"]`, `["hibernate"]`, `["reboot"]`, `["lock"]`, `["suspend"]`, `["firmware"]`). Only allowlisted session actions execute; arbitrary commands are ignored for safety.
 - `general.apps` and `general.idle`: Linux terminal/explorer app arrays (`foot`, `thunar`) and Linux `dpms`/`idle` command arrays are not used on Windows.
 - `lock`: Ignored on Windows; locking always invokes the native Windows lock screen (`Win+L`).
+- `windows.lockScreen.syncWallpaper` in `config/shell.json` defaults to `false`. Turn on **Sync lock screen wallpaper** in **Nexus > Wallpaper & style** to copy the current wallpaper to your Windows lock screen and follow changes. Animated wallpapers use a still preview or the bundled wallpaper. Turning sync off leaves the last image in place. Choose another image or Windows Spotlight in **Windows Settings > Personalization > Lock screen**. Windows still handles sign-in and Windows Hello.
 
 Wallpaper Engine settings live in `config/windows.json` under
 `windows.wallpaperEngine`. `enabled` defaults to `false` when the key is absent,

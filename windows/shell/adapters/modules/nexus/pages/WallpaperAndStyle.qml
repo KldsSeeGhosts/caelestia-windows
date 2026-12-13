@@ -264,6 +264,16 @@ PageBase {
             }
         }
 
+        ToggleRow {
+            Layout.fillWidth: true
+            first: true
+            last: true
+            text: Tr.tr("Sync lock screen wallpaper")
+            subtext: Tr.tr("Use a still image of your wallpaper on the Windows lock screen. Turning this off keeps the last image.")
+            checked: Wallpapers.syncLockScreen
+            onToggled: Wallpapers.setSyncLockScreen(checked)
+        }
+
         WallpaperEngineSettings {
             Layout.fillWidth: true
         }
