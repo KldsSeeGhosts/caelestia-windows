@@ -364,14 +364,14 @@ A hook-backed Win chord also swallows the Windows key release and replays a mask
 | Mute or unmute the default output | `Super+Shift+M` | `caelestia:volumeMute` |
 | Raise the active display brightness | `Ctrl+Alt+Page_Up` | `caelestia:brightnessUp` |
 | Lower the active display brightness | `Ctrl+Alt+Page_Down` | `caelestia:brightnessDown` |
-| Lock the session | `Super+Shift+L` (registered) | `caelestia:lock` |
 
 
-`Super+Shift+L` dispatches `caelestia:lock`. With the opt-in Caelestia lock off,
-or on an account that cannot use it, that request ends in the real Windows
-lock. With the opt-in on for a local account it shows the in-session Caelestia
-lock. Windows keeps Win+L for its own secure lock; the shell does not rebind or
-intercept it.
+When `windows.lockScreen.caelestiaLock` is on for a local account, the shell
+adds `Super+Shift+L` at runtime as a registered policy bind for
+`caelestia:lock`. When the feature is off or unavailable, the shell adds no
+global lock shortcut. With the opt-in on, the shortcut shows the in-session
+Caelestia lock. Windows keeps Win+L for its own secure lock; the shell does
+not rebind or intercept it.
 
 The launcher uses `Super+Shift+Space` rather than `Super+Space` because Windows
 reserves Win+Space for keyboard layout switching. The elevated terminal uses

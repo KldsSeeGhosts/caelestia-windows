@@ -42,9 +42,13 @@ public:
 	// start without its fail-closed record.
 	Q_INVOKABLE bool beginLock(const QString& recoveryPath);
 
-	// Removes recoveryPath, input capture and session observation. A marker
-	// removal failure keeps the lock contract active.
-	Q_INVOKABLE bool endLock(const QString& recoveryPath);
+	// Releases input capture and session observation. The caller dismisses the
+	// overlay before retrying marker cleanup through removeRecoveryMarker.
+	Q_INVOKABLE bool endLock();
+
+	// Removes the supervisor crash marker after the lock contract has been
+	// released. Safe to retry; an already absent marker counts as removed.
+	Q_INVOKABLE bool removeRecoveryMarker(const QString& recoveryPath);
 
 	// Process and foreground probes used only while the overlay is active.
 	// Process-scan failure is conservative and reports a Task Manager hit.

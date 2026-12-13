@@ -68,12 +68,15 @@ Singleton {
         }
 
         function endLock(): bool {
-            return WindowsSessionLock.endLock(root.recoveryPath);
+            return WindowsSessionLock.endLock();
         }
 
-        function verifyPassword(password): void {
-            if (!WindowsSessionLock.verifyPassword(password))
-                service.completeVerification(false, 0);
+        function removeRecoveryMarker(): bool {
+            return WindowsSessionLock.removeRecoveryMarker(root.recoveryPath);
+        }
+
+        function verifyPassword(password): bool {
+            return WindowsSessionLock.verifyPassword(password);
         }
 
         function lockWorkstation(): bool {

@@ -192,13 +192,6 @@
       "name": "caelestia:brightnessDown",
       "repeat": true,
       "description": "Lower the active display brightness"
-    },
-    {
-      "keys": "Super+Shift+L",
-      "action": "global",
-      "name": "caelestia:lock",
-      "register": true,
-      "description": "Lock the session"
     }
   ]
 }

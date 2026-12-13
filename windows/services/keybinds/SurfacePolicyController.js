@@ -122,6 +122,26 @@ function signature(binds, release) {
     return JSON.stringify([binds, release]);
 }
 
+function lockPolicyBinds(loadedBinds, activation, state) {
+    if (activation !== true || !state || state.shell !== "running")
+        return [];
+    const loaded = Array.isArray(loadedBinds) ? loadedBinds : [];
+    if (loaded.some(bind => bind && bind.action === "global" && bind.name === "caelestia:lock"))
+        return [];
+    const chord = Policy.normalizeChord("Super+Shift+L");
+    if (loaded.some(bind => bind && Policy.isGlobalSubmap(bind)
+        && Policy.normalizeChord(bind.keys) === chord))
+        return [];
+    return [{
+        keys: "Super+Shift+L",
+        action: "global",
+        name: "caelestia:lock",
+        surface: "lock",
+        register: true,
+        description: "Lock the session"
+    }];
+}
+
 function create(hotkeys, log) {
     const report = typeof log === "function" ? log : () => {};
     const controller = {
@@ -216,6 +236,8 @@ function create(hotkeys, log) {
             // resolver skips every chord a loaded bind already owns; the
             // chord guard below also skips any chord a surface bind claims,
             // so the two policies can never fight over one chord.
+            const lockBinds = lockPolicyBinds(loaded, options.lockActivation === true, state);
+            const baseBinds = surfaces.binds.concat(lockBinds);
             let tilingBinds = [];
             if (tiling.supported && tiling.activation && tiling.effective && state.shell === "running") {
                 const resolved = Preset.resolvePreset({
@@ -225,14 +247,14 @@ function create(hotkeys, log) {
                     optIn: true,
                     effective: true
                 });
-                const claimed = new Set(surfaces.binds.map(bind => Policy.normalizeChord(bind.keys)));
+                const claimed = new Set(baseBinds.map(bind => Policy.normalizeChord(bind.keys)));
                 tilingBinds = resolved.overlayBinds
                     .filter(bind => !claimed.has(Policy.normalizeChord(bind.keys)));
             }
             tiling.desired = tilingBinds.length;
-            const combinedBinds = surfaces.binds.concat(tilingBinds);
+            const combinedBinds = baseBinds.concat(tilingBinds);
             const combined = signature(combinedBinds, surfaces.release);
-            const surfaceOnly = signature(surfaces.binds, surfaces.release);
+            const baseOnly = signature(baseBinds, surfaces.release);
             if (controller.refusedSignature !== "" && combined !== controller.refusedSignature)
                 controller.refusedSignature = "";
             const remembered = tilingBinds.length > 0 && controller.refusedSignature === combined;
@@ -261,11 +283,11 @@ function create(hotkeys, log) {
 
             if (remembered) {
                 // This exact combination was already refused. Re-apply only
-                // the valid surface-only policy without retrying the tiling
+                // the valid non-tiling policy without retrying the tiling
                 // binds, so a steady state makes no refused calls.
                 tiling.refused = true;
                 controller.tilingRefused = true;
-                const ok = hotkeys.setPolicyBinds(surfaces.binds, surfaces.release) === true;
+                const ok = hotkeys.setPolicyBinds(baseBinds, surfaces.release) === true;
                 if (!ok) {
                     hotkeys.clearPolicyBinds();
                     controller.owned = false;
@@ -275,7 +297,7 @@ function create(hotkeys, log) {
                     controller.resolution = Object.assign({}, surfaces, {binds: combinedBinds, tiling});
                     return controller.resolution;
                 }
-                return finish(surfaces.binds, surfaceOnly);
+                return finish(baseBinds, baseOnly);
             }
 
             const ok = hotkeys.setPolicyBinds(combinedBinds, surfaces.release) === true;
@@ -283,14 +305,14 @@ function create(hotkeys, log) {
                 if (controller.status !== "refused" || !controller.tilingRefused)
                     report("CAELESTIA_TILING_POLICY_REFUSED binds=" + tilingBinds.length
                         + " release=" + surfaces.release.length);
-                const fallback = hotkeys.setPolicyBinds(surfaces.binds, surfaces.release) === true;
+                const fallback = hotkeys.setPolicyBinds(baseBinds, surfaces.release) === true;
                 if (fallback) {
                     tiling.refused = true;
                     controller.tilingRefused = true;
                     controller.refusedSignature = combined;
                     // The stored resolution keeps the desired tiling binds
-                    // out: what Settings shows as applied is surface-only.
-                    return finish(surfaces.binds, surfaceOnly);
+                    // out: what Settings shows as applied is the non-tiling policy.
+                    return finish(baseBinds, baseOnly);
                 }
             }
             if (!ok) {

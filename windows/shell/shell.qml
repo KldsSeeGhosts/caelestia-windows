@@ -188,6 +188,11 @@ ShellRoot {
         property: "panelsReady"
         value: readiness.ready && drawers.instances.length > 0
     }
+    Binding {
+        target: WindowsSurfaces
+        property: "lockActivation"
+        value: root.parityEnabled && CaelestiaLock.available
+    }
 
     // Tiling shortcut preset gate: live effective state, never saved config
     // alone. Status "tiling" already excludes off, observe, smoke-downgraded

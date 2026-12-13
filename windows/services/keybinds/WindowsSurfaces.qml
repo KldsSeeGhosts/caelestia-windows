@@ -37,6 +37,7 @@ QtObject {
     property bool running: false
     property bool shellReady: false
     property bool panelsReady: false
+    property bool lockActivation: false
 
     readonly property var policy: JSON.parse(JSON.stringify(GlobalConfig.windows?.surfaces ?? ({})))
     readonly property var surfaceDefinitions: Policy.SURFACES
@@ -114,6 +115,7 @@ QtObject {
             panelsReady: root.panelsReady,
             fileManagerReadiness: root.fileManagerReadiness,
             mediaCapabilities: root.mediaCapabilities,
+            lockActivation: root.lockActivation,
             tilingActivation: root.tilingActivation,
             tilingEffective: root.tilingScrollingActive
         });
@@ -168,6 +170,7 @@ QtObject {
     onRunningChanged: root.schedule()
     onShellReadyChanged: root.schedule()
     onPanelsReadyChanged: root.schedule()
+    onLockActivationChanged: root.schedule()
     onFileManagerReadinessChanged: root.schedule()
     onMediaCapabilitiesChanged: root.schedule()
     onTilingStatusChanged: root.schedule()

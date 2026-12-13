@@ -19,6 +19,8 @@ import qs.services
 Item {
     id: root
 
+    objectName: "caelestia-lock-surface"
+
     required property bool inputOwner
     required property ShellScreen screen
 
@@ -52,6 +54,8 @@ Item {
     }
 
     ColumnLayout {
+        id: clockColumn
+
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: Math.max(56, parent.height * 0.11)
@@ -73,8 +77,9 @@ Item {
     }
 
     ColumnLayout {
-        anchors.centerIn: parent
+        anchors.horizontalCenter: parent.horizontalCenter
         width: Math.min(360, Math.max(280, parent.width * 0.28))
+        y: Math.max((parent.height - height) / 2, clockColumn.y + clockColumn.height + Tokens.spacing.large)
         spacing: Tokens.spacing.large
 
         Item {

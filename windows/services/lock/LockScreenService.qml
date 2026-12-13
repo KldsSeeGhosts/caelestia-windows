@@ -20,6 +20,8 @@ QtObject {
     property int backoffMaximumMilliseconds: 8000
     property int watchdogIntervalMilliseconds: 250
     property int foregroundLossMilliseconds: 1000
+    property int verificationTimeoutMilliseconds: 10000
+    property int markerRetryIntervalMilliseconds: 250
 
     property bool locked: false
     property bool verificationRunning: false
@@ -32,6 +34,7 @@ QtObject {
     property int backoffDelayMilliseconds: 0
     property string statusMessage: ""
     property string unlockSource: ""
+    property bool markerCleanupPending: false
 
     readonly property bool available: settingEnabled && accountLocal && backend !== null
     readonly property bool backoffActive: root.cooldownTimer.running
@@ -90,12 +93,15 @@ QtObject {
         secureHandoffActive = false;
         secureHandoffReason = "";
         foregroundWasOwned = false;
-        foregroundLostSinceMilliseconds = 0;
+        foregroundLostSinceMilliseconds = Date.now();
         failedAttempts = 0;
         backoffUntilMilliseconds = 0;
         backoffDelayMilliseconds = 0;
+        markerCleanupPending = false;
         statusMessage = "";
         root.cooldownTimer.stop();
+        root.verificationTimer.stop();
+        root.markerRetryTimer.stop();
         root.watchdogTimer.interval = watchdogIntervalMilliseconds;
         root.watchdogTimer.restart();
         if (idleSeconds > 0) {
@@ -116,17 +122,27 @@ QtObject {
             return false;
         if (!backend || typeof backend.verifyPassword !== "function") {
             statusMessage = "The Windows password verifier is unavailable.";
+            secureHandoff("verification");
             return false;
         }
 
         verificationRunning = true;
         statusMessage = "";
         passwordClearRequested();
+        root.verificationTimer.interval = verificationTimeoutMilliseconds;
+        root.verificationTimer.restart();
+
+        let started = false;
         try {
-            backend.verifyPassword(password);
+            started = backend.verifyPassword(password) !== false;
         } catch (error) {
+            started = false;
+        }
+        if (!started) {
+            root.verificationTimer.stop();
             verificationRunning = false;
-            recordFailure(0);
+            statusMessage = "The Windows password verifier is unavailable.";
+            secureHandoff("verification");
             return false;
         }
         return true;
@@ -136,11 +152,16 @@ QtObject {
         if (!verificationRunning)
             return;
         verificationRunning = false;
+        root.verificationTimer.stop();
         if (success === true) {
             unlock("password");
             return;
         }
-        recordFailure(errorCode);
+        if (errorCode === 1326) {
+            recordFailure(errorCode);
+            return;
+        }
+        secureHandoff(errorCode === 1909 ? "account-lockout" : "verification");
     }
 
     function recordFailure(errorCode): void {
@@ -156,23 +177,40 @@ QtObject {
         authenticationFailed(statusMessage);
     }
 
+    function removeRecoveryMarker(): bool {
+        if (!backend || typeof backend.removeRecoveryMarker !== "function")
+            return false;
+        try {
+            return backend.removeRecoveryMarker() === true;
+        } catch (error) {
+            return false;
+        }
+    }
+
+    function retryMarkerCleanup(): void {
+        if (!markerCleanupPending || locked) {
+            root.markerRetryTimer.stop();
+            return;
+        }
+        if (!removeRecoveryMarker())
+            return;
+        markerCleanupPending = false;
+        root.markerRetryTimer.stop();
+    }
+
     function unlock(source): bool {
         if (!locked)
             return false;
 
         root.idleTimer.stop();
-        let restored = false;
         try {
-            restored = backend && typeof backend.endLock === "function" && backend.endLock() === true;
+            if (backend && typeof backend.endLock === "function")
+                backend.endLock();
         } catch (error) {
-            restored = false;
-        }
-        if (!restored) {
-            statusMessage = "Windows could not finish the session lock cleanup. Try again.";
-            return false;
         }
 
         root.watchdogTimer.stop();
+        root.verificationTimer.stop();
         locked = false;
         unlockSource = source || "";
         verificationRunning = false;
@@ -187,6 +225,14 @@ QtObject {
         statusMessage = "";
         passwordClearRequested();
         unlocked();
+
+        markerCleanupPending = !removeRecoveryMarker();
+        if (markerCleanupPending) {
+            root.markerRetryTimer.interval = markerRetryIntervalMilliseconds;
+            root.markerRetryTimer.restart();
+        } else {
+            root.markerRetryTimer.stop();
+        }
         return true;
     }
 
@@ -250,9 +296,6 @@ QtObject {
             foregroundLostSinceMilliseconds = 0;
             return false;
         }
-        if (!foregroundWasOwned)
-            return false;
-
         const now = Date.now();
         if (foregroundLostSinceMilliseconds === 0) {
             foregroundLostSinceMilliseconds = now;
@@ -272,6 +315,22 @@ QtObject {
         repeat: true
         interval: root.watchdogIntervalMilliseconds
         onTriggered: root.checkLockIntegrity()
+    }
+
+    readonly property Timer verificationTimer: Timer {
+        repeat: false
+        onTriggered: {
+            if (!root.verificationRunning)
+                return;
+            root.verificationRunning = false;
+            root.statusMessage = "The password could not be verified.";
+            root.secureHandoff("verification-timeout");
+        }
+    }
+
+    readonly property Timer markerRetryTimer: Timer {
+        repeat: true
+        onTriggered: root.retryMarkerCleanup()
     }
 
     readonly property Timer cooldownTimer: Timer {

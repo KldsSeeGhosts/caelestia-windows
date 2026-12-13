@@ -3183,6 +3183,7 @@ namespace Caelestia.Takeover {
             if (drainDeadline == 0) drainDeadline = Stopwatch.GetTimestamp() + 2 * Stopwatch.Frequency;
         }
         void Finish(string phase, int code) {
+            LockRecovery.RecoverForStateDirectory(launch.StateDirectory);
             ExitCode = code;
             Status("restoring", 0);
             try { Dispose(); }

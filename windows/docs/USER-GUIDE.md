@@ -557,9 +557,8 @@ See [the complete tiling schema](../services/tiling/README.md).
        remapped or disabled defaults. Adding `"extends"` to the full list
        duplicates the copied defaults.
    - Check for conflicts with your own shortcuts. Avoid reserved Windows
-     shortcuts and shipped defaults such as `Super+Shift+L`
-     (lock the session), `Super+H` (voice typing), and `Super+K`
-     (`caelestia:showall`). The example below uses non-conflicting right-hand
+     shortcuts and shipped defaults such as `Super+H` (voice typing) and
+     `Super+K` (`caelestia:showall`). The example below uses non-conflicting right-hand
      punctuation chords (adjust if your keyboard layout places them on AltGr):
 
 ```json
@@ -894,7 +893,8 @@ For matching copies and untouched inherited defaults, Caelestia can return `Supe
 | Mute or unmute the default output | `Super+Shift+M` | `caelestia:volumeMute` |
 | Raise the active display brightness | `Ctrl+Alt+Page_Up` | `caelestia:brightnessUp` |
 | Lower the active display brightness | `Ctrl+Alt+Page_Down` | `caelestia:brightnessDown` |
-| Lock the session | `Super+Shift+L` | `caelestia:lock` |
+
+When `windows.lockScreen.caelestiaLock` is on for a local account, the shell adds `Super+Shift+L` at runtime for `caelestia:lock`. When the feature is off or unavailable, it adds no global lock shortcut.
 
 For custom keybind syntax (`global`, `dispatch`, `ipc`, `exec`, `key`, `reload`, and `extends: "defaults"`), see [KEYBINDS.md](KEYBINDS.md).
 

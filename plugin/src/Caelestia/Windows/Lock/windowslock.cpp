@@ -2,6 +2,7 @@
 
 #include "lockinput.hpp"
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <thread>
@@ -11,10 +12,12 @@
 #include <qdir.h>
 #include <qfile.h>
 #include <qfileinfo.h>
+#include <qguiapplication.h>
 #include <qjsondocument.h>
 #include <qjsonobject.h>
 #include <qlogging.h>
 #include <qpointer.h>
+#include <qwindow.h>
 
 #include <lm.h>
 #define SECURITY_WIN32
@@ -134,6 +137,22 @@ bool removeRecoveryFile(const QString& path) {
 	return false;
 }
 
+std::vector<HWND> lockWindowHandles() {
+	std::vector<HWND> handles;
+	const auto windows = QGuiApplication::topLevelWindows();
+	for (auto* window: windows) {
+		if (window == nullptr) continue;
+		const auto children = window->findChildren<QObject*>();
+		const auto lockSurface = std::ranges::any_of(children, [](QObject* child) {
+			return child != nullptr && child->objectName() == QStringLiteral("caelestia-lock-surface");
+		});
+		if (!lockSurface) continue;
+		auto* hwnd = reinterpret_cast<HWND>(window->winId());
+		if (hwnd != nullptr) handles.push_back(hwnd);
+	}
+	return handles;
+}
+
 LRESULT CALLBACK lockKeyboardProc(int code, WPARAM wParam, LPARAM lParam) {
 	if (code == HC_ACTION && g_lockInputCapture.load(std::memory_order_acquire)) {
 		const auto* key = reinterpret_cast<KBDLLHOOKSTRUCT*>(lParam);
@@ -189,14 +208,14 @@ bool WindowsSessionLock::beginLock(const QString& recoveryPath) {
 	return true;
 }
 
-bool WindowsSessionLock::endLock(const QString& recoveryPath) {
-	// Keep input capture until the supervisor marker is removed. A removal
-	// failure leaves the lock contract intact instead of producing a stale
-	// crash handoff after the user has unlocked.
-	if (!removeRecoveryFile(recoveryPath)) return false;
+bool WindowsSessionLock::endLock() {
 	setInputCapture(false);
 	destroySessionListener();
 	return true;
+}
+
+bool WindowsSessionLock::removeRecoveryMarker(const QString& recoveryPath) {
+	return removeRecoveryFile(recoveryPath);
 }
 
 bool WindowsSessionLock::taskManagerRunning() {
@@ -224,9 +243,11 @@ bool WindowsSessionLock::taskManagerRunning() {
 bool WindowsSessionLock::foregroundOwned() {
 	const HWND foreground = GetForegroundWindow();
 	if (foreground == nullptr) return false;
-	DWORD pid = 0;
-	if (GetWindowThreadProcessId(foreground, &pid) == 0 || pid == 0) return false;
-	return pid == GetCurrentProcessId();
+	const HWND foregroundRoot = GetAncestor(foreground, GA_ROOT);
+	const auto handles = lockWindowHandles();
+	return std::ranges::any_of(handles, [foreground, foregroundRoot](HWND handle) {
+		return handle == foreground || handle == foregroundRoot;
+	});
 }
 
 bool WindowsSessionLock::verifyPassword(const QString& password) {
