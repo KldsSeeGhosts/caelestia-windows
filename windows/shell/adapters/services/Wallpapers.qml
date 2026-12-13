@@ -100,6 +100,8 @@ Singleton {
     readonly property bool showPreview: activePreview !== null
     readonly property bool syncLockScreen: GlobalConfig.windows?.lockScreen?.syncWallpaper === true
     function setSyncLockScreen(enabled: bool): void {
+        if (!enabled && lockSetter.running)
+            lockSetter.running = false;
         const windows = JSON.parse(JSON.stringify(GlobalConfig.windows ?? {}));
         windows.lockScreen = Object.assign({}, windows.lockScreen, {syncWallpaper: enabled});
         GlobalConfig.windows = windows;

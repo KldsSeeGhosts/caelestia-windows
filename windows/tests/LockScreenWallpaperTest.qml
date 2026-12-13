@@ -9,11 +9,14 @@ QtObject {
     property int assertions: 0
     property int step: 0
     property var calls: []
+    property bool holdSetter: false
     property Connections setter: Connections {
         target: Wallpapers.lockSetter
         function onStarted(): void {
             const args = target.command;
             root.calls.push(args[args.length - 1]);
+            if (root.holdSetter)
+                return;
             target.running = false;
             target.exited(0);
         }
@@ -44,14 +47,17 @@ QtObject {
                     Wallpapers.stopPreview();
                     Wallpapers.fileCurrent = "C:/movie.mp4";
                     Assert.check(root, Wallpapers.lockImage === Wallpapers.fallback, "video uses static fallback");
+                    root.holdSetter = true;
                     WallpaperEngine.options = {enabled: true};
                     WallpaperEngine.running = true;
                     WallpaperEngine.monitors = {Monitor0: {path: "C:/we/project.json", preview: "C:/we/preview.jpg"}};
                     break;
                 case 2:
                     Assert.check(root, root.calls.length === 2 && root.calls[1] === "C:/we/preview.jpg", "engine preview");
+                    Assert.check(root, Wallpapers.lockSetter.running, "helper running when disabled");
                     WallpaperEngine.running = false;
                     Wallpapers.setSyncLockScreen(false);
+                    Assert.check(root, !Wallpapers.lockSetter.running, "disable stops helper");
                     break;
                 case 3:
                     Assert.check(root, root.calls.length === 2, "disable cancels pending sync");
