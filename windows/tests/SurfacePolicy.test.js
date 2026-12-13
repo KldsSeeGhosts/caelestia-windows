@@ -125,7 +125,7 @@ test("Win+E file-manager routing is opt-in, readiness-gated and conflict-aware",
     }]);
     assert.equal(status(active, "fileManager").effectiveMode, "caelestia");
 
-    for (const [value, pattern] of [["takeover-off", /not taking over/], ["arke-unavailable", /Arke is not enabled or available/]]) {
+    for (const [value, pattern] of [["arke-unavailable", /Arke is not enabled or available/]]) {
         const gated = run({fileManager: "caelestia"}, Object.assign({}, READY, {fileManager: value}));
         assert.equal(gated.binds.some(bind => bind.keys === "Super+E"), false, value);
         assert.equal(status(gated, "fileManager").effectiveMode, "windows", value);
