@@ -15,6 +15,7 @@
         "Test-IdleInhibitStatus": 2,
         "Test-LauncherHoverClose": 3,
         "Test-LauncherModelGeneration": 13.1,
+        "Test-LockSurface": 6,
         "Test-MediaKeysWiring": 2,
         "Test-NexusWindow": 4,
         "Test-PerMonitorFullscreen": 3,
