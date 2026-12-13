@@ -22,7 +22,7 @@ function Replace-Exactly([string]$Text, [string]$Old, [string]$New) {
 function Add-ExplorerCallRegression([string]$Source) {
     # Pause the region caller after its successful wait, before it reads the
     # outcome. A reentrant Boolean call must finish before the caller resumes.
-    $boundary = [regex]::Match($Source, 'if \(!\w+\.Wait(?:One)?\(100\)\) return false;').Value
+    $boundary = [regex]::Match($Source, 'if \(!\w+\.Wait(?:One)?\(milliseconds\)\) return false;').Value
     Assert $boundary 'Explorer call lost its 100 ms wait or changed the fixture injection point.'
     $Source = Replace-Exactly $Source $boundary ($boundary + "`n            ExplorerCallFixture.AfterWait<T>(this);")
     return $Source + @'
@@ -163,6 +163,13 @@ function New-PatchedSupervisorSource([string]$Token, [string]$CaseRoot) {
     )) {
         $source = Replace-Exactly $source $pair[0] $pair[1]
     }
+    $source = Replace-Exactly $source 'public bool Try<T>(Func<T> action, out T result) {' @'
+        public bool Try<T>(Func<T> action, out T result) {
+            return Try(action, 100, out result);
+        }
+        public bool Try<T>(Func<T> action, int milliseconds, out T result) {
+'@
+    $source = Replace-Exactly $source 'if (!call.Wait(100)) return false;' 'if (!call.Wait(milliseconds)) return false;'
     Assert ($source.Contains('RequiredMisses = 6') -and $source.Contains('MaxTickGapMs = 5000')) 'Production freeze safeguards changed.'
     $source = Replace-Exactly $source 'void MaintainLiveness() {' @'
         long fixtureLivenessOffset;
@@ -246,10 +253,11 @@ foreach (var path in Directory.GetFiles(Environment.CurrentDirectory, "slow-read
                 File.WriteAllText(flags, value);
                 File.AppendAllText("fixture-taskbar-writes", value + "\n");
                 return 1UL;
-            }, out result);
+            }, 2000, out result);
 '@
     # The fake AppBar state also works without a fixture HWND, as in manual
-    # recovery after a hard kill. Keep the real bounded call and bit handling.
+    # recovery after a hard kill. Keep the real bounded worker and bit handling;
+    # local file I/O only needs more worker scheduling slack than Explorer's 100 ms budget.
     $source = Replace-Exactly $source 'data = AppBar(ExplorerTaskbar());' 'data = AppBar(new IntPtr(1));'
     $source = Replace-Exactly $source @'
             using (var key = Registry.CurrentUser.OpenSubKey(TaskbarAutoHideKey))
