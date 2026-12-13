@@ -37,6 +37,7 @@ $unitTests = @(
     @{ name = 'Test-PublicDocs'; shard = 2; kind = 'script' }
     @{ name = 'Test-RepositoryPolicy'; shard = 2; kind = 'script' }
     @{ name = 'Test-ShellLifecycle'; shard = 2; kind = 'script' }
+    @{ name = 'Test-AdminHelper'; shard = 2; kind = 'script' }
     @{ name = 'wallpaper-engine-bridge'; shard = 2; kind = 'python'; arguments = @('-B', 'windows/tests/WallpaperEngineBridgeServe.test.py'); testCountPattern = '(?m)^Ran ([0-9]+) tests?\b' }
     @{ name = 'dependencies'; shard = 3; kind = 'python'; arguments = @('-I', '-B', 'windows/tests/TestDependencies.py'); testCountPattern = '(?m)^Ran ([0-9]+) tests?\b' }
     @{ name = 'public-release-metadata'; shard = 3; kind = 'python'; arguments = @('-B', 'windows/tests/TestPublicReleaseMetadata.py') }
