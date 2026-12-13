@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import qs.services
 
 // Caelestia.Services.SessionManager Windows boundary. The default is the
 // previous unavailable behavior: no native Session singleton is resolved, every
@@ -28,6 +29,7 @@ SessionService {
     enabled: Quickshell.env("CAELESTIA_WINDOWS_SESSION") === "1"
     actionsEnabled: enabled && Quickshell.env("CAELESTIA_WINDOWS_SESSION_ACTIONS") === "1"
     backend: nativeLoader.item ?? null
+    lockController: CaelestiaLock
     backendError: nativeLoader.status === Loader.Error
         ? "The Windows session backend component failed to load." : ""
 

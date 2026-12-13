@@ -364,7 +364,14 @@ A hook-backed Win chord also swallows the Windows key release and replays a mask
 | Mute or unmute the default output | `Super+Shift+M` | `caelestia:volumeMute` |
 | Raise the active display brightness | `Ctrl+Alt+Page_Up` | `caelestia:brightnessUp` |
 | Lower the active display brightness | `Ctrl+Alt+Page_Down` | `caelestia:brightnessDown` |
-| Lock Windows | `Super+L` | `rundll32.exe user32.dll,LockWorkStation` |
+| Lock the session | `Super+Shift+L` (registered) | `caelestia:lock` |
+
+
+`Super+Shift+L` dispatches `caelestia:lock`. With the opt-in Caelestia lock off,
+or on an account that cannot use it, that request ends in the real Windows
+lock. With the opt-in on for a local account it shows the in-session Caelestia
+lock. Windows keeps Win+L for its own secure lock; the shell does not rebind or
+intercept it.
 
 The launcher uses `Super+Shift+Space` rather than `Super+Space` because Windows
 reserves Win+Space for keyboard layout switching. The elevated terminal uses
@@ -382,7 +389,7 @@ preference use `RegisterHotKey`.
 > Explorer's taskbar shortcuts Win+T, Win+Shift+T, Win+B, Win+digit,
 > Win+Shift+digit, Win+Ctrl+digit, Win+Alt+digit and Win+Alt+Enter with a
 > low-level hook so they cannot reveal the hidden taskbar. A lone Super tap and
-> Super+L are unchanged. Injected or remapped versions of these chords are
+> Win+L are unchanged. Injected or remapped versions of these chords are
 > consumed too, unless they carry the shell's mask signature. The filter needs
 > no keybind entry, but a bind on one of these chords still wins over it.
 

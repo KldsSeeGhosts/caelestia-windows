@@ -280,11 +280,19 @@ test("default keybinds add terminal elevation and registered escape chords", () 
     assert.equal(byKeys["Win+Shift+S"].register, undefined);
     assert.equal(byKeys["Win+Shift+R"].register, undefined);
     assert.equal(byKeys.Super.register, undefined);
-    assert.equal(byKeys["Super+L"].register, undefined);
+    assert.equal(byKeys["Super+L"], undefined);
+    assert.deepEqual({ ...byKeys["Super+Shift+L"] }, {
+        keys: "Super+Shift+L",
+        action: "global",
+        name: "caelestia:lock",
+        register: true,
+        description: "Lock the session"
+    });
 
     const docs = read("windows/docs/KEYBINDS.md");
     for (const text of [
         "`Super+Shift+Space` (registered)",
+        "`Super+Shift+L` (registered)",
         "`Super+T` (hook-backed while `windows.hideTaskbar` is off; registered while it is on)",
         "`Ctrl+Super+Shift+T` (registered, elevated)",
         "reserves Win+Space for keyboard layout switching",

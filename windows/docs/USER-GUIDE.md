@@ -557,8 +557,8 @@ See [the complete tiling schema](../services/tiling/README.md).
        remapped or disabled defaults. Adding `"extends"` to the full list
        duplicates the copied defaults.
    - Check for conflicts with your own shortcuts. Avoid reserved Windows
-     shortcuts and shipped defaults such as `Super+L`
-     (Windows Lock), `Super+H` (voice typing), and `Super+K`
+     shortcuts and shipped defaults such as `Super+Shift+L`
+     (lock the session), `Super+H` (voice typing), and `Super+K`
      (`caelestia:showall`). The example below uses non-conflicting right-hand
      punctuation chords (adjust if your keyboard layout places them on AltGr):
 
@@ -894,7 +894,7 @@ For matching copies and untouched inherited defaults, Caelestia can return `Supe
 | Mute or unmute the default output | `Super+Shift+M` | `caelestia:volumeMute` |
 | Raise the active display brightness | `Ctrl+Alt+Page_Up` | `caelestia:brightnessUp` |
 | Lower the active display brightness | `Ctrl+Alt+Page_Down` | `caelestia:brightnessDown` |
-| Lock Windows | `Super+L` | `rundll32.exe user32.dll,LockWorkStation` |
+| Lock the session | `Super+Shift+L` | `caelestia:lock` |
 
 For custom keybind syntax (`global`, `dispatch`, `ipc`, `exec`, `key`, `reload`, and `extends: "defaults"`), see [KEYBINDS.md](KEYBINDS.md).
 

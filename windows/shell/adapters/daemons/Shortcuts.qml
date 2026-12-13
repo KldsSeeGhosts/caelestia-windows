@@ -118,6 +118,12 @@ Scope {
     }
 
     CustomShortcut {
+        name: "lock"
+        description: "Lock the session"
+        onPressed: CaelestiaLock.lock()
+    }
+
+    CustomShortcut {
         name: "nexus"
         description: "Open the Nexus settings window"
         onPressed: {

@@ -55,7 +55,8 @@ test("fresh defaults keep today's behavior and the shipped table unchanged in ef
         assert.equal(on(table, chord).length, 0, `${chord} stays native`);
     // Non-surface defaults are untouched.
     assert.equal(on(table, "Super+Shift+Space").length, 1);
-    assert.equal(on(table, "Super+L").length, 1);
+    assert.equal(on(table, "Super+L").length, 0, "Win+L is never a shipped Caelestia bind");
+    assert.equal(on(table, "Super+Shift+L").length, 1);
     assert.equal(table.length, shipped.length + 1, "Ctrl+Escape joins the Start surface");
 });
 
@@ -198,7 +199,8 @@ test("reserved Windows, IME, accessibility, Lock and Task Manager chords are pro
             for (const item of result.release)
                 assert.equal(P.reservedReason(item.keys), "", item.keys);
             const table = plain(P.applyToBinds(shipped, result));
-            assert.equal(on(table, "Super+L").length, 1, "Lock bind survives");
+            assert.equal(on(table, "Super+L").length, 0, "Win+L stays unbound");
+            assert.equal(on(table, "Super+Shift+L").length, 1, "session lock bind survives");
             assert.equal(on(table, "Super+Shift+Space").length, 1, "elevated fallback survives");
         }
     }

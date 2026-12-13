@@ -264,14 +264,28 @@ PageBase {
             }
         }
 
-        ToggleRow {
+        ColumnLayout {
             Layout.fillWidth: true
-            first: true
-            last: true
-            text: Tr.tr("Sync lock screen wallpaper")
-            subtext: Tr.tr("Use a still image of your wallpaper on the Windows lock screen. Turning this off keeps the last image.")
-            checked: Wallpapers.syncLockScreen
-            onToggled: Wallpapers.setSyncLockScreen(checked)
+            spacing: Tokens.spacing.extraSmall / 2
+
+            ToggleRow {
+                first: true
+                text: Tr.tr("Sync lock screen wallpaper")
+                subtext: Tr.tr("Use a still image of your wallpaper on the Windows lock screen. Turning this off keeps the last image.")
+                checked: Wallpapers.syncLockScreen
+                onToggled: Wallpapers.setSyncLockScreen(checked)
+            }
+
+            ToggleRow {
+                last: true
+                enabled: CaelestiaLock.localAccount
+                text: Tr.tr("Use Caelestia lock screen")
+                subtext: !CaelestiaLock.localAccount
+                    ? Tr.tr("Requires a local account")
+                    : Tr.tr("Cover the signed-in desktop with the Caelestia lock. Win+L still uses Windows' secure lock.")
+                checked: CaelestiaLock.settingEnabled
+                onToggled: CaelestiaLock.setEnabled(checked)
+            }
         }
 
         WallpaperEngineSettings {
