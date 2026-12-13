@@ -57,7 +57,7 @@ QtObject {
             return [];
 
         const values = root.backend.items?.values;
-        if (!values)
+        if (typeof values?.filter !== "function")
             return [];
         return values.filter(item => item && typeof item === "object");
     }
@@ -73,7 +73,7 @@ QtObject {
             return "unavailable";
         if (!root.backend)
             return "initializing";
-        if (!root.backend.items || !root.backend.items.values)
+        if (typeof root.backend.items?.values?.filter !== "function")
             return "unavailable";
         if (root.hookCapability.availability === "disabled")
             return "not-observable";
@@ -87,12 +87,24 @@ QtObject {
     }
     readonly property bool ready: status === "empty" || status === "ready"
 
+    // TrayItem calls modelData.activate() directly. Keep the original owner
+    // identity for both buttons and read changing icon/title fields lazily.
+    // Retain failed-hook snapshots only in the diagnostic list.
+    readonly property var barItems: ready ? list.map(owner => ({
+        owner: owner,
+        get id() { return root.itemId(owner); },
+        get title() { return root.itemTitle(owner); },
+        get status() { return owner?.status; },
+        get icon() { return owner?.icon ?? ""; },
+        activate: () => root.activate(owner)
+    })) : []
+
     readonly property string lastError: {
         if (!root.enabled)
             return "";
         if (root.backendError !== "")
             return root.backendError;
-        if (root.backend && (!root.backend.items || !root.backend.items.values))
+        if (root.backend && typeof root.backend.items?.values?.filter !== "function")
             return "The Windows tray backend did not expose an item model.";
         if (root.backend && root.status === "unavailable")
             return "Tray hook unavailable: " + (root.hookCapability.reason || "hook-capability-unknown");
@@ -326,12 +338,12 @@ QtObject {
         root.lastMenuCoordinates = [relativeX, relativeY];
 
         const refusal = root.activationRefusal(item);
-        if (refusal !== "" || typeof item.display !== "function") {
+        if (refusal !== "" || !root.hasMenu(item) || typeof item.display !== "function") {
             root.menuRefusals++;
             root.lastMenuResult = "refused";
             root.lastMenuReason = refusal !== ""
                 ? refusal
-                : "The tray item does not implement display().";
+                : "The tray item does not expose a native context menu.";
             return false;
         }
 

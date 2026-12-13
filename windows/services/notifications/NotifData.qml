@@ -41,6 +41,7 @@ QtObject {
     }
 
     property var notification: null
+    property var sourceBackend: null
     property string notificationId: ""
     property string summary: ""
     property string body: ""
@@ -189,7 +190,7 @@ QtObject {
     function syncActions(): void {
         if (record.notification) {
             const sourceActions = record.notification.actions ?? [];
-            record.actions = Array.prototype.map.call(sourceActions, action => {
+            record.actions = Array.prototype.filter.call(sourceActions, action => !!action).map(action => {
                 const identifier = String(action.identifier ?? "");
                 return {
                     identifier: identifier,
@@ -197,10 +198,10 @@ QtObject {
                     // App-open on a mirrored toast activates/launches the source
                     // app, so the original action row shows it with the existing
                     // disabled styling until that separate opt-in is present.
-                    disabled: record.service?.isActionDisabled(record, identifier) ?? false,
-                    invoke: () => record.service
-                        ? record.service.invokeAction(record, action)
-                        : action.invoke()
+                    get disabled() {
+                        return record?.service?.isActionDisabled(record, action) ?? true;
+                    },
+                    invoke: () => record?.service?.invokeAction(record, action) ?? false
                 };
             });
             return;
@@ -209,8 +210,8 @@ QtObject {
         record.actions = (record.historicalActions ?? []).map(action => ({
             identifier: String(action.identifier ?? ""),
             text: String(action.text ?? ""),
-            disabled: false,
-            invoke: () => record.service?.invokeHistoricalAction(record, action.identifier)
+            disabled: typeof record.service?.invokeHistoricalAction !== "function",
+            invoke: () => record?.service?.invokeHistoricalAction?.(record, action.identifier) ?? false
         }));
     }
 
@@ -257,7 +258,7 @@ QtObject {
         ignoreUnknownSignals: true
 
         function onClosed(reason): void {
-            if (!record || record.closed)
+            if (!record || !record.notification || (record.closed && !record.locks.size))
                 return;
             // The backend has already removed its object. Keep the original
             // record fields for a locked card, but never call dismiss on the
