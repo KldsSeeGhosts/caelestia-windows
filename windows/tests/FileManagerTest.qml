@@ -20,7 +20,7 @@ ShellRoot {
         onTriggered: root.tick()
     }
     Timer {
-        interval: 15000
+        interval: 25000
         repeat: false
         running: true
         onTriggered: root.fail("test timed out")
@@ -33,7 +33,6 @@ ShellRoot {
     }
     Component.onCompleted: Qt.callLater(() => {
         try {
-            FileManager.apiTimeoutMs = 500;
             driver.start();
             root.waitFor(() => FileManager.detectionState !== "checking", root.runDisabledPhase, "initial Arke detection", 5000);
         } catch (error) {
@@ -70,7 +69,7 @@ ShellRoot {
     function waitFor(condition, next, label, timeout): void {
         waitState = ({ condition: condition, next: next, label: label, timeout: timeout || 5000, elapsed: 0 });
     }
-    function settle(next, label): void { waitFor(() => !FileManager.busy, next, label || "Arke request completion", 5000); }
+    function settle(next, label): void { waitFor(() => !FileManager.busy, next, label || "Arke request completion", FileManager.apiTimeoutMs + 3000); }
     function fallbackCount(kind): int { return fallbackCalls.filter(call => call.kind === kind).length; }
     function recordFallback(kind) {
         return function() {
@@ -112,7 +111,8 @@ ShellRoot {
         check(FileManager.revealFile(target, recordFallback(kind)), marker + " is accepted for asynchronous routing");
         settle(() => {
             check(fallbackCount(kind) === expectedFallbacks, marker + " fallback count is exact");
-            check(FileManager.lastError === expectedError, marker + " outcome reason is exact");
+            check(FileManager.lastError === expectedError,
+                marker + " expected reason '" + expectedError + "', got '" + FileManager.lastError + "'");
             next();
         }, marker);
     }
@@ -128,7 +128,15 @@ ShellRoot {
         }, "successful folder open");
     }
     function startMalformed(): void { apiReveal("D:/Work Dir/malformed-marker.txt", "malformed reply", "malformed", "malformed-reply", 0, startHang); }
-    function startHang(): void { apiReveal("D:/Work Dir/hang-marker.txt", "timeout", "hang-timeout", "timeout", 0, startMissingExecutable); }
+    function startHang(): void {
+        // Only the deliberately hung client must be killed before its 700 ms survival marker.
+        const normalTimeout = FileManager.apiTimeoutMs;
+        FileManager.apiTimeoutMs = 500;
+        apiReveal("D:/Work Dir/hang-marker.txt", "timeout", "hang-timeout", "timeout", 0, () => {
+            FileManager.apiTimeoutMs = normalTimeout;
+            startMissingExecutable();
+        });
+    }
     function startMissingExecutable(): void {
         const missing = fakeArkePath.replace(/\/arke\.exe$/i, "/missing/arke.exe");
         check(missing !== fakeArkePath, "fixture can derive a missing fake executable path");
