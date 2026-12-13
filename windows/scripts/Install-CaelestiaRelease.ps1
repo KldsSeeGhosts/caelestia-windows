@@ -1209,7 +1209,7 @@ function Install-ReleaseArke([string]$Profile, [string]$Defaults, [switch]$Conse
 $BundleRoot = Assert-ReleaseDirectory $BundleRoot
 $powerShell7Minimum = $null
 if ($DeployProtected -and ($VerifyOnly -or -not $ExpectedManifestSha256 -or -not $PSBoundParameters.ContainsKey('Prefix') -or
-    -not $ProfileRoot -or $Restart -or $Autostart -or $DesktopShortcut -or $InstallPrerequisites -or $PrepareSchemeRuntime -or $WithArke -or $OfferArke)) {
+    -not $ProfileRoot -or $Restart -or $Autostart -or $DesktopShortcut -or $InstallPrerequisites -or $PrepareSchemeRuntime -or $WithArke)) {
     throw '-DeployProtected requires a trusted -ExpectedManifestSha256, explicit -Prefix and -ProfileRoot, and no launch, prerequisite, integration or scheme actions.'
 }
 $verified = Test-ReleaseBundle $BundleRoot $ExpectedManifestSha256
