@@ -43,6 +43,8 @@ Item {
     readonly property real centerScale: Math.min(1, layoutHeight / 1440)
     readonly property int centerWidth: Tokens.sizes.lock.centerWidth * centerScale
     readonly property alias password: passwordInput.editor
+    readonly property alias baseLayer: baseLayer
+    readonly property alias backdrop: backdrop
 
     function focusPassword(): void {
         if (inputOwner)
@@ -98,6 +100,15 @@ Item {
             to: 1
             type: Anim.DefaultEffects
         }
+    }
+
+    // The overlay window is transparent and the backdrop fades in, so this
+    // opaque layer covers the desktop from the first frame on every monitor.
+    Rectangle {
+        id: baseLayer
+
+        anchors.fill: parent
+        color: Qt.alpha(Colours.palette.m3surface, 1)
     }
 
     Item {
@@ -463,7 +474,7 @@ Item {
         }
     }
 
-    // Shows cached weather only; the lock never starts a weather request.
+    // Shows the weather the shell already has; the lock adds no weather requests.
     component WeatherCard: Card {
         radius: Tokens.rounding.extraLarge
         topRightRadius: Tokens.rounding.extraLarge * 1.5 - Tokens.padding.extraLargeIncreased / 2

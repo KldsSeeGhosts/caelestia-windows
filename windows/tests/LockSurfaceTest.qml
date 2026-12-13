@@ -125,6 +125,19 @@ ShellRoot {
             // The native foreground check walks to this object name.
             check(owner.objectName === "caelestia-lock-surface", "lock surface object name changed");
             check(secondary.objectName === "caelestia-lock-surface", "secondary surface object name changed");
+
+            // The intro fades the backdrop in; an opaque base layer under it
+            // keeps the desktop hidden from its first frame on every monitor.
+            for (const surface of [owner, secondary]) {
+                surface.playIntro();
+                check(surface.backdrop.opacity < 1, "intro did not restart the backdrop fade");
+                check(surface.baseLayer.parent === surface && surface.baseLayer.visible
+                    && surface.baseLayer.opacity === 1 && surface.baseLayer.color.a === 1,
+                    "lock base layer is not opaque at the start of the intro");
+                check(surface.baseLayer.width === surface.width && surface.baseLayer.height === surface.height,
+                    "lock base layer does not cover the surface");
+            }
+            waitFor(() => owner.backdrop.opacity === 1 && secondary.backdrop.opacity === 1, "backdrop fade did not finish");
             check(editor.echoMode === TextInput.Password, "password editor does not mask input");
             check(editor.enabled, "owner password editor is disabled while idle");
             check(!secondary.password.enabled, "secondary monitor accepts password input");
