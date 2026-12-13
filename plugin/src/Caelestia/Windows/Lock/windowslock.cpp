@@ -17,6 +17,8 @@
 #include <qjsonobject.h>
 #include <qlogging.h>
 #include <qpointer.h>
+#include <qquickitem.h>
+#include <qquickwindow.h>
 #include <qwindow.h>
 
 #include <lm.h>
@@ -137,16 +139,21 @@ bool removeRecoveryFile(const QString& path) {
 	return false;
 }
 
+bool itemContainsLockSurface(QQuickItem* item) {
+	if (item == nullptr) return false;
+	if (item->objectName() == QStringLiteral("caelestia-lock-surface")) return true;
+	const auto children = item->childItems();
+	return std::ranges::any_of(children, [](QQuickItem* child) {
+		return itemContainsLockSurface(child);
+	});
+}
+
 std::vector<HWND> lockWindowHandles() {
 	std::vector<HWND> handles;
 	const auto windows = QGuiApplication::topLevelWindows();
 	for (auto* window: windows) {
-		if (window == nullptr) continue;
-		const auto children = window->findChildren<QObject*>();
-		const auto lockSurface = std::ranges::any_of(children, [](QObject* child) {
-			return child != nullptr && child->objectName() == QStringLiteral("caelestia-lock-surface");
-		});
-		if (!lockSurface) continue;
+		auto* quickWindow = qobject_cast<QQuickWindow*>(window);
+		if (quickWindow == nullptr || !itemContainsLockSurface(quickWindow->contentItem())) continue;
 		auto* hwnd = reinterpret_cast<HWND>(window->winId());
 		if (hwnd != nullptr) handles.push_back(hwnd);
 	}
