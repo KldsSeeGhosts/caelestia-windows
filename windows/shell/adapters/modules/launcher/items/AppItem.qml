@@ -243,7 +243,7 @@ Item {
         const fallback = Paths.nativeAppLocationFallback(Native.AppActions, entryId,
             Tr.tr("App action unavailable"), Tr.tr("Windows could not open the application location."));
         const shortcut = typeof root.modelData.comment === "string" ? root.modelData.comment : "";
-        if (Paths.revealFileWithFallback(shortcut, fallback))
+        if (shortcut ? Paths.revealFileWithFallback(shortcut, fallback) : fallback())
             root.screenState.launcher = false;
     }
 

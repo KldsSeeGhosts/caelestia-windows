@@ -117,7 +117,10 @@ PageBase {
         const fallback = Paths.nativeAppLocationFallback(root.appActions, entryId,
             Tr.tr("App action unavailable"), Tr.tr("Windows could not open the application location."));
         const shortcut = typeof root.app?.comment === "string" ? root.app.comment : "";
-        Paths.revealFileWithFallback(shortcut, fallback);
+        if (shortcut)
+            Paths.revealFileWithFallback(shortcut, fallback);
+        else
+            fallback();
     }
 
     function runSimpleAction(name, failureText): void {

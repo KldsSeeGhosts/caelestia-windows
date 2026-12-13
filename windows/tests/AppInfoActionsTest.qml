@@ -204,6 +204,11 @@ QtObject {
                 "Open file location uses the shared Windows fallback callback");
             check(actions.lastEntryId === terminalEntry.id,
                 "Open file location keeps the selected app id after callback consolidation");
+            page.app = Object.assign({}, terminalEntry, { comment: "" });
+            page.openFileLocation();
+            check(actions.openLocationCalls === locationCalls + 2 && actions.lastEntryId === terminalEntry.id,
+                "An empty shortcut comment still makes one native location call");
+            page.app = terminalEntry;
 
             Apps.launchEnabledOverride = true;
             check(run.visible === true && admin.visible === true && inline.visible === true,
