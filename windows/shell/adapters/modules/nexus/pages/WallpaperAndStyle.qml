@@ -278,7 +278,7 @@ PageBase {
 
             ToggleRow {
                 last: true
-                enabled: CaelestiaLock.localAccount
+                disabled: !CaelestiaLock.localAccount
                 text: Tr.tr("Use Caelestia lock screen")
                 subtext: !CaelestiaLock.localAccount
                     ? Tr.tr("Requires a local account")

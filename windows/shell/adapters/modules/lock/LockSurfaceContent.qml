@@ -185,7 +185,7 @@ Item {
             IconButton {
                 icon: "skip_previous"
                 type: IconButton.Text
-                enabled: Players.activeCanGoPrevious === true
+                disabled: Players.activeCanGoPrevious !== true
                 Accessible.name: "Previous track"
                 onClicked: Players.active?.previous()
             }
@@ -193,7 +193,7 @@ Item {
             IconButton {
                 icon: Players.active?.isPlaying === true ? "pause" : "play_arrow"
                 type: IconButton.Filled
-                enabled: Players.activeCanTogglePlaying === true
+                disabled: Players.activeCanTogglePlaying !== true
                 Accessible.name: Players.active?.isPlaying === true ? "Pause" : "Play"
                 onClicked: Players.active?.togglePlaying()
             }
@@ -201,7 +201,7 @@ Item {
             IconButton {
                 icon: "skip_next"
                 type: IconButton.Text
-                enabled: Players.activeCanGoNext === true
+                disabled: Players.activeCanGoNext !== true
                 Accessible.name: "Next track"
                 onClicked: Players.active?.next()
             }

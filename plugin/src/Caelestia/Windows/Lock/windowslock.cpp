@@ -17,6 +17,7 @@
 #include <qpointer.h>
 
 #include <lm.h>
+#define SECURITY_WIN32
 #include <security.h>
 #include <wtsapi32.h>
 
