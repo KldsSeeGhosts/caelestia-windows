@@ -101,6 +101,16 @@ ShellRoot {
     }
     function runDisabledPhase(): void {
         check(FileManager.permitted, "fixture enables the live-gated file-manager service");
+        check(FileManager.powerShellExecutable.length > 0, "no PowerShell 7 executable was resolved");
+        check(/pwsh\.exe$/i.test(FileManager.powerShellExecutable),
+            "the broker resolves PowerShell 7, not Windows PowerShell: " + FileManager.powerShellExecutable);
+        const configuredShell = String(Quickshell.env("CAELESTIA_POWERSHELL") ?? "");
+        if (configuredShell.length > 0) {
+            check(FileManager.powerShellExecutable === configuredShell, "CAELESTIA_POWERSHELL was not honored");
+        } else {
+            check(WindowsFiles.isFile(FileManager.powerShellExecutable),
+                "the resolved PowerShell 7 path was probed, not guessed: " + FileManager.powerShellExecutable);
+        }
         check(FileManager.preference === "windows", "fixture starts with the default Windows preference");
         check(FileManager.detectionState === "ready" && FileManager.arkeExecutableReady, "the fake executable is detected without PATH lookup");
         check(!FileManager.arkeReady, "default-off preference is not Arke-ready");

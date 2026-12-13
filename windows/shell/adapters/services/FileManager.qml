@@ -5,6 +5,7 @@ import Quickshell.Io
 import Quickshell.Windows as Native
 import Caelestia
 import Caelestia.Config
+import Caelestia.Windows
 import "FileManagerLogic.js" as Logic
 // Optional Arke routing for Caelestia-owned folder and reveal actions.
 Singleton {
@@ -18,7 +19,30 @@ Singleton {
     readonly property string configuredArkePath: typeof fileManagerConfig.arkePath === "string" ? fileManagerConfig.arkePath : ""
     readonly property bool permitted: Quickshell.env("CAELESTIA_SHELL_LIVE") === "1" && Quickshell.env("CAELESTIA_SHELL_SMOKE") !== "1"
     readonly property string systemRoot: (Quickshell.env("SystemRoot") || "C:/Windows").replace(/\\/g, "/").replace(/\/+$/, "")
-    readonly property string powerShellPath: systemRoot + "/System32/WindowsPowerShell/v1.0/powershell.exe"
+    // The launcher passes the verified PowerShell 7 path. A standalone run
+    // falls back to the fixed install locations rather than relying on PATH.
+    readonly property string powerShellExecutable: {
+        const configured = String(Quickshell.env("CAELESTIA_POWERSHELL") ?? "");
+        if (configured.length > 0)
+            return configured;
+        const programFiles = String(Quickshell.env("ProgramFiles") ?? "");
+        if (programFiles.length > 0) {
+            const bundled = programFiles + "\\PowerShell\\7\\pwsh.exe";
+            if (WindowsFiles.isFile(bundled))
+                return bundled;
+        }
+        const localAppData = String(Quickshell.env("LOCALAPPDATA") ?? "");
+        if (localAppData.length > 0) {
+            const perUser = localAppData + "\\Programs\\PowerShell\\7\\pwsh.exe";
+            if (WindowsFiles.isFile(perUser))
+                return perUser;
+            const storeAlias = localAppData
+                + "\\Microsoft\\WindowsApps\\Microsoft.PowerShell_8wekyb3d8bbwe\\pwsh.exe";
+            if (WindowsFiles.isFile(storeAlias))
+                return storeAlias;
+        }
+        return "";
+    }
     readonly property string apiScriptPath: Quickshell.shellPath("services/FileManagerApi.ps1").replace(/\\/g, "/")
     readonly property string processWorkingDirectory: (Quickshell.env("TEMP") || Quickshell.env("TMP") || systemRoot + "/Temp").replace(/\\/g, "/")
     readonly property string apiWorkRoot: Quickshell.cacheDir.replace(/\\/g, "/").replace(/\/+$/, "") + "/file-manager-api"
@@ -26,7 +50,7 @@ Singleton {
     property string detectionState: "checking"
     property string detectionSource: "detected"
     readonly property bool arkePreferred: preference === "arke"
-    readonly property bool arkeExecutableReady: permitted && resolvedArkePath !== ""
+    readonly property bool arkeExecutableReady: permitted && resolvedArkePath !== "" && powerShellExecutable !== ""
     readonly property bool arkeReady: arkeExecutableReady && arkePreferred
     property var activeEntry: null
     property var pendingEntries: []
@@ -103,7 +127,7 @@ Singleton {
                 CAELESTIA_ARKE_ID: id,
                 CAELESTIA_ARKE_TIMEOUT: String(apiTimeoutMs)
             });
-        detachedLauncher.command = [powerShellPath, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", apiScriptPath];
+        detachedLauncher.command = [powerShellExecutable, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", apiScriptPath];
         detachedLauncher.startDetached();
         resultReader.path = activeEntry.resultFile;
         // The broker times Arke after sending stdin. Allow a cold PowerShell
