@@ -7,6 +7,9 @@ $asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
     $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
         $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncOperation`1'
 }
+$asTaskAction = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object {
+    $_.Name -eq 'AsTask' -and $_.GetParameters().Count -eq 1 -and
+        $_.GetParameters()[0].ParameterType.Name -eq 'IAsyncAction' }
 
 $path = (Get-Item -LiteralPath $ImagePath).FullName
 $temporary = $null
@@ -24,8 +27,7 @@ try {
     }
     $operation = $storageFile::GetFileFromPathAsync($path)
     $file = $asTask.MakeGenericMethod($storageFile).Invoke($null, @($operation)).GetAwaiter().GetResult()
-    $action = $lockScreen::SetImageFileAsync($file)
-    [System.WindowsRuntimeSystemExtensions]::AsTask($action).GetAwaiter().GetResult()
+    $asTaskAction.Invoke($null, @($lockScreen::SetImageFileAsync($file))).GetAwaiter().GetResult()
 } finally {
     if ($temporary) { Remove-Item -LiteralPath $temporary -ErrorAction SilentlyContinue }
 }
