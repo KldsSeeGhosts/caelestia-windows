@@ -647,7 +647,7 @@ file-association settings. Settings > Window management > File manager shows the
 preference, optional path, detection status, and a button for Arke's own settings.
 
 Win+E remains Windows behavior by default. Set `windows.surfaces.fileManager` to
-`caelestia` to route it to the preferred manager while shell takeover is active.
+`caelestia` to route it to the preferred manager once Arke is ready.
 That route is in memory only, yields to an explicit Win+E bind, and is separate
 from Arke's own optional Win+E hook, which Caelestia cannot detect or manage.
 
@@ -678,7 +678,7 @@ panel is ready, and Windows gets every native shortcut back when Caelestia stops
 An explicit bind in `keybinds.json` on one of these chords wins, and Settings
 names the bind that overrides the surface. The `fileManager` surface also
 requires `windows.fileManager.preferred` to be `arke`, a detected or configured
-Arke executable, and active shell takeover. While an elevated app has the
+Arke executable. While an elevated app has the
 foreground, Windows handles these shortcuts; use Win+Shift+Space to open the
 Caelestia launcher there.
 

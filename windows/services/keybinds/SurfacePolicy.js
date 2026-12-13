@@ -467,12 +467,8 @@ function surfaceReasonText(entry, readiness) {
     if (state.shell !== "running")
         return "Caelestia is starting; Windows handles this surface until it is ready";
     const value = state[entry.readiness];
-    if (entry.id === "fileManager") {
-        if (value === "takeover-off")
-            return "Caelestia is not taking over Windows shell shortcuts, so Windows handles Win+E";
-        if (value === "arke-unavailable")
-            return "Arke is not enabled or available, so Windows handles Win+E";
-    }
+    if (entry.id === "fileManager" && value === "arke-unavailable")
+        return "Arke is not enabled or available, so Windows handles Win+E";
     if (value === "unavailable")
         return `The Caelestia ${entry.readiness} is unavailable, so Windows handles this surface`;
     return `Waiting for the Caelestia ${entry.readiness}; Windows handles this surface until it is ready`;

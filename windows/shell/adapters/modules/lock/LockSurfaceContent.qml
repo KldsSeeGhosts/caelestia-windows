@@ -22,8 +22,11 @@ import qs.utils
 // it is styled after (caelestia-dots/shell modules/lock), both GPL-3.0: a
 // blurred, dimmed wallpaper; one rounded card sized from the screen height;
 // side columns of tonal cards; and a centre column with the split clock, the
-// date, the ClamShell avatar and the pill password field. The input-owning
-// (primary) monitor gets the card; the others show the matching backdrop.
+// date, the ClamShell avatar and the pill password field. The side cards show
+// the reference's live information: fetch, media, weather, resource gauges
+// and the read-only notification dock (LockFetch, LockMedia, LockWeather,
+// LockResources, LockNotifDock). The input-owning (primary) monitor gets the
+// card; the others show the matching backdrop.
 Item {
     id: root
 
@@ -185,17 +188,28 @@ Item {
 
                 GreetingCard {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: root.cardHeight * 0.28
+                    Layout.preferredHeight: root.cardHeight * 0.22
                 }
 
-                FetchCard {
+                LockFetch {
+                    id: fetch
+
+                    objectName: "lock-fetch"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: !media.visible
+                    rootHeight: root.cardHeight
+                    userName: CaelestiaLock.userName
+                }
+
+                LockMedia {
+                    id: media
+
+                    objectName: "lock-media"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                }
-
-                MediaCard {
-                    Layout.fillWidth: true
-                    visible: Players.active !== null
+                    bottomLeftRadius: Tokens.rounding.extraLarge * 1.5 - Tokens.padding.extraLargeIncreased / 2
+                    visible: Players.active !== null && Players.active !== undefined
+                    active: root.inputOwner && CaelestiaLock.locked
                 }
             }
 
@@ -252,14 +266,24 @@ Item {
                 Layout.preferredWidth: 1
                 spacing: Tokens.spacing.medium
 
-                WeatherCard {
+                LockWeather {
+                    objectName: "lock-weather"
                     Layout.fillWidth: true
+                    topRightRadius: Tokens.rounding.extraLarge * 1.5 - Tokens.padding.extraLargeIncreased / 2
+                    rootHeight: root.cardHeight
                     visible: Weather.cc !== null && Weather.cc !== undefined
                 }
 
-                NotificationsCard {
+                LockResources {
+                    objectName: "lock-resources"
+                    Layout.fillWidth: true
+                }
+
+                LockNotifDock {
+                    objectName: "lock-notifications"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
+                    bottomRightRadius: Tokens.rounding.extraLarge * 1.5 - Tokens.padding.extraLargeIncreased / 2
                 }
             }
         }
@@ -301,266 +325,6 @@ Item {
             font: Tokens.font.headline.builders.large.scale(root.centerScale * 1.1).build()
             fontSizeMode: Text.Fit
             minimumPointSize: Tokens.font.title.medium.pointSize
-        }
-    }
-
-    // caelestiafetch.sh card from the Linux lock and caelestia-sddm.
-    component FetchCard: Card {
-        id: fetch
-
-        readonly property bool wide: width > Tokens.sizes.lock.largeFontWidth
-        readonly property font monoFont: wide ? Tokens.font.mono.medium : Tokens.font.mono.small
-        readonly property int boxSize: Tokens.font.body.medium.pointSize * 2
-
-        ColumnLayout {
-            anchors.fill: parent
-            anchors.margins: Tokens.padding.extraLarge
-            spacing: Tokens.spacing.small
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Tokens.spacing.medium
-
-                StyledRect {
-                    implicitWidth: prompt.implicitWidth + Tokens.padding.medium * 2
-                    implicitHeight: prompt.implicitHeight + Tokens.padding.small * 2
-                    color: Colours.palette.m3primary
-                    radius: Tokens.rounding.medium
-
-                    StyledText {
-                        id: prompt
-
-                        anchors.centerIn: parent
-                        text: ">"
-                        color: Colours.palette.m3onPrimary
-                        font: fetch.monoFont
-                    }
-                }
-
-                StyledText {
-                    Layout.fillWidth: true
-                    text: "caelestiafetch.sh"
-                    elide: Text.ElideRight
-                    color: Colours.palette.m3onSurface
-                    font: fetch.monoFont
-                }
-            }
-
-            Item {
-                Layout.fillHeight: true
-            }
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: Tokens.spacing.extraLarge
-
-                Logo {
-                    Layout.preferredWidth: fetch.width * 0.3
-                    Layout.preferredHeight: Layout.preferredWidth * implicitHeight / implicitWidth
-                    Layout.alignment: Qt.AlignVCenter
-                    visible: fetch.width > Tokens.sizes.lock.largeLogoWidth
-                }
-
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
-                    spacing: Tokens.spacing.medium
-
-                    Repeater {
-                        model: [
-                            "OS  : " + SysInfo.osPrettyName,
-                            "WM  : " + SysInfo.wm,
-                            "USER: " + (CaelestiaLock.userName || SysInfo.user),
-                            "UP  : " + SysInfo.uptimeShort
-                        ]
-
-                        StyledText {
-                            required property string modelData
-
-                            Layout.fillWidth: true
-                            text: modelData
-                            elide: Text.ElideRight
-                            color: Colours.palette.m3onSurface
-                            font: fetch.monoFont
-                        }
-                    }
-                }
-            }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignHCenter
-                Layout.topMargin: Tokens.spacing.large
-                spacing: Tokens.spacing.largeIncreased
-
-                Repeater {
-                    model: Math.max(0, Math.min(8, Math.floor((fetch.width - Tokens.padding.extraLarge * 2 + Tokens.spacing.largeIncreased) / (fetch.boxSize + Tokens.spacing.largeIncreased))))
-
-                    StyledRect {
-                        required property int index
-
-                        implicitWidth: fetch.boxSize
-                        implicitHeight: fetch.boxSize
-                        radius: Tokens.rounding.medium
-                        color: Colours.palette[`term${index}`] ?? [Colours.palette.m3primary, Colours.palette.m3secondary, Colours.palette.m3tertiary, Colours.palette.m3error, Colours.palette.m3primaryContainer, Colours.palette.m3secondaryContainer, Colours.palette.m3tertiaryContainer, Colours.palette.m3onSurface][index]
-                    }
-                }
-            }
-
-            Item {
-                Layout.fillHeight: true
-            }
-        }
-    }
-
-    // Media controls kept from the first lock, restyled as the Linux lock's
-    // bottom-left media card.
-    component MediaCard: Card {
-        radius: Tokens.rounding.medium
-        bottomLeftRadius: Tokens.rounding.extraLarge * 1.5 - Tokens.padding.extraLargeIncreased / 2
-        implicitHeight: mediaRow.implicitHeight + Tokens.padding.large * 2
-
-        RowLayout {
-            id: mediaRow
-
-            anchors.fill: parent
-            anchors.margins: Tokens.padding.large
-            spacing: Tokens.spacing.small
-
-            ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 0
-
-                StyledText {
-                    Layout.fillWidth: true
-                    text: Players.active?.trackTitle ?? ""
-                    elide: Text.ElideRight
-                    color: Colours.palette.m3onSurface
-                    font: Tokens.font.body.builders.medium.weight(Font.Medium).build()
-                }
-
-                StyledText {
-                    Layout.fillWidth: true
-                    visible: text.length > 0
-                    text: Players.active?.trackArtist ?? ""
-                    elide: Text.ElideRight
-                    color: Colours.palette.m3onSurfaceVariant
-                    font: Tokens.font.body.small
-                }
-            }
-
-            IconButton {
-                icon: "skip_previous"
-                type: IconButton.Text
-                disabled: Players.activeCanGoPrevious !== true
-                Accessible.name: "Previous track"
-                onClicked: Players.active?.previous()
-            }
-
-            IconButton {
-                icon: Players.active?.isPlaying === true ? "pause" : "play_arrow"
-                type: IconButton.Filled
-                disabled: Players.activeCanTogglePlaying !== true
-                Accessible.name: Players.active?.isPlaying === true ? "Pause" : "Play"
-                onClicked: Players.active?.togglePlaying()
-            }
-
-            IconButton {
-                icon: "skip_next"
-                type: IconButton.Text
-                disabled: Players.activeCanGoNext !== true
-                Accessible.name: "Next track"
-                onClicked: Players.active?.next()
-            }
-        }
-    }
-
-    // Shows the weather the shell already has; the lock adds no weather requests.
-    component WeatherCard: Card {
-        radius: Tokens.rounding.extraLarge
-        topRightRadius: Tokens.rounding.extraLarge * 1.5 - Tokens.padding.extraLargeIncreased / 2
-        implicitHeight: weatherRow.implicitHeight + Tokens.padding.extraLarge * 2
-
-        RowLayout {
-            id: weatherRow
-
-            anchors.centerIn: parent
-            spacing: Tokens.spacing.large
-
-            MaterialIcon {
-                text: Weather.icon
-                color: Colours.palette.m3secondary
-                fontStyle: Tokens.font.icon.builders.extraLarge.scale(1.6 * root.centerScale).build()
-            }
-
-            ColumnLayout {
-                spacing: Tokens.spacing.extraSmall
-
-                StyledText {
-                    text: Weather.temp
-                    color: Colours.palette.m3primary
-                    font: Tokens.font.headline.builders.large.weight(Font.Medium).build()
-                }
-
-                StyledText {
-                    text: Weather.city ? Weather.description + " • " + Weather.city : Weather.description
-                    color: Colours.palette.m3onSurfaceVariant
-                    font: Tokens.font.body.medium
-                }
-            }
-        }
-    }
-
-    // Privacy: the lock shows only how many notifications wait, never their
-    // content, like caelestia-sddm's "Unlock for notifications" card.
-    component NotificationsCard: Card {
-        id: notifCard
-
-        readonly property int count: Notifs.notClosed.length
-
-        radius: Tokens.rounding.medium
-        bottomRightRadius: Tokens.rounding.extraLarge * 1.5 - Tokens.padding.extraLargeIncreased / 2
-
-        ColumnLayout {
-            anchors.centerIn: parent
-            width: parent.width - Tokens.padding.extraLarge * 2
-            spacing: Tokens.spacing.large
-
-            MaterialShape {
-                Layout.alignment: Qt.AlignHCenter
-                implicitSize: Tokens.font.icon.extraLarge.pointSize * 3.2 * root.centerScale + Tokens.padding.large
-                shape: MaterialShape.Cookie9Sided
-                color: Colours.tPalette.m3surfaceContainerHigh
-
-                MaterialIcon {
-                    anchors.centerIn: parent
-                    text: notifCard.count > 0 ? "notifications_unread" : "notifications"
-                    color: Colours.palette.m3onSurfaceVariant
-                    fill: 1
-                    fontStyle: Tokens.font.icon.builders.extraLarge.scale(1.4 * root.centerScale).build()
-                }
-            }
-
-            StyledText {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                wrapMode: Text.WordWrap
-                text: {
-                    const count = notifCard.count;
-                    if (count === 0)
-                        return "No notifications";
-                    return count === 1 ? "1 notification" : count + " notifications";
-                }
-                color: Colours.palette.m3onSurface
-                font: Tokens.font.title.builders.medium.weight(Font.Medium).build()
-            }
-
-            StyledText {
-                Layout.fillWidth: true
-                horizontalAlignment: Text.AlignHCenter
-                text: "Unlock for notifications"
-                color: Colours.palette.m3outline
-                font: Tokens.font.mono.small
-            }
         }
     }
 

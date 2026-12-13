@@ -741,10 +741,11 @@ Expected: 0.1, +0.1, 0.1-, 10%, +10%, 10%-`;
         (scope.window.screenState?.dashboard ?? false)
         || (ShellState.componentsFor(scope.modelData)?.panels?.dashboard.visible ?? false))
 
+    // The lock's fetch and resource cards read the same monitor while locked.
     Binding {
         target: Native.SystemMonitor
         property: "active"
-        value: root.statisticsVisible
+        value: root.statisticsVisible || CaelestiaLock.locked
     }
     Binding {
         target: Native.SystemStats
