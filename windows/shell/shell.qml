@@ -189,6 +189,11 @@ ShellRoot {
         value: readiness.ready && drawers.instances.length > 0
     }
     Binding {
+        target: SessionManager
+        property: "lockController"
+        value: CaelestiaLock
+    }
+    Binding {
         target: WindowsSurfaces
         property: "lockActivation"
         value: root.parityEnabled && CaelestiaLock.available
