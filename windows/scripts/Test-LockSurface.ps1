@@ -25,7 +25,7 @@ if ($ScreenshotDirectory) {
 $result = Invoke-QmlFixture -QtPrefix $QtPrefix -BuildRoot $BuildRoot -Name lock-surface -ShellFixture -UseQuickshell `
     -FakeDirectories @('windows/tests/fakes/lock-surface') `
     -Sources @('windows/tests/LockSurfaceTest.qml') -FixtureFile 'windows/tests/LockSurfaceTest.qml' `
-    -Marker CAELESTIA_LOCK_SURFACE -MinimumAssertions 22 -TimeoutMs 60000 `
+    -Marker CAELESTIA_LOCK_SURFACE -MinimumAssertions 60 -TimeoutMs 60000 `
     -Environment $environment -Render:([bool]$ScreenshotDirectory)
 $result | ConvertTo-Json -Depth 8
 if (-not $result.passed) { throw "Lock surface fixture failed. See $($result.stdout) and $($result.stderr)." }
