@@ -402,6 +402,7 @@
   "windows/shell/adapters/modules/nexus/pages/ElevatedHelperLogic.js": "modules/nexus/pages/ElevatedHelperLogic.js",
   "windows/shell/adapters/modules/nexus/pages/wallandstyle/WallpaperCategory.qml": "modules/nexus/pages/wallandstyle/WallpaperCategory.qml",
   "windows/shell/adapters/modules/nexus/pages/wallandstyle/WallpaperSelect.qml": "modules/nexus/pages/wallandstyle/WallpaperSelect.qml",
+  "windows/shell/adapters/modules/nexus/pages/TilingRuleEditor.qml": "modules/nexus/pages/TilingRuleEditor.qml",
   "windows/shell/adapters/modules/nexus/pages/WindowManagementPage.qml": "modules/nexus/pages/WindowManagementPage.qml",
   "windows/shell/adapters/modules/windowinfo/WindowInfo.qml": "modules/windowinfo/WindowInfo.qml",
   "windows/shell/adapters/modules/windowinfo/Preview.qml": "modules/windowinfo/Preview.qml",
