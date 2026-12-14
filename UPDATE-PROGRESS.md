@@ -12,3 +12,10 @@ admin changes did not change this handoff sequence.
 The pinned FileView ignores a reload while a read of the same path is active.
 A failed open or a change during a read can therefore leave Nexus waiting for
 an event that never comes. Test recovery separately from whole-shell liveness.
+
+## Journal recovery
+
+The offscreen fixture failed with "missed terminal journal left update stuck"
+before the fix. A two-second asynchronous recheck while an acknowledged request
+is waiting recovered the terminal result. Qt 6.12.1 passed 73 assertions,
+including stopping rechecks on timeout and terminal results.
