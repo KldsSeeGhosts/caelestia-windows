@@ -91,6 +91,7 @@ PageBase {
             first: true
             icon: "notifications"
             text: Tr.tr("Notifications")
+            searchKeywords: Tr.tr("Alerts, toasts, banners")
             subtext: Tr.tr("Banners, toasts and timeouts")
             onClicked: root.nState.openSubPage(1)
         }
@@ -100,6 +101,7 @@ PageBase {
             last: true
             icon: "admin_panel_settings"
             text: Tr.tr("Admin helper")
+            searchKeywords: Tr.tr("Administrator, UAC, sudo, elevation")
             subtext: Tr.tr("Scoped elevated approvals, active grants and audit log")
             onClicked: root.nState.openSubPage(2)
         }
@@ -220,6 +222,7 @@ PageBase {
             }
             last: true
             label: Tr.tr("Default player")
+            searchKeywords: Tr.tr("Music, media player")
             subtext: Tr.tr("Open a media app to list it here")
             menuItems: [autoPlayer, ...playerVariants.instances]
             active: GlobalConfig.services.defaultPlayer
@@ -237,6 +240,7 @@ PageBase {
         StepperRow {
             first: true
             label: Tr.tr("Volume step")
+            searchKeywords: Tr.tr("Sound, audio")
             subtext: Tr.tr("Per scroll step (%)")
             value: Math.round(GlobalConfig.services.audioIncrement * 100)
             from: 1
@@ -258,6 +262,7 @@ PageBase {
         StepperRow {
             last: true
             label: Tr.tr("Max volume")
+            searchKeywords: Tr.tr("Sound, audio, loudness")
             subtext: Tr.tr("Upper limit for output volume (%)")
             value: Math.round(GlobalConfig.services.maxVolume * 100)
             from: 50

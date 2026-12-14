@@ -6,6 +6,10 @@ import qs.services
 StyledRect {
     property bool first
     property bool last
+    // Windows port: extra words for Nexus settings search, read from the
+    // source by windows/scripts/nexus-search-index.js. Its presence also
+    // marks a settings row when search reveals one.
+    property string searchKeywords
 
     color: Colours.tPalette.m3surfaceContainer
     topLeftRadius: first ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall

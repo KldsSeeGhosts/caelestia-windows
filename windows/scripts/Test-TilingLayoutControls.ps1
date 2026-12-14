@@ -418,6 +418,7 @@ import QtQuick.Layouts
 Rectangle {
     property bool first: false
     property bool last: false
+    property string searchKeywords
     topLeftRadius: first ? 24 : 4
     topRightRadius: first ? 24 : 4
     bottomLeftRadius: last ? 24 : 4
@@ -443,6 +444,7 @@ Rectangle {
     property bool disabled: false
     property string text: ""
     property string subtext: ""
+    property string searchKeywords
     property bool checked: false
     signal toggled()
     Layout.fillWidth: true

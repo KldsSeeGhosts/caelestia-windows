@@ -294,6 +294,7 @@ PageBase {
             objectName: "tilingEnabledToggle"
             first: true
             text: Tr.tr("Enable tiling")
+            searchKeywords: Tr.tr("Tile windows, snap, window layout")
             subtext: !root.tilingEnabled ? Tr.tr("Layout changes are saved while off") : ""
             checked: root.tilingEnabled
             onToggled: root.setWindowsOption("tiling", "enabled", checked)
@@ -313,6 +314,7 @@ PageBase {
         OptionRow {
             objectName: "tilingLayoutSelect"
             label: Tr.tr("Layout")
+            searchKeywords: Tr.tr("Dwindle, master, scrolling, columns")
             subtext: root.layoutSubtext(root.tilingLayout)
             menuItems: root.layoutItems
             optionValues: root.layoutValues
@@ -501,6 +503,7 @@ PageBase {
         ToggleRow {
             first: true
             text: Tr.tr("Focus follows mouse")
+            searchKeywords: Tr.tr("Hover to focus, pointer focus")
             checked: root.focusEnabled
             onToggled: root.setWindowsOption("focusFollowsMouse", "enabled", checked)
         }
@@ -531,6 +534,7 @@ PageBase {
         InfoRow {
             first: true
             label: Tr.tr("Elevated helper")
+            searchKeywords: Tr.tr("Administrator windows, UAC")
             value: root.helperLabel(root.helperState.state)
         }
 
@@ -622,6 +626,7 @@ PageBase {
                 SelectRow {
                     first: surfaceRow.index === 0 && root.surfacesBanner === ""
                     label: surfaceRow.modelData.label
+                    searchKeywords: Tr.tr("Taskbar, Start, Windows key, shortcut, replace Windows")
                     subtext: surfaceRow.modelData.description
                     menuItems: surfaceRow.modeItems
                     active: surfaceRow.mode === surfaceRow.modelData.modes[1] ? surfaceRow.modeItems[1] : surfaceRow.modeItems[0]
@@ -683,6 +688,7 @@ PageBase {
         SelectRow {
             first: true
             label: Tr.tr("Preferred file manager")
+            searchKeywords: Tr.tr("File Explorer, Arke, folders")
             subtext: Tr.tr("Folder and reveal actions; opening files still uses their applications")
             menuItems: [MenuItem { text: Tr.tr("Windows Explorer") }, MenuItem { text: "Arke" }]
             active: root.fileManagerPreference() === "arke" ? menuItems[1] : menuItems[0]
@@ -694,6 +700,7 @@ PageBase {
 
             objectName: "arkeExecutableRow"
             label: Tr.tr("Arke executable")
+            searchKeywords: Tr.tr("File manager path, portable")
             subtext: Tr.tr("Optional local absolute path for a portable install")
             errorText: Tr.tr("Use a local absolute path, for example C:\\Tools\\Arke\\arke.exe")
             value: GlobalConfig.windows?.fileManager?.arkePath ?? ""

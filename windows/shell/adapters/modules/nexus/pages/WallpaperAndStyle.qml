@@ -107,12 +107,14 @@ PageBase {
             ToggleRow {
                 first: true
                 text: Tr.tr("Display wallpaper")
+                searchKeywords: Tr.tr("Background, desktop")
                 checked: Config.background.wallpaperEnabled
                 onToggled: GlobalConfig.background.wallpaperEnabled = checked
             }
             ToggleRow {
                 last: true
                 text: Tr.tr("Transparency")
+                searchKeywords: Tr.tr("Opacity, translucent, blur")
                 subtext: Tr.tr("Base %1, layers %2").arg(Colours.transparency.base).arg(Colours.transparency.layers)
                 checked: Colours.transparency.enabled
                 onToggled: GlobalConfig.appearance.transparency.enabled = checked
@@ -186,6 +188,7 @@ PageBase {
                 first: true
                 last: !theme.auto
                 label: Tr.tr("Theme")
+                searchKeywords: Tr.tr("Dark mode, light mode, appearance")
                 subtext: theme.modeSubtext()
                 menuItems: theme.modeItems
                 active: theme.modeItems[theme.modes.indexOf(theme.settings.mode)]
@@ -247,6 +250,7 @@ PageBase {
                 first: true
                 last: !colourStyle.material
                 label: Tr.tr("Colour style")
+                searchKeywords: Tr.tr("Color scheme, palette, accent colour")
                 subtext: colourStyle.material
                     ? Tr.tr("Material You colours from one wallpaper colour")
                     : Tr.tr("Accents and backgrounds from the wallpaper itself")
