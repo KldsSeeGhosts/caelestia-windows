@@ -127,6 +127,7 @@ ShellRoot {
         hit = first(nav, "taskbar");
         check(hit.label === "Taskbar" && hit.kind === "page", "taskbar sub-page first: " + hit.label);
         check(nav.results.some(r => r.label === "Start" && r.page === 7), "taskbar keyword on surface rows");
+        capture(win, "search-taskbar");
 
         hit = first(nav, "tilng");
         check(hit.label === "Enable tiling", "typo tolerated: " + hit.label);
