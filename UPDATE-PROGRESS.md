@@ -19,3 +19,13 @@ The offscreen fixture failed with "missed terminal journal left update stuck"
 before the fix. A two-second asynchronous recheck while an acknowledged request
 is waiting recovered the terminal result. Qt 6.12.1 passed 73 assertions,
 including stopping rechecks on timeout and terminal results.
+
+## Handoff diagnostics
+
+The replacement reported ready at 9:10:45 PM EST. Preserve seven prior sessions
+and write the latest tracked update's quit, stop, launch and ready times separately
+from its transaction journal. The worker fixture passed 111 assertions. The
+lifecycle fixture passed locked-file and retention checks. Updates page passed
+63 assertions offscreen. Trust, Nexus update, status and logic passed 73, 68,
+41 and 11 checks respectively. Run registry-dependent installer fixtures only
+in the isolated guest.

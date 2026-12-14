@@ -246,6 +246,9 @@ try {
         Assert ((Get-FileHash "$case\profile\config\$name").Hash -ceq $configHashes[$name]) 'Existing JSON settings/unknown fields changed.'
     }
     Assert ((Get-Content "$case\profile\state\update-operation.json" -Raw | ConvertFrom-Json).phase -ceq 'complete') 'Worker did not complete journal.'
+    $trace = Get-Content "$case\profile\state\update-handoff.json" -Raw | ConvertFrom-Json
+    Assert ($trace.operationId -ceq $id -and $trace.workerPid -gt 0 -and
+        ($trace.utc.PSObject.Properties.Name -join ',') -ceq 'quitRequested,outgoingStopped,launchRequested,ready') 'Missing update handoff timing or wrong worker.'
     $history = @(Get-ChildItem "$case\control-*\progress.jsonl" | Get-Content | ForEach-Object { $_ | ConvertFrom-Json })
     $downloads = @($history | Where-Object { $_.step -eq 'downloading' -and $_.progress.total -gt 0 })
     Assert ($downloads.Count -ge 2) 'Worker did not journal measured download progress.'

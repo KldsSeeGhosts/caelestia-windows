@@ -37,6 +37,15 @@ try {
     if ([IO.File]::ReadAllText($stdoutPath) -ne 'rotation-target' -or [IO.File]::ReadAllText($stdoutPrevious) -ne 'newer-session') {
         throw 'A locked previous log truncated the current log or damaged the previous log.'
     }
+    foreach ($session in 1..9) {
+        [IO.File]::WriteAllText($stdoutPath, "session-$session")
+        [IO.File]::SetLastWriteTimeUtc($stdoutPath, [DateTime]::UtcNow.AddSeconds($session))
+        Move-CaelestiaLogToPrevious $stdoutPath
+    }
+    $history = @(Get-ChildItem $logs -Filter 'shell.stdout.prev*.log' | Sort-Object LastWriteTimeUtc | Get-Content)
+    if (($history -join ',') -ne ((3..9 | ForEach-Object { "session-$_" }) -join ',')) {
+        throw "Unexpected retained shell sessions: $history"
+    }
     Write-Output 'PASS logs: previous session retained, .prev replaced, locked file is non-fatal and keeps the newest log.'
 
     # Cleanup failure must not replace the original launch error or trigger a
