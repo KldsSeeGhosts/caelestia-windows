@@ -1779,11 +1779,15 @@ namespace Caelestia.Takeover {
         public const int RequiredMisses = 6;
         public const int MaxTickGapMs = 5000;
         long lastTick, nextProbe, deadline, firstMiss;
+        long frameSince;
+        public int? Frame { get; private set; }
+        public bool RenderFrozen { get; private set; }
         public string Nonce { get; private set; }
         public bool Armed { get; private set; }
         public bool Frozen { get; private set; }
         public int Misses { get; private set; }
         public void Reset(long now) {
+            Frame = null; RenderFrozen = false;
             Nonce = null; Misses = 0; Frozen = false;
             firstMiss = 0; nextProbe = now + ProbeIntervalMs; lastTick = now;
         }
@@ -1801,9 +1805,15 @@ namespace Caelestia.Takeover {
             deadline = now + ProbeTimeoutMs; nextProbe = now + ProbeIntervalMs;
             return Nonce;
         }
-        public bool Accept(string reply) {
+        public bool Accept(string reply) { return Accept(reply, null, 0, false); }
+        public bool Accept(string reply, int? frame, long now, bool displayOn) {
             if (Nonce == null || reply != Nonce) return false;
-            Armed = true; Frozen = false; Misses = 0; firstMiss = 0; Nonce = null;
+            if (!displayOn) frame = null;
+            // Missing on legacy pongs and when no window can render.
+            if (!frame.HasValue || Frame != frame) frameSince = now;
+            Frame = frame;
+            RenderFrozen = frame.HasValue && now - frameSince >= FreezeWindowMs;
+            Armed = true; Frozen = RenderFrozen; Misses = 0; firstMiss = 0; Nonce = null;
             return true;
         }
         public void Expire(long now) {
@@ -1812,11 +1822,15 @@ namespace Caelestia.Takeover {
             if (!Armed) return;
             if (Misses++ == 0) firstMiss = now;
             nextProbe = Math.Min(nextProbe, deadline - ProbeTimeoutMs + RetryIntervalMs);
-            Frozen = Misses >= RequiredMisses && now - firstMiss >= FreezeWindowMs;
+            Frozen = RenderFrozen || (Misses >= RequiredMisses && now - firstMiss >= FreezeWindowMs);
         }
     }
 
     static class SupervisorSession {
+        public static readonly Guid DisplayStatus = new Guid("2b84c20e-ad23-4ddf-93db-05ffbd7efca5");
+        [DllImport("user32.dll")] public static extern IntPtr RegisterPowerSettingNotification(
+            IntPtr window, ref Guid setting, uint flags);
+        [DllImport("user32.dll")] public static extern bool UnregisterPowerSettingNotification(IntPtr handle);
         [DllImport("wtsapi32.dll")] public static extern bool WTSRegisterSessionNotification(IntPtr window, uint flags);
         [DllImport("wtsapi32.dll")] public static extern bool WTSUnRegisterSessionNotification(IntPtr window);
         [DllImport("wtsapi32.dll")] static extern bool WTSQuerySessionInformation(
@@ -1991,6 +2005,7 @@ namespace Caelestia.Takeover {
 
         internal sealed class Message {
             internal string Type, Value;
+            internal int? Frame;
             internal long Hwnd;
             internal List<object> Capabilities;
         }
@@ -2066,7 +2081,10 @@ namespace Caelestia.Takeover {
             }
             if (type == "pong") {
                 var nonce = Field(fields, "nonce") as string;
-                return String.IsNullOrEmpty(nonce) ? null : new Message { Type = type, Value = nonce };
+                var sequence = Field(fields, "frame") as int?;
+                return String.IsNullOrEmpty(nonce) ? null : new Message {
+                    Type = type, Value = nonce, Frame = sequence >= 0 ? sequence : null
+                };
             }
             if (type == "lifecycle") {
                 var state = Field(fields, "state") as string;
@@ -2241,7 +2259,9 @@ namespace Caelestia.Takeover {
         SupervisorControl control;
         bool controlAuthenticated, controlLiveness, controlLifecycle, controlExplorer, controlAppBars;
         bool lastPipeProbe, lastPipePause;
-        string pendingPong;
+        SupervisorControl.Message pendingPong;
+        IntPtr displayNotification;
+        bool displayOn;
         uint explorerPid;
         long explorerHwnd;
         int explorerEpoch, settledExplorerEpoch = -1, autoHideExplorerEpoch = -1;
@@ -2388,7 +2408,11 @@ namespace Caelestia.Takeover {
             // A hidden top-level window receives Explorer's broadcast. A
             // message-only HWND would not receive TaskbarCreated.
             CreateHandle(new CreateParams { Caption = "Caelestia desktop watchdog", Style = unchecked((int)0x80000000) });
-            if (!isolatedTest) SupervisorSession.WTSRegisterSessionNotification(Handle, 0);
+            if (!isolatedTest) {
+                SupervisorSession.WTSRegisterSessionNotification(Handle, 0);
+                var setting = SupervisorSession.DisplayStatus;
+                displayNotification = SupervisorSession.RegisterPowerSettingNotification(Handle, ref setting, 0);
+            }
             timer.Interval = 250;
             timer.Tick += Tick;
             timer.Start();
@@ -2633,7 +2657,7 @@ namespace Caelestia.Takeover {
                     break;
                 case "pong":
                     if (controlLiveness && lastPipeProbe && message.Value == liveness.Nonce)
-                        pendingPong = message.Value;
+                        pendingPong = message;
                     break;
                 }
             }
@@ -2686,6 +2710,12 @@ namespace Caelestia.Takeover {
             }
             if (message.Msg == 0x0218) { // WM_POWERBROADCAST
                 int reason = message.WParam.ToInt32();
+                // PBT_POWERSETTINGCHANGE, POWERBROADCAST_SETTING: GUID, DWORD length, data.
+                if (reason == 0x8013 && message.LParam != IntPtr.Zero &&
+                    (Guid)Marshal.PtrToStructure(message.LParam, typeof(Guid)) == SupervisorSession.DisplayStatus) {
+                    displayOn = Marshal.ReadInt32(message.LParam, 16) == 4 &&
+                        Marshal.ReadInt32(message.LParam, 20) == 1;
+                }
                 if (reason == 4) powerPaused = true; // suspend
                 if (reason == 7 || reason == 18) powerPaused = false; // resume
                 liveness.Reset(MonotonicMilliseconds());
@@ -2783,6 +2813,7 @@ namespace Caelestia.Takeover {
                     forcedChildTermination = forcedChildTermination,
                     shellReady = childBecameReady, taskbarTakenOver = takeover,
                     livenessSupported = liveness.Armed, shellFrozen = liveness.Frozen,
+                    renderFrame = liveness.Frame, renderFrozen = liveness.RenderFrozen, displayOn = displayOn,
                     livenessMisses = liveness.Misses, restartFrozenShell = launch.RestartFrozenShell,
                     lastUnhealthyReason = lastUnhealthyReason,
                     // Tells Start this owner refreshes utc while alive. Older
@@ -2975,13 +3006,19 @@ namespace Caelestia.Takeover {
                 if (statusPhase == "frozen") Status("running", child.Id);
                 return;
             }
-            if (usePipe && pong != null) liveness.Accept(pong);
+            // Unknown display state disables render checks, not GUI probes.
+            if (usePipe && pong != null) liveness.Accept(pong.Value, pong.Frame, now, displayOn);
             if (probe != null && !probeExpired && probe.HasExited && probeOutput.IsCompleted) {
                 if (probe.ExitCode == 0 && !probeOutput.IsFaulted && !probeOutput.IsCanceled)
                     liveness.Accept(probeOutput.Result.Trim());
             }
             liveness.Expire(now);
             if (liveness.Nonce == null) CancelProbe();
+            if (liveness.Frozen && !isolatedTest && !SupervisorSession.Unlocked()) {
+                liveness.Reset(now);
+                CancelProbe();
+                return;
+            }
             // Testing the install lock acquires it for an instant, which could
             // make a starting installer see it as held. Test it only here, at
             // the single moment a freeze would otherwise be declared.
@@ -2991,7 +3028,7 @@ namespace Caelestia.Takeover {
                 return;
             }
             if (liveness.Frozen) {
-                lastUnhealthyReason = "gui-unresponsive";
+                lastUnhealthyReason = liveness.RenderFrozen ? "render-stalled" : "gui-unresponsive";
                 Status("frozen", child.Id);
                 if (launch.RestartFrozenShell) {
                     // Reuse the dead-child drain, restoration, limits and backoff.
@@ -3219,6 +3256,7 @@ namespace Caelestia.Takeover {
             timer.Stop(); timer.Dispose();
             CancelProbe();
             if (probeJob != null) probeJob.Dispose();
+            if (displayNotification != IntPtr.Zero) SupervisorSession.UnregisterPowerSettingNotification(displayNotification);
             if (!isolatedTest) SupervisorSession.WTSUnRegisterSessionNotification(Handle);
             showHook.Dispose();
             // On helper failure do not leave an unsupervised shell reserving

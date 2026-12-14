@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([int]$LaneCount = 0, [switch]$HeadlessOnly)
+param([int]$LaneCount = 0, [switch]$HeadlessOnly, [switch]$LivenessOnly)
 # Each lane pumps a watchdog and a GUI, and can launch IPC clients on a tick.
 # Leave two cores for their child processes and the runner on small machines.
 if ($LaneCount -le 0) { $LaneCount = [Math]::Min(7, [Math]::Max(2, [Environment]::ProcessorCount - 2)) }
@@ -473,6 +473,33 @@ namespace Caelestia.Takeover {
             if (policy.Frozen) throw new Exception("Fewer than six misses froze a child.");
             nonce = policy.Issue(now);
             if (!policy.Accept(nonce) || policy.Misses != 0 || policy.Frozen) throw new Exception("Recovering shell did not reset misses.");
+
+            long window = ShellLiveness.FreezeWindowMs;
+            policy.Accept(policy.Issue(now), 0, now, true);
+            now += window - 1;
+            policy.Accept(policy.Issue(now), 0, now, true);
+            if (policy.Frozen) throw new Exception("Render freeze declared early.");
+            now++;
+            nonce = policy.Issue(now);
+            if (policy.Accept("stale", 1, now, true)) throw new Exception("Stale frame accepted.");
+            policy.Accept(nonce, 0, now, true);
+            if (!policy.Frozen || !policy.RenderFrozen || policy.Misses != 0)
+                throw new Exception("Healthy GUI pongs masked a stalled renderer.");
+            policy.Accept(policy.Issue(now), 1, now, true);
+            if (policy.Frozen || policy.RenderFrozen) throw new Exception("Swap did not clear freeze.");
+            now += window;
+            policy.Accept(policy.Issue(now), null, now, true);
+            if (policy.Frozen || policy.Frame.HasValue) throw new Exception("Missing frame retained a deadline.");
+            policy.Accept(policy.Issue(now), 1, now, true);
+            if (policy.Frozen) throw new Exception("Hidden time counted against renderer.");
+            now += window;
+            policy.Accept(policy.Issue(now), 1, now, false);
+            if (policy.Frozen || policy.Frame.HasValue) throw new Exception("Display-off armed detection.");
+            policy.Accept(policy.Issue(now), 1, now, true);
+            policy.Advance(++now, false);
+            now += window;
+            policy.Accept(policy.Issue(now), 1, now, true);
+            if (policy.Frozen) throw new Exception("Locked time counted against renderer.");
         }
         public static void VerifyNotification() {
             var notification = new BoundedNotification();
@@ -2074,6 +2101,13 @@ public static class SupervisorStopFixture {
     }
 }
 '@
+}
+if ($LivenessOnly) {
+    Add-Type -TypeDefinition (New-PatchedSupervisorSource $token $PSScriptRoot) `
+        -ReferencedAssemblies (Get-CaelestiaDesktopTakeoverReferences) -ErrorAction Stop
+    [Caelestia.Takeover.TaskbarEventFixture]::VerifyLiveness()
+    Write-Output 'PASS GUI and render liveness policy.'
+    return
 }
 if ($HeadlessOnly) {
     # Compile and check the fixture without starting a supervisor or fake windows.

@@ -244,6 +244,14 @@ scheduling gaps over 5 s clear the window too. A held install/update lock
 cancels a freeze at the moment it would be declared. Older shells that never
 answer remain unarmed.
 
+On supporting backends each authenticated ping also requests a frame on an
+exposed Qt Quick window. If `renderFrame` stays unchanged for 120 seconds
+despite GUI replies, the watchdog reports `renderFrozen: true` and
+`lastUnhealthyReason: render-stalled`. A missing frame sample clears the
+timer. The watchdog only counts samples when Windows reports `displayOn:
+true` for this session. Hidden windows, an off or dimmed display, and unknown
+display state do not count toward a render freeze.
+
 Set `windows.restartFrozenShell` to `false` in `config/shell.json` before the
 next launch to keep detection/status without automatic termination. The default
 is `true`. Automatic recovery uses the crash cleanup/backoff path. A frozen

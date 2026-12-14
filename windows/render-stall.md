@@ -18,3 +18,8 @@ The backend now requests one update per probe on a stable exposed Quick
 window. The optional `frame` sequence changes on target replacement or
 the first swap following a request. Offscreen Qt 6.12.1 tests passed for
 static and hidden windows and the old and extended pong formats.
+
+The supervisor now treats 120 seconds of unchanged samples as a render
+stall. It uses the existing restart policy and discards samples when the
+session display is not known to be on. The isolated liveness checks run
+without starting a shell or changing desktop state.
