@@ -78,6 +78,7 @@ PageBase {
             icon: "settings_ethernet"
             iconColour: Colours.palette.m3primary
             label: Tr.trCtx("Ethernet", "wired network")
+            searchKeywords: Tr.tr("Wired, LAN, cable")
             subtext: Tr.tr("Connected")
             value: ""
         }
@@ -115,6 +116,7 @@ PageBase {
             Layout.topMargin: Nmcli.hasAvailableEthernet ? Tokens.spacing.large : 0
             first: true
             text: Tr.tr("Wi-Fi")
+            searchKeywords: Tr.tr("Wireless, WLAN, internet")
             font: Tokens.font.body.medium
             horizontalPadding: Tokens.padding.largeIncreased
             checked: Nmcli.wifiEnabled

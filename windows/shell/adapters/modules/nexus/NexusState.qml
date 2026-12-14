@@ -12,7 +12,8 @@ import Quickshell
 //
 // `selectedApp` is upstream's `DesktopEntry`; it is left untyped for the same
 // reason a selection crossing adapters should not depend on a module the page
-// never imports. Search navigation also waits for the active page instance.
+// never imports. Search navigation also waits for the active page instance,
+// then asks that page to scroll to and highlight the chosen settings row.
 QtObject {
     id: root
 
@@ -24,6 +25,9 @@ QtObject {
     property bool searchOpen
     property var activePage: null
     property var pendingSearchRoute: null
+    // { label, key } of the settings row a search result opens. Revealed once
+    // the route has applied and the sub-page has finished its push.
+    property var pendingReveal: null
 
     property string selectedWallpaperCategory
     // Undefined means all displays. Explicit choices retain the physical
@@ -51,7 +55,9 @@ QtObject {
         return true;
     }
 
-    function searchNavigate(pageIndex: int, path): void {
+    function searchNavigate(pageIndex: int, path, target): void {
+        root.pendingReveal = target ?? null;
+        root.startReveal();
         if (root.pendingSearchRoute?.pageIndex === pageIndex
                 && root.samePath(root.pendingSearchRoute.path, path))
             return;
@@ -82,6 +88,41 @@ QtObject {
             root.openSubPage(idx);
     }
 
+    function startReveal(): void {
+        revealTimer.tries = 0;
+        if (root.pendingReveal)
+            revealTimer.restart();
+        else
+            revealTimer.stop();
+    }
+
+    // Polled briefly: the page incubates, then StackView pushes with a
+    // transition, and rows only have geometry after layout.
+    function tryReveal(): void {
+        const target = root.pendingReveal;
+        if (!target || ++revealTimer.tries > 60) {
+            root.pendingReveal = null;
+            revealTimer.stop();
+            return;
+        }
+        const stack = root.activePage;
+        if (root.pendingSearchRoute || !stack || stack.busy)
+            return;
+        const page = stack.currentItem ?? stack;
+        if (typeof page?.revealSearchRow === "function" && page.revealSearchRow(target)) {
+            root.pendingReveal = null;
+            revealTimer.stop();
+        }
+    }
+
+    property Timer revealTimer: Timer {
+        property int tries
+
+        interval: 50
+        repeat: true
+        onTriggered: root.tryReveal()
+    }
+
     function openSubPage(idx: int): void {
         if (!root.subPageIdxStack)
             root.subPageIdxStack = [];
@@ -102,6 +143,8 @@ QtObject {
     onCurrentPageIdxChanged: {
         if (root.pendingSearchRoute && root.pendingSearchRoute.pageIndex !== root.currentPageIdx)
             root.pendingSearchRoute = null;
+        if (!root.pendingSearchRoute)
+            root.pendingReveal = null;
         if (root.subPageIdxStack)
             root.subPageIdxStack.length = 0;
     }

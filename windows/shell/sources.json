@@ -395,6 +395,8 @@
   "windows/shell/adapters/modules/nexus/PageCompRegistry.qml": "modules/nexus/PageCompRegistry.qml",
   "windows/shell/adapters/modules/nexus/PageRegistry.qml": "modules/nexus/PageRegistry.qml",
   "windows/shell/adapters/modules/nexus/Pages.qml": "modules/nexus/Pages.qml",
+  "windows/shell/adapters/modules/nexus/SearchIndex.js": "modules/nexus/SearchIndex.js",
+  "windows/shell/adapters/modules/nexus/SearchLogic.js": "modules/nexus/SearchLogic.js",
   "windows/shell/adapters/modules/nexus/pages/AboutPage.qml": "modules/nexus/pages/AboutPage.qml",
   "windows/shell/adapters/modules/nexus/pages/AppsPage.qml": "modules/nexus/pages/AppsPage.qml",
   "windows/shell/adapters/modules/nexus/pages/audio/AppVolumes.qml": "modules/nexus/pages/audio/AppVolumes.qml",

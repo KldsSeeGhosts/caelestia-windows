@@ -26,6 +26,7 @@ PageBase {
         ToggleRow {
             first: true
             text: Tr.tr("Persistent")
+            searchKeywords: Tr.tr("Always visible, auto-hide")
             subtext: Tr.tr("Keep the bar visible at all times")
             checked: Config.bar.persistent
             onToggled: GlobalConfig.bar.persistent = checked
