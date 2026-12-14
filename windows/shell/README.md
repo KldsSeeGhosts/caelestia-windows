@@ -252,6 +252,14 @@ timer. The watchdog only counts samples when Windows reports `displayOn:
 true` for this session. Hidden windows, an off or dimmed display, and unknown
 display state do not count toward a render freeze.
 
+While the session is unlocked and the display is on, `renderUnsampledMinutes`
+counts consecutive minute probes that explicitly report no eligible window.
+`renderUnsampledReason` records `no-windows`, `hidden`, `minimized`, `zero-size`
+or `not-exposed`. The watchdog logs reason changes and the fourth consecutive
+unsampled minute in `watchdog-error.log`. These reports never trigger a restart.
+If Windows refuses display notifications, `displayNotificationError` contains
+the Win32 error code. GUI probes continue with render checks disabled.
+
 Set `windows.restartFrozenShell` to `false` in `config/shell.json` before the
 next launch to keep detection/status without automatic termination. The default
 is `true`. Automatic recovery uses the crash cleanup/backoff path. A frozen

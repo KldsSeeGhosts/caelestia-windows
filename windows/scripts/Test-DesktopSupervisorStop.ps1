@@ -500,6 +500,31 @@ namespace Caelestia.Takeover {
             now += window;
             policy.Accept(policy.Issue(now), 1, now, true);
             if (policy.Frozen) throw new Exception("Locked time counted against renderer.");
+
+            var diagnostics = new System.Collections.Generic.List<string>();
+            policy.Diagnostic = diagnostics.Add;
+            for (int minute = 1; minute <= 6; minute++) {
+                now += ShellLiveness.ProbeIntervalMs;
+                nonce = policy.Issue(now);
+                policy.Accept("stale", null, now, true, "minimized");
+                policy.Accept(nonce, null, now, true, minute < 3 ? "hidden" : "not-exposed");
+                if (policy.Frozen || policy.RenderUnsampledMinutes != minute || policy.Frame.HasValue)
+                    throw new Exception("Unsampled pongs must be diagnostic only.");
+            }
+            if (diagnostics.Count != 3 || !diagnostics[0].Contains("hidden") ||
+                !diagnostics[1].Contains("not-exposed") || !diagnostics[2].Contains("minutes=4"))
+                throw new Exception("Expected reason transitions and one threshold message.");
+            policy.Accept(policy.Issue(now), 2, now, true);
+            if (policy.RenderUnsampledMinutes != 0 || policy.RenderUnsampledReason != null)
+                throw new Exception("Frame did not clear unsampled streak.");
+            policy.Accept(policy.Issue(now), null, now, false, "hidden");
+            policy.Accept(policy.Issue(now), null, now, true);
+            if (policy.RenderUnsampledMinutes != 0 || diagnostics.Count != 3)
+                throw new Exception("Display-off or legacy pong counted as unsampled.");
+            policy.Accept(policy.Issue(now), null, now, true, "not-exposed");
+            policy.Advance(++now, false);
+            if (policy.RenderUnsampledMinutes != 0 || diagnostics.Count != 4)
+                throw new Exception("Session pause did not end a fresh unsampled streak.");
         }
         public static void VerifyNotification() {
             var notification = new BoundedNotification();
