@@ -287,22 +287,7 @@ namespace Caelestia.Admin {
             cmdBox.Size = new Size(512, 76);
             cmdPanel.Controls.Add(cmdBox);
             Controls.Add(cmdPanel);
-            y += 104;
-
-            if (Pwsh7CommandRunner.IsUsingPerUserPwsh7()) {
-                var pwshWarn = new Label {
-                    Text = "Warning: using per-user pwsh.exe (Program Files PowerShell 7 not found).",
-                    Font = CardStyling.UiFont(8.25f, FontStyle.Bold),
-                    ForeColor = onErrCont,
-                    BackColor = errCont,
-                    TextAlign = ContentAlignment.MiddleLeft,
-                    Padding = new Padding(8, 0, 8, 0),
-                    Location = new Point(24, y),
-                    Size = new Size(532, 22)
-                };
-                Controls.Add(pwshWarn);
-                y += 28;
-            }
+            y += 106;
 
             var hintLabel = new Label {
                 Text = "Enter never approves. Press Escape to deny. Grants expire after 15 min or when " + appDisplay + " exits.",

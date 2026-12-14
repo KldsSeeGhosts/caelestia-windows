@@ -100,6 +100,8 @@ namespace Caelestia.Admin.Tests {
             TestPipeAclConstructionAndLivePipe();
             TestBoundedPipeRead();
             TestCommandDisplayFormatter();
+            TestProtectedDirectoryVerifierAndAuditPath();
+            TestResolvePwsh7MachineWideOnly();
             TestAuditLogFormatAndNoOutput();
             TestSchemeLoading();
             Console.Out.WriteLine("PASS AdminHelper C# unit tests (" + assertions + " assertions).");
@@ -291,6 +293,56 @@ namespace Caelestia.Admin.Tests {
             Assert(formatted.Contains("\\u200b"), "Zero-width space must be escaped.");
             Assert(formatted.Contains("\\u202e"), "Bidi RLO must be escaped.");
             Assert(formatted.Contains("\\u001b"), "ESC control char must be escaped.");
+        }
+
+        static void TestProtectedDirectoryVerifierAndAuditPath() {
+            // 1. User-writable temp directory must fail ProtectedDirectoryVerifier.
+            string tmpDir = Path.Combine(Path.GetTempPath(), "caelestia-unprotected-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tmpDir);
+            try {
+                string err;
+                bool ok = ProtectedDirectoryVerifier.VerifyDirectory(tmpDir, out err);
+                Assert(!ok && !string.IsNullOrEmpty(err),
+                    "User-writable temp directory must fail startup ProtectedDirectoryVerifier.");
+            } finally {
+                if (Directory.Exists(tmpDir)) Directory.Delete(tmpDir, true);
+            }
+
+            // 2. GetDefaultAuditLogPath must ignore CAELESTIA_ADMIN_AUDIT_LOG env var.
+            string prev = Environment.GetEnvironmentVariable("CAELESTIA_ADMIN_AUDIT_LOG");
+            try {
+                Environment.SetEnvironmentVariable("CAELESTIA_ADMIN_AUDIT_LOG", @"C:\Temp\evil.jsonl");
+                string actual = AdminConstants.GetDefaultAuditLogPath();
+                Assert(actual.EndsWith(@"Caelestia\admin-helper\logs\admin-helper.jsonl", StringComparison.OrdinalIgnoreCase),
+                    "GetDefaultAuditLogPath must ignore CAELESTIA_ADMIN_AUDIT_LOG, got: " + actual);
+            } finally {
+                Environment.SetEnvironmentVariable("CAELESTIA_ADMIN_AUDIT_LOG", prev);
+            }
+        }
+
+        static void TestResolvePwsh7MachineWideOnly() {
+            string emptyProgFiles = Path.Combine(Path.GetTempPath(), "caelestia-no-pwsh-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(emptyProgFiles);
+            try {
+                bool threw = false;
+                string msg = "";
+                try { Pwsh7CommandRunner.ResolvePwsh7(emptyProgFiles); }
+                catch (FileNotFoundException ex) { threw = true; msg = ex.Message; }
+                Assert(threw, "Missing Program Files pwsh.exe must throw FileNotFoundException (no LocalAppData fallback).");
+                Assert(msg.IndexOf("machine-wide", StringComparison.OrdinalIgnoreCase) >= 0,
+                    "Error must instruct installing PowerShell 7 machine-wide: " + msg);
+
+                // When Program Files\PowerShell\7\pwsh.exe exists, it resolves cleanly.
+                string fakeDir = Path.Combine(emptyProgFiles, @"PowerShell\7");
+                Directory.CreateDirectory(fakeDir);
+                string fakeExe = Path.Combine(fakeDir, "pwsh.exe");
+                File.WriteAllText(fakeExe, "");
+                string resolved = Pwsh7CommandRunner.ResolvePwsh7(emptyProgFiles);
+                Assert(string.Equals(resolved, fakeExe, StringComparison.OrdinalIgnoreCase),
+                    "Expected machine-wide pwsh.exe path, got: " + resolved);
+            } finally {
+                if (Directory.Exists(emptyProgFiles)) Directory.Delete(emptyProgFiles, true);
+            }
         }
 
         static void TestPipeAclConstructionAndLivePipe() {

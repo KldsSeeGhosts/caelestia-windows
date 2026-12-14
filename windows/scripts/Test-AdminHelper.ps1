@@ -69,7 +69,19 @@ Assert (Test-CaelestiaAdminTask $fakeTask $protected $sid) 'Valid admin task was
 Assert (-not (Test-CaelestiaAdminTask $fakeTask $protected $otherSid)) 'Task for different SID was accepted.'
 Assert (-not (Test-CaelestiaAdminTask $fakeTask 'C:\Other' $sid)) 'Task for different protected path was accepted.'
 
-# 3. Verify Uninstall-Caelestia.ps1 removes Caelestia-AdminHelper before deleting files.
+# 3. Verify Ensure-CaelestiaProtectedDirectory refuses pre-existing non-admin-owned or writable directories.
+$preDir = Join-Path ([IO.Path]::GetTempPath()) ('caelestia-preexisting-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force -Path $preDir | Out-Null
+try {
+    $refused = $false
+    try { Ensure-CaelestiaProtectedDirectory $preDir $sid $true }
+    catch { $refused = ($_.Exception.Message -match 'Refusing pre-existing|grants write/modify|not owned by SYSTEM or Administrators') }
+    Assert $refused 'Ensure-CaelestiaProtectedDirectory must refuse a pre-existing user-owned or user-writable directory.'
+} finally {
+    Remove-Item -LiteralPath $preDir -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+# 4. Verify Uninstall-Caelestia.ps1 removes Caelestia-AdminHelper before deleting files.
 $uninstallText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Uninstall-Caelestia.ps1') -Raw
 Assert ($uninstallText -match 'Caelestia-AdminHelper\.ps1' -and $uninstallText -match '-Action Uninstall') `
     'Uninstall-Caelestia.ps1 must invoke Caelestia-AdminHelper.ps1 -Action Uninstall.'

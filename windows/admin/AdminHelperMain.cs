@@ -62,12 +62,31 @@ namespace Caelestia.Admin {
             Application.SetCompatibleTextRenderingDefault(false);
 
             string ownerSid = AdminConstants.GetCurrentUserSid();
+            string auditPath = AdminConstants.GetDefaultAuditLogPath();
+            string exeDir = AppDomain.CurrentDomain.BaseDirectory;
+            string verifyError;
+            if (!ProtectedDirectoryVerifier.VerifyDirectory(exeDir, out verifyError)) {
+                try { Console.Error.WriteLine("caelestia-admin-helper: " + verifyError); } catch {}
+                try {
+                    new AuditLogger(auditPath).Append(new AuditRecord {
+                        TimeUtc = DateTime.UtcNow,
+                        Requester = new RequesterIdentity { Name = "caelestia-admin-helper.exe", ImagePath = exeDir, Pid = (uint)Process.GetCurrentProcess().Id },
+                        ClientPid = (uint)Process.GetCurrentProcess().Id,
+                        ClientPath = exeDir,
+                        Command = "startup-verify",
+                        WorkingDirectory = exeDir,
+                        Decision = "denied",
+                        ExitCode = 1,
+                        DurationMs = 0
+                    });
+                } catch {}
+                return 1;
+            }
             bool createdNew;
             using (var singleInstance = new Mutex(true, @"Local\Caelestia-AdminHelper-" + ownerSid, out createdNew)) {
                 if (!createdNew) return 0;
 
                 string pipeName = AdminConstants.GetPipeName(ownerSid);
-                string auditPath = AdminConstants.GetDefaultAuditLogPath();
                 string lockMarkerPath = AdminConstants.GetDefaultLockMarkerPath();
                 string schemePath = AdminConstants.GetDefaultSchemePath();
 

@@ -7,6 +7,7 @@ using System.Globalization;
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -44,8 +45,6 @@ namespace Caelestia.Admin {
         }
 
         public static string GetDefaultAuditLogPath() {
-            string env = Environment.GetEnvironmentVariable("CAELESTIA_ADMIN_AUDIT_LOG");
-            if (!string.IsNullOrEmpty(env)) return env;
             string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
             if (string.IsNullOrEmpty(programData)) programData = @"C:\ProgramData";
             return Path.Combine(programData, @"Caelestia\admin-helper\logs\admin-helper.jsonl");
@@ -742,41 +741,72 @@ namespace Caelestia.Admin {
         }
     }
 
-    public sealed class Pwsh7CommandRunner : ICommandRunner {
-        public static string ResolvePwsh7() {
-            bool perUser;
-            return ResolvePwsh7(out perUser);
-        }
+    public static class ProtectedDirectoryVerifier {
+        static readonly HashSet<string> AdminOwnerSids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "S-1-5-18",
+            "S-1-5-32-544",
+            "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464"
+        };
 
-        public static bool IsUsingPerUserPwsh7() {
-            bool perUser;
-            try {
-                ResolvePwsh7(out perUser);
-                return perUser;
-            } catch {
+        const FileSystemRights ForbiddenUserRights =
+            FileSystemRights.Write |
+            FileSystemRights.Delete |
+            FileSystemRights.DeleteSubdirectoriesAndFiles |
+            FileSystemRights.ChangePermissions |
+            FileSystemRights.TakeOwnership;
+
+        public static bool VerifyDirectory(string directoryPath, out string error) {
+            error = "";
+            if (string.IsNullOrEmpty(directoryPath)) {
+                error = "Helper executable directory path is empty.";
                 return false;
             }
+            string full = Path.GetFullPath(directoryPath).TrimEnd('\\');
+            if (!Directory.Exists(full)) {
+                error = "Helper executable directory does not exist: " + full;
+                return false;
+            }
+            var info = new DirectoryInfo(full);
+            if ((info.Attributes & FileAttributes.ReparsePoint) != 0) {
+                error = "Helper executable directory must not be a reparse point: " + full;
+                return false;
+            }
+            DirectorySecurity acl = info.GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
+            var owner = acl.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+            if (owner == null || !AdminOwnerSids.Contains(owner.Value)) {
+                error = "Helper executable directory is not owned by SYSTEM or Administrators: " + full;
+                return false;
+            }
+            AuthorizationRuleCollection rules = acl.GetAccessRules(true, true, typeof(SecurityIdentifier));
+            foreach (FileSystemAccessRule rule in rules) {
+                if (rule.AccessControlType != AccessControlType.Allow) continue;
+                if ((rule.PropagationFlags & PropagationFlags.InheritOnly) != 0) continue;
+                var sid = rule.IdentityReference as SecurityIdentifier;
+                if (sid != null && AdminOwnerSids.Contains(sid.Value)) continue;
+                if ((rule.FileSystemRights & ForbiddenUserRights) != 0) {
+                    error = "Helper executable directory grants write/modify access to " +
+                        (sid != null ? sid.Value : rule.IdentityReference.Value) + ": " + full;
+                    return false;
+                }
+            }
+            return true;
+        }
+    }
+
+    public sealed class Pwsh7CommandRunner : ICommandRunner {
+        public static string ResolvePwsh7() {
+            return ResolvePwsh7(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles));
         }
 
-        public static string ResolvePwsh7(out bool isPerUserCopy) {
-            string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            if (!string.IsNullOrEmpty(progFiles)) {
-                string systemCopy = Path.Combine(progFiles, @"PowerShell\7\pwsh.exe");
-                if (File.Exists(systemCopy)) {
-                    isPerUserCopy = false;
-                    return Path.GetFullPath(systemCopy);
-                }
+        public static string ResolvePwsh7(string programFilesRoot) {
+            string systemCopy = string.IsNullOrEmpty(programFilesRoot)
+                ? @"C:\Program Files\PowerShell\7\pwsh.exe"
+                : Path.Combine(programFilesRoot, @"PowerShell\7\pwsh.exe");
+            if (File.Exists(systemCopy)) {
+                return Path.GetFullPath(systemCopy);
             }
-            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (!string.IsNullOrEmpty(localAppData)) {
-                string userCopy = Path.Combine(localAppData, @"Programs\PowerShell\7\pwsh.exe");
-                if (File.Exists(userCopy)) {
-                    isPerUserCopy = true;
-                    return Path.GetFullPath(userCopy);
-                }
-            }
-            isPerUserCopy = false;
-            throw new FileNotFoundException("PowerShell 7 (pwsh.exe) was not found in Program Files or LocalAppData. Windows PowerShell 5.1 is never used.");
+            throw new FileNotFoundException(
+                "PowerShell 7 was not found at " + systemCopy + ". Install PowerShell 7 machine-wide in Program Files to use the Caelestia admin helper.");
         }
 
         public int Run(string command, string workingDirectory, int timeoutSeconds, Action<string> onStdout, Action<string> onStderr) {

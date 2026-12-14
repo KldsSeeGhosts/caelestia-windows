@@ -98,7 +98,7 @@ function Assert-CaelestiaProtectedAdminDeployment([string]$ProtectedRoot) {
     }
 }
 
-function Set-CaelestiaProtectedDirectoryAcl([string]$Path, [string]$OwnerSid, [bool]$AllowExecute) {
+function New-CaelestiaProtectedDirectorySecurity([string]$OwnerSid, [bool]$AllowExecute) {
     $acl = New-Object Security.AccessControl.DirectorySecurity
     $acl.SetOwner([Security.Principal.SecurityIdentifier]'S-1-5-32-544')
     $acl.SetGroup([Security.Principal.SecurityIdentifier]'S-1-5-32-544')
@@ -119,24 +119,59 @@ function Set-CaelestiaProtectedDirectoryAcl([string]$Path, [string]$OwnerSid, [b
     }
     $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
         [Security.Principal.SecurityIdentifier]$OwnerSid, $userRights, $inherit, $prop, $allow)))
-    Set-Acl -LiteralPath $Path -AclObject $acl -ErrorAction Stop
+    return $acl
+}
+
+function Assert-CaelestiaProtectedAncestors([string]$TargetDirectory) {
+    $full = [IO.Path]::GetFullPath($TargetDirectory)
+    $root = [IO.Path]::GetPathRoot($full)
+    $current = $root
+    Assert-CaelestiaProtectedAdminItem $current $true -Ancestor
+    $parent = [IO.Path]::GetDirectoryName($full)
+    if ($parent -and $parent.Length -gt $root.Length) {
+        foreach ($part in $parent.Substring($root.Length).Split('\')) {
+            $current = [IO.Path]::Combine($current, $part)
+            Assert-CaelestiaProtectedAdminItem $current $true -Ancestor
+        }
+    }
+}
+
+function Ensure-CaelestiaProtectedDirectory([string]$Path, [string]$OwnerSid, [bool]$AllowExecute) {
+    if ([IO.Directory]::Exists($Path) -or [IO.File]::Exists($Path)) {
+        $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        if (-not $item.PSIsContainer -or ([int]$item.Attributes -band [int][IO.FileAttributes]::ReparsePoint)) {
+            throw "Refusing pre-existing non-directory or reparse point at $Path. Delete it and retry Enable."
+        }
+        $existingAcl = Get-Acl -LiteralPath $Path -ErrorAction Stop
+        $existingOwner = $existingAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+        if ($existingOwner -notin $script:ProtectedAdminSids) {
+            throw "Refusing pre-existing directory $Path owned by $existingOwner (must be owned by SYSTEM or BUILTIN\Administrators). Delete it and retry Enable."
+        }
+        Assert-CaelestiaProtectedAdminItem $Path $true
+        return
+    }
+    $acl = New-CaelestiaProtectedDirectorySecurity $OwnerSid $AllowExecute
+    if ([IO.Directory].GetMethod('CreateDirectory', [type[]]@([string], [Security.AccessControl.DirectorySecurity]))) {
+        $null = [IO.Directory]::CreateDirectory($Path, $acl)
+    } else {
+        $extType = [type]::GetType('System.IO.FileSystemAclExtensions, System.IO.FileSystem.AccessControl', $false)
+        if ($extType -and $extType.GetMethod('CreateDirectory', [type[]]@([Security.AccessControl.DirectorySecurity], [string]))) {
+            $null = $extType::CreateDirectory($acl, $Path)
+        } else {
+            $null = New-Item -ItemType Directory -Path $Path -Force -ErrorAction Stop
+            Set-Acl -LiteralPath $Path -AclObject $acl -ErrorAction Stop
+        }
+    }
+    Assert-CaelestiaProtectedAdminItem $Path $true
 }
 
 function Install-CaelestiaProtectedAdminBinary([string]$SourceRuntime, [string]$ProtectedRoot, [string]$OwnerSid) {
     $parent = [IO.Path]::GetDirectoryName($ProtectedRoot)
-    foreach ($dir in @($parent, $ProtectedRoot, [IO.Path]::Combine($ProtectedRoot, 'logs'))) {
-        if (-not [IO.Directory]::Exists($dir)) {
-            $null = [IO.Directory]::CreateDirectory($dir)
-        } else {
-            $di = Get-Item -LiteralPath $dir -Force -ErrorAction Stop
-            if (-not $di.PSIsContainer -or ([int]$di.Attributes -band [int][IO.FileAttributes]::ReparsePoint)) {
-                throw "Refusing non-directory or reparse point at $dir."
-            }
-        }
-    }
-    Set-CaelestiaProtectedDirectoryAcl $parent $OwnerSid $true
-    Set-CaelestiaProtectedDirectoryAcl $ProtectedRoot $OwnerSid $true
-    Set-CaelestiaProtectedDirectoryAcl ([IO.Path]::Combine($ProtectedRoot, 'logs')) $OwnerSid $false
+    $logDir = [IO.Path]::Combine($ProtectedRoot, 'logs')
+    Assert-CaelestiaProtectedAncestors $parent
+    Ensure-CaelestiaProtectedDirectory $parent $OwnerSid $true
+    Ensure-CaelestiaProtectedDirectory $ProtectedRoot $OwnerSid $true
+    Ensure-CaelestiaProtectedDirectory $logDir $OwnerSid $false
 
     $srcExe = [IO.Path]::Combine($SourceRuntime, 'caelestia-admin-helper.exe')
     $dstExe = [IO.Path]::Combine($ProtectedRoot, 'caelestia-admin-helper.exe')
