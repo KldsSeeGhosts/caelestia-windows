@@ -116,7 +116,8 @@ function Remove-CaelestiaSchemeGenerations { }
 function New-CaelestiaLaunchTask { return 'fixture-no-task' }
 function Get-FixtureTaskPath([string]$TaskName) {
     if ($TaskName -notmatch '^Caelestia-Maintenance(?:Watch)?-[a-f0-9]{32}$' -and
-        $TaskName -notmatch '^Caelestia-Start-[A-Za-z0-9-]+$') { throw 'Blocked unexpected task name.' }
+        $TaskName -notmatch '^Caelestia-Start-[A-Za-z0-9-]+$' -and
+        $TaskName -cne 'Caelestia-AdminHelper') { throw 'Blocked unexpected task name.' }
     return Join-Path $env:CAELESTIA_FIXTURE_CASE "tasks\$TaskName.json"
 }
 function New-ScheduledTaskAction {

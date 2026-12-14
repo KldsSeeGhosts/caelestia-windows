@@ -546,6 +546,7 @@ function Get-SourcePayloadOwner([string]$Path, [hashtable]$Known, [hashtable]$St
     if ($Known.ContainsKey($Path)) { return $Known[$Path] }
     # The pinned backend builds this executable even when the reference predates it.
     if ($Path -ceq 'payload/caelestia-elevated-helper.exe') { return 'backend' }
+    if ($Path -ceq 'payload/caelestia-admin-helper.exe' -or $Path -ceq 'payload/caelestia-admin.exe') { return 'shell' }
     throw "Unknown payload component: $Path"
 }
 

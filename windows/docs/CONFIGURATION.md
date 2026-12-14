@@ -709,6 +709,29 @@ the option is unavailable and the shell leaves the Windows setting alone.
 
 ---
 
+## Admin helper files and CLI options
+
+The opt-in admin helper does not add keys to `shell.json`. Its state lives in the scheduled task, named pipe, and per-user audit log:
+
+| Component | Location or name | Notes |
+| --- | --- | --- |
+| Scheduled task | `Caelestia-AdminHelper` | Per-user logon trigger, `RunLevel: HighestAvailable`. Managed by `Caelestia-AdminHelper.ps1` and **Nexus > Services > Admin helper**. Removed automatically by `Uninstall-Caelestia.ps1`. |
+| Elevated helper | `%ProgramData%\Caelestia\admin-helper\caelestia-admin-helper.exe` | Copied from the installation payload on enable with `SYSTEM`/`Administrators` Full Control and owner Read & Execute. Re-enabling refreshes the copy after an update. |
+| CLI | `<Prefix>\caelestia-admin.exe` | Runs commands elevated under `%ProgramFiles%\PowerShell\7\pwsh.exe` (`pwsh -NoProfile -NonInteractive`, with `PSModulePath` reset), never Windows PowerShell 5.1. |
+| Named pipe | `\\.\pipe\caelestia-admin-helper-<owner-sid>` | DACL grants Full Control to `SYSTEM` and Read/Write only (`0x12019b`) to the owner's SID, with `PIPE_REJECT_REMOTE_CLIENTS`. |
+| Audit log | `%ProgramData%\Caelestia\admin-helper\logs\admin-helper.jsonl` | Admin-owned, user-readable directory. One JSON line per request (`time`, `requester`, `clientPid`, `clientPath`, `command`, `cwd`, `decision`, `exitCode`, `durationMs`). Command output is never logged. |
+
+CLI flags:
+
+- `caelestia-admin <command>` runs `<command>` elevated under `pwsh -NoProfile -Command`, streams stdout and stderr back, and exits with the command's exit code.
+- `caelestia-admin --status` prints JSON reporting whether the helper is running and lists active grants with remaining seconds.
+- `caelestia-admin --revoke` ends the current requester's active grant (`--revoke --key <grantKey>` revokes a specific grant, used by Nexus).
+- `caelestia-admin --timeout <seconds> <command>` caps execution wait time (clamped to `1..3600`, default `300`).
+
+Security note: on Windows, a same-user process can spoof its parent using `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`, so requester scoping stops honest mistakes rather than determined same-user malware. The grant is effectively as strong as Linux `sudo`'s timestamp cache, and Microsoft does not treat UAC as a security boundary for administrator accounts.
+
+---
+
 ## Advanced token configuration (`shell-tokens.json`)
 
 > [!CAUTION]

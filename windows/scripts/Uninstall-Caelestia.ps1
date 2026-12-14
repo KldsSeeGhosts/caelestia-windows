@@ -145,6 +145,25 @@ foreach ($task in @(Get-ScheduledTask -TaskPath '\' -TaskName 'Caelestia-Start-*
     Stop-ScheduledTask -TaskPath '\' -TaskName $task.TaskName -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskPath '\' -TaskName $task.TaskName -Confirm:$false -ErrorAction Stop
 }
+# Remove the opt-in elevated admin helper task and stop its process before
+# deleting any files so an elevated logon task is never left behind.
+$adminTask = Get-ScheduledTask -TaskPath '\' -TaskName 'Caelestia-AdminHelper' -ErrorAction SilentlyContinue
+$adminProc = @(Get-Process -Name 'caelestia-admin-helper' -ErrorAction SilentlyContinue)
+if ($adminTask -or $adminProc.Count -gt 0) {
+    $adminScriptCandidates = @(Join-Path $Prefix 'Caelestia-AdminHelper.ps1')
+    if ($record -and $record.currentVersion) {
+        $adminScriptCandidates += Join-Path $Prefix ("versions\$($record.currentVersion)\Caelestia-AdminHelper.ps1")
+    }
+    $adminScript = $adminScriptCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+    if (-not $adminScript) {
+        throw 'Cannot uninstall while Caelestia-AdminHelper is registered or running because Caelestia-AdminHelper.ps1 is missing.'
+    }
+    $inboxPs = [IO.Path]::Combine([Environment]::SystemDirectory, 'WindowsPowerShell\v1.0\powershell.exe')
+    & $inboxPs -NoLogo -NoProfile -NonInteractive -File $adminScript -Action Uninstall
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Removing the Caelestia-AdminHelper scheduled task failed or was cancelled. Uninstall aborted before deleting files.'
+    }
+}
 $operationFile = Join-Path $profile 'state\update-operation.json'
 if (Test-Path -LiteralPath $operationFile -PathType Leaf) {
     $null = Resolve-CaelestiaDirectory ([IO.Path]::GetDirectoryName($operationFile))

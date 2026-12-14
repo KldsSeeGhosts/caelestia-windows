@@ -89,11 +89,19 @@ PageBase {
 
         NavRow {
             first: true
-            last: true
             icon: "notifications"
             text: Tr.tr("Notifications")
             subtext: Tr.tr("Banners, toasts and timeouts")
             onClicked: root.nState.openSubPage(1)
+        }
+
+        NavRow {
+            objectName: "adminHelperNavRow"
+            last: true
+            icon: "admin_panel_settings"
+            text: Tr.tr("Admin helper")
+            subtext: Tr.tr("Scoped elevated approvals, active grants and audit log")
+            onClicked: root.nState.openSubPage(2)
         }
 
         // Windows session

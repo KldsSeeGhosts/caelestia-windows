@@ -617,6 +617,7 @@ $abiEncoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($abiSo
 if ($LASTEXITCODE -ne 0) {
     throw 'Production supervisor ABI verification failed.'
 }
+& (Join-Path $repoRoot 'windows\admin\Build-AdminHelper.ps1') -OutputDirectory $installRoot | Out-Null
 $nativeFiles = @((Get-Item -LiteralPath "$BuildRoot\quickshell\qs.exe"),
     (Get-Item -LiteralPath "$BuildRoot\quickshell\caelestia-elevated-helper.exe"),
     (Get-Item -LiteralPath $supervisorAssembly))
