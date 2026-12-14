@@ -56,17 +56,22 @@ try { . $adminScript } finally { $env:PSModulePath = $origModulePath }
 
 $sid = 'S-1-5-21-1-2-3-1001'
 $otherSid = 'S-1-5-21-1-2-3-1002'
-$runtime = 'C:\Users\tester\AppData\Local\Programs\caelestia-windows'
-$xmlText = New-CaelestiaAdminTaskXml $runtime $sid
+$protected = 'C:\ProgramData\Caelestia\admin-helper'
+$xmlText = New-CaelestiaAdminTaskXml $protected $sid
 $xml = [xml]$xmlText
 Assert ($xml.Task.Principals.Principal.RunLevel -ceq 'HighestAvailable') 'Task must use RunLevel HighestAvailable.'
 Assert ($xml.Task.Principals.Principal.UserId -ceq $sid) 'Task principal must target owner SID.'
 Assert ($xml.Task.Triggers.LogonTrigger.UserId -ceq $sid) 'Task must have per-user LogonTrigger.'
-Assert ($xml.Task.Actions.Exec.Command -eq (Join-Path $runtime 'caelestia-admin-helper.exe')) 'Task action command mismatch.'
+Assert ($xml.Task.Actions.Exec.Command -eq (Join-Path $protected 'caelestia-admin-helper.exe')) 'Task action command mismatch.'
 
 $fakeTask = [pscustomobject]@{ Xml = $xmlText; Enabled = $true; State = 3 }
-Assert (Test-CaelestiaAdminTask $fakeTask $runtime $sid) 'Valid admin task was rejected.'
-Assert (-not (Test-CaelestiaAdminTask $fakeTask $runtime $otherSid)) 'Task for different SID was accepted.'
-Assert (-not (Test-CaelestiaAdminTask $fakeTask 'C:\Other' $sid)) 'Task for different runtime path was accepted.'
+Assert (Test-CaelestiaAdminTask $fakeTask $protected $sid) 'Valid admin task was rejected.'
+Assert (-not (Test-CaelestiaAdminTask $fakeTask $protected $otherSid)) 'Task for different SID was accepted.'
+Assert (-not (Test-CaelestiaAdminTask $fakeTask 'C:\Other' $sid)) 'Task for different protected path was accepted.'
+
+# 3. Verify Uninstall-Caelestia.ps1 removes Caelestia-AdminHelper before deleting files.
+$uninstallText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'Uninstall-Caelestia.ps1') -Raw
+Assert ($uninstallText -match 'Caelestia-AdminHelper\.ps1' -and $uninstallText -match '-Action Uninstall') `
+    'Uninstall-Caelestia.ps1 must invoke Caelestia-AdminHelper.ps1 -Action Uninstall.'
 
 Write-Output "PASS Test-AdminHelper ($($script:assertions) PowerShell assertions + C# suite)."

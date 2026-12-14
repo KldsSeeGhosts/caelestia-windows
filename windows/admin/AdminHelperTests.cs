@@ -96,7 +96,10 @@ namespace Caelestia.Admin.Tests {
             TestGrantExpiryAndEarlyExit();
             TestTimeoutDeny();
             TestLockedSessionDeny();
+            TestMissingWorkingDirectoryDeny();
             TestPipeAclConstructionAndLivePipe();
+            TestBoundedPipeRead();
+            TestCommandDisplayFormatter();
             TestAuditLogFormatAndNoOutput();
             TestSchemeLoading();
             Console.Out.WriteLine("PASS AdminHelper C# unit tests (" + assertions + " assertions).");
@@ -234,10 +237,66 @@ namespace Caelestia.Admin.Tests {
             }
         }
 
+        static void TestMissingWorkingDirectoryDeny() {
+            string tmpLog = Path.Combine(Path.GetTempPath(), "caelestia-admin-cwd-" + Guid.NewGuid().ToString("N") + ".jsonl");
+            string missingDir = Path.Combine(Path.GetTempPath(), "caelestia-missing-cwd-" + Guid.NewGuid().ToString("N"));
+            try {
+                DateTime now = new DateTime(2026, 12, 13, 15, 0, 0, DateTimeKind.Utc);
+                var store = new GrantStore(delegate { return now; }, delegate { return true; });
+                var locker = new SessionLockChecker(delegate { return false; }, delegate { return false; }, delegate { return false; });
+                var logger = new AuditLogger(tmpLog);
+                var prompter = new FakePrompter { NextDecision = ApprovalDecision.Once };
+                var runner = new FakeRunner();
+                var proc = new AdminRequestProcessor(store, locker, logger, prompter, runner,
+                    delegate { return now; }, 60, TimeSpan.FromMinutes(15));
+
+                var req = new RequesterIdentity { Pid = 88, CreationTimeUtcTicks = 200, ImagePath = @"C:\app.exe", Name = "app.exe", ClientPid = 89, ClientPath = @"C:\caelestia-admin.exe" };
+                var outcome = proc.HandleExec(new ExecRequest { Command = "Get-Date", WorkingDirectory = missingDir }, req, null, null);
+                Assert(outcome.Decision == "denied" && outcome.ExitCode == AdminConstants.ExitDenied,
+                    "Missing cwd must be denied before prompt.");
+                Assert(prompter.PromptCount == 0 && runner.RunCount == 0,
+                    "Missing cwd must neither prompt nor run.");
+
+                // Pwsh7CommandRunner itself must also refuse missing cwd (never fall back to %USERPROFILE%).
+                bool threw = false;
+                try { new Pwsh7CommandRunner().Run("Get-Date", missingDir, 5, null, null); }
+                catch (DirectoryNotFoundException) { threw = true; }
+                Assert(threw, "Pwsh7CommandRunner must throw DirectoryNotFoundException on missing cwd.");
+            } finally {
+                if (File.Exists(tmpLog)) File.Delete(tmpLog);
+            }
+        }
+
+        static void TestBoundedPipeRead() {
+            byte[] small = Encoding.UTF8.GetBytes("{\"type\":\"status\"}\n");
+            using (var ms = new MemoryStream(small)) {
+                string line = PipeJson.ReadLineBounded(ms, 64);
+                Assert(line == "{\"type\":\"status\"}", "Bounded read failed on valid line.");
+            }
+            byte[] big = Encoding.UTF8.GetBytes(new string('A', 200) + "\n");
+            bool threw = false;
+            using (var ms = new MemoryStream(big)) {
+                try { PipeJson.ReadLineBounded(ms, 64); }
+                catch (InvalidDataException) { threw = true; }
+            }
+            Assert(threw, "Oversized IPC line must throw InvalidDataException.");
+        }
+
+        static void TestCommandDisplayFormatter() {
+            int lines;
+            string input = "echo hi\u0007\u200b\u202erev\nsecond line\r\nthird\u001b[31m";
+            string formatted = CommandDisplayFormatter.FormatForCard(input, out lines);
+            Assert(lines == 3, "Expected 3 lines, got " + lines);
+            Assert(formatted.Contains("\\u0007"), "Control char BEL must be escaped.");
+            Assert(formatted.Contains("\\u200b"), "Zero-width space must be escaped.");
+            Assert(formatted.Contains("\\u202e"), "Bidi RLO must be escaped.");
+            Assert(formatted.Contains("\\u001b"), "ESC control char must be escaped.");
+        }
+
         static void TestPipeAclConstructionAndLivePipe() {
             string sid = AdminConstants.GetCurrentUserSid();
             string sddl = PipeSecurityBuilder.BuildSddl(sid);
-            Assert(sddl == "O:" + sid + "G:" + sid + "D:P(A;;GA;;;SY)(A;;GA;;;" + sid + ")", "Unexpected SDDL: " + sddl);
+            Assert(sddl == "O:" + sid + "G:" + sid + "D:P(A;;GA;;;SY)(A;;0x12019b;;;" + sid + ")", "Unexpected SDDL: " + sddl);
             Assert((PipeSecurityBuilder.GetPipeModeFlags() & PipeSecurityBuilder.PIPE_REJECT_REMOTE_CLIENTS) != 0,
                 "PIPE_REJECT_REMOTE_CLIENTS must be set.");
 
@@ -270,9 +329,15 @@ namespace Caelestia.Admin.Tests {
                             var ace = genericAce as CommonAce;
                             Assert(ace != null && ace.AceQualifier == AceQualifier.AccessAllowed,
                                 "Unexpected ACE type in live pipe DACL: " + actualDacl);
-                            if (ace.SecurityIdentifier.Equals(systemSid)) hasSystem = true;
-                            else if (ace.SecurityIdentifier.Equals(ownerSid)) hasOwner = true;
-                            else Assert(false, "Unexpected trustee SID in live pipe DACL: " + ace.SecurityIdentifier.Value);
+                            if (ace.SecurityIdentifier.Equals(systemSid)) {
+                                hasSystem = true;
+                            } else if (ace.SecurityIdentifier.Equals(ownerSid)) {
+                                hasOwner = true;
+                                Assert((uint)ace.AccessMask == PipeSecurityBuilder.OwnerPipeAccessMask,
+                                    "Owner pipe ACE must be 0x12019b, got 0x" + ace.AccessMask.ToString("x"));
+                            } else {
+                                Assert(false, "Unexpected trustee SID in live pipe DACL: " + ace.SecurityIdentifier.Value);
+                            }
                         }
                         Assert(hasSystem, "Live pipe DACL missing SYSTEM ACE: " + actualDacl);
                         Assert(hasOwner, "Live pipe DACL missing owner SID ACE: " + actualDacl);
@@ -300,7 +365,8 @@ namespace Caelestia.Admin.Tests {
                 var req = new RequesterIdentity { Pid = 777, CreationTimeUtcTicks = 638000000000000000L, ImagePath = @"C:\Agents\codex.exe", Name = "codex.exe", ClientPid = 778, ClientPath = @"C:\caelestia-admin.exe" };
                 var stdoutBuf = new StringBuilder();
                 var stderrBuf = new StringBuilder();
-                var res1 = proc.HandleExec(new ExecRequest { Command = "Get-Service", WorkingDirectory = @"C:\Work" }, req,
+                string existingCwd = Path.GetTempPath();
+                var res1 = proc.HandleExec(new ExecRequest { Command = "Get-Service", WorkingDirectory = existingCwd }, req,
                     delegate(string s) { stdoutBuf.Append(s); },
                     delegate(string s) { stderrBuf.Append(s); });
                 Assert(res1.Decision == "grant" && res1.ExitCode == 7, "First request should grant and return exit code 7.");
@@ -308,7 +374,7 @@ namespace Caelestia.Admin.Tests {
                 Assert(stderrBuf.ToString().Contains("TOP_SECRET_ERR"), "Stderr must stream to client.");
 
                 // Second request during active grant runs without prompting and shows notice.
-                var res2 = proc.HandleExec(new ExecRequest { Command = "Get-Process", WorkingDirectory = @"C:\Work" }, req, null, null);
+                var res2 = proc.HandleExec(new ExecRequest { Command = "Get-Process", WorkingDirectory = existingCwd }, req, null, null);
                 Assert(res2.Decision == "grant" && prompter.PromptCount == 1 && prompter.NoticeCount == 1,
                     "Granted run must skip prompt and show non-blocking notice.");
 

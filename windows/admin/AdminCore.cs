@@ -44,7 +44,11 @@ namespace Caelestia.Admin {
         }
 
         public static string GetDefaultAuditLogPath() {
-            return Path.Combine(GetDefaultProfileRoot(), "logs", "admin-helper.jsonl");
+            string env = Environment.GetEnvironmentVariable("CAELESTIA_ADMIN_AUDIT_LOG");
+            if (!string.IsNullOrEmpty(env)) return env;
+            string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            if (string.IsNullOrEmpty(programData)) programData = @"C:\ProgramData";
+            return Path.Combine(programData, @"Caelestia\admin-helper\logs\admin-helper.jsonl");
         }
 
         public static string GetDefaultLockMarkerPath() {
@@ -515,11 +519,13 @@ namespace Caelestia.Admin {
                 throw new ArgumentException("Invalid Windows SID: " + ownerSid, "ownerSid");
         }
 
+        public const uint OwnerPipeAccessMask = 0x0012019b;
+
         public static string BuildSddl(string ownerSid) {
             ValidateSid(ownerSid);
-            // Protected DACL: grants full access ONLY to SYSTEM and the owner SID.
+            // Protected DACL: SYSTEM gets full access; owner gets read/write only (0x12019b).
             return string.Format(CultureInfo.InvariantCulture,
-                "O:{0}G:{0}D:P(A;;GA;;;SY)(A;;GA;;;{0})", ownerSid);
+                "O:{0}G:{0}D:P(A;;GA;;;SY)(A;;0x12019b;;;{0})", ownerSid);
         }
 
         public static uint GetPipeModeFlags() {
@@ -689,42 +695,100 @@ namespace Caelestia.Admin {
         int Run(string command, string workingDirectory, int timeoutSeconds, Action<string> onStdout, Action<string> onStderr);
     }
 
+    public static class CommandDisplayFormatter {
+        public static string FormatForCard(string command, out int lineCount) {
+            if (string.IsNullOrEmpty(command)) {
+                lineCount = 0;
+                return "";
+            }
+            int lines = 1;
+            var sb = new StringBuilder(command.Length + 16);
+            for (int i = 0; i < command.Length; i++) {
+                char c = command[i];
+                if (c == '\r') {
+                    lines++;
+                    sb.Append("\r\n");
+                    if (i + 1 < command.Length && command[i + 1] == '\n') i++;
+                    continue;
+                }
+                if (c == '\n') {
+                    lines++;
+                    sb.Append("\r\n");
+                    continue;
+                }
+                if (c == '\t') {
+                    sb.Append('\t');
+                    continue;
+                }
+                if (NeedsEscape(c)) {
+                    sb.AppendFormat(CultureInfo.InvariantCulture, "\\u{0:x4}", (int)c);
+                } else {
+                    sb.Append(c);
+                }
+            }
+            lineCount = lines;
+            return sb.ToString();
+        }
+
+        static bool NeedsEscape(char c) {
+            int code = (int)c;
+            if (code < 0x20 || code == 0x7F || (code >= 0x80 && code <= 0x9F)) return true;
+            // Zero-width and invisible formatting characters
+            if ((code >= 0x200B && code <= 0x200D) || code == 0x2060 || code == 0xFEFF) return true;
+            // Bidirectional control characters
+            if (code == 0x061C || (code >= 0x200E && code <= 0x200F) ||
+                (code >= 0x202A && code <= 0x202E) || (code >= 0x2066 && code <= 0x2069)) return true;
+            return false;
+        }
+    }
+
     public sealed class Pwsh7CommandRunner : ICommandRunner {
         public static string ResolvePwsh7() {
-            var candidates = new List<string>();
-            string envPwsh = Environment.GetEnvironmentVariable("CAELESTIA_POWERSHELL");
-            if (!string.IsNullOrEmpty(envPwsh)) candidates.Add(envPwsh);
-            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (!string.IsNullOrEmpty(localAppData))
-                candidates.Add(Path.Combine(localAppData, @"Programs\PowerShell\7\pwsh.exe"));
+            bool perUser;
+            return ResolvePwsh7(out perUser);
+        }
+
+        public static bool IsUsingPerUserPwsh7() {
+            bool perUser;
+            try {
+                ResolvePwsh7(out perUser);
+                return perUser;
+            } catch {
+                return false;
+            }
+        }
+
+        public static string ResolvePwsh7(out bool isPerUserCopy) {
             string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            if (!string.IsNullOrEmpty(progFiles))
-                candidates.Add(Path.Combine(progFiles, @"PowerShell\7\pwsh.exe"));
-            string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
-            foreach (string dir in pathEnv.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries)) {
-                try {
-                    candidates.Add(Path.Combine(dir.Trim(), "pwsh.exe"));
-                } catch {}
+            if (!string.IsNullOrEmpty(progFiles)) {
+                string systemCopy = Path.Combine(progFiles, @"PowerShell\7\pwsh.exe");
+                if (File.Exists(systemCopy)) {
+                    isPerUserCopy = false;
+                    return Path.GetFullPath(systemCopy);
+                }
             }
-            for (int i = 0; i < candidates.Count; i++) {
-                string c = candidates[i];
-                if (string.IsNullOrEmpty(c)) continue;
-                string leaf = Path.GetFileName(c);
-                // Never fall back to Windows PowerShell 5.1 (powershell.exe).
-                if (!string.Equals(leaf, "pwsh.exe", StringComparison.OrdinalIgnoreCase)) continue;
-                if (File.Exists(c)) return Path.GetFullPath(c);
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrEmpty(localAppData)) {
+                string userCopy = Path.Combine(localAppData, @"Programs\PowerShell\7\pwsh.exe");
+                if (File.Exists(userCopy)) {
+                    isPerUserCopy = true;
+                    return Path.GetFullPath(userCopy);
+                }
             }
-            throw new FileNotFoundException("PowerShell 7 (pwsh.exe) was not found. Windows PowerShell 5.1 is never used.");
+            isPerUserCopy = false;
+            throw new FileNotFoundException("PowerShell 7 (pwsh.exe) was not found in Program Files or LocalAppData. Windows PowerShell 5.1 is never used.");
         }
 
         public int Run(string command, string workingDirectory, int timeoutSeconds, Action<string> onStdout, Action<string> onStderr) {
+            if (string.IsNullOrEmpty(workingDirectory) || !Path.IsPathRooted(workingDirectory) || !Directory.Exists(workingDirectory)) {
+                throw new DirectoryNotFoundException("Working directory does not exist: " + (workingDirectory ?? ""));
+            }
             string pwsh = ResolvePwsh7();
             string encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(command ?? ""));
             var psi = new ProcessStartInfo {
                 FileName = pwsh,
                 Arguments = "-NoProfile -NonInteractive -EncodedCommand " + encoded,
-                WorkingDirectory = (!string.IsNullOrEmpty(workingDirectory) && Directory.Exists(workingDirectory))
-                    ? workingDirectory : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                WorkingDirectory = workingDirectory,
                 UseShellExecute = false,
                 CreateNoWindow = true,
                 RedirectStandardOutput = true,
@@ -732,6 +796,14 @@ namespace Caelestia.Admin {
                 StandardOutputEncoding = Encoding.UTF8,
                 StandardErrorEncoding = Encoding.UTF8
             };
+            // Reset PSModulePath to system-owned module roots for the elevated child.
+            string pwshDir = Path.GetDirectoryName(pwsh) ?? "";
+            string progFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            psi.EnvironmentVariables["PSModulePath"] = string.Join(";", new[] {
+                Path.Combine(pwshDir, "Modules"),
+                Path.Combine(progFiles, @"PowerShell\Modules"),
+                Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules")
+            });
             using (var proc = new Process()) {
                 proc.StartInfo = psi;
                 var stdoutDone = new ManualResetEventSlim(false);
@@ -796,6 +868,15 @@ namespace Caelestia.Admin {
             this.grantDuration = grantDuration > TimeSpan.Zero ? grantDuration : TimeSpan.FromMinutes(AdminConstants.DefaultGrantMinutes);
         }
 
+        public static bool IsValidWorkingDirectory(string cwd) {
+            if (string.IsNullOrEmpty(cwd)) return false;
+            try {
+                return Path.IsPathRooted(cwd) && Directory.Exists(cwd);
+            } catch {
+                return false;
+            }
+        }
+
         public ExecOutcome HandleExec(ExecRequest request, RequesterIdentity requester, Action<string> onStdout, Action<string> onStderr) {
             var clock = Stopwatch.StartNew();
             DateTime startUtc = utcNow();
@@ -803,6 +884,10 @@ namespace Caelestia.Admin {
             if (lockChecker.IsLocked(out lockReason)) {
                 return Finish(startUtc, clock, request, requester, "locked", null, AdminConstants.ExitDenied,
                     "Session is locked (" + lockReason + "); request denied.");
+            }
+            if (request == null || !IsValidWorkingDirectory(request.WorkingDirectory)) {
+                return Finish(startUtc, clock, request, requester, "denied", null, AdminConstants.ExitDenied,
+                    "Working directory does not exist: " + (request != null ? (request.WorkingDirectory ?? "") : ""));
             }
 
             string decision;
@@ -815,6 +900,10 @@ namespace Caelestia.Admin {
                     if (lockChecker.IsLocked(out lockReason)) {
                         return Finish(startUtc, clock, request, requester, "locked", null, AdminConstants.ExitDenied,
                             "Session is locked (" + lockReason + "); request denied.");
+                    }
+                    if (!IsValidWorkingDirectory(request.WorkingDirectory)) {
+                        return Finish(startUtc, clock, request, requester, "denied", null, AdminConstants.ExitDenied,
+                            "Working directory does not exist: " + (request.WorkingDirectory ?? ""));
                     }
                     if (grantStore.HasActiveGrant(requester)) {
                         answer = ApprovalDecision.Grant;
@@ -844,6 +933,11 @@ namespace Caelestia.Admin {
                 } else {
                     decision = "once";
                 }
+            }
+
+            if (!IsValidWorkingDirectory(request.WorkingDirectory)) {
+                return Finish(startUtc, clock, request, requester, "denied", null, AdminConstants.ExitDenied,
+                    "Working directory no longer exists: " + (request.WorkingDirectory ?? ""));
             }
 
             int exitCode;
@@ -879,7 +973,27 @@ namespace Caelestia.Admin {
     }
 
     public static class PipeJson {
-        static readonly JavaScriptSerializer Serializer = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
+        public const int MaxRequestBytes = 4 * 1024 * 1024;
+        static readonly JavaScriptSerializer Serializer = new JavaScriptSerializer { MaxJsonLength = MaxRequestBytes };
+
+        public static string ReadLineBounded(Stream stream, int maxBytes) {
+            if (stream == null) return null;
+            int cap = maxBytes > 0 ? maxBytes : MaxRequestBytes;
+            using (var ms = new MemoryStream()) {
+                while (true) {
+                    int b = stream.ReadByte();
+                    if (b < 0) break;
+                    if (b == '\n') break;
+                    if (b == '\r') continue;
+                    if (ms.Length >= cap) {
+                        throw new InvalidDataException("IPC request exceeded " + cap + " byte limit.");
+                    }
+                    ms.WriteByte((byte)b);
+                }
+                if (ms.Length == 0) return null;
+                return Encoding.UTF8.GetString(ms.ToArray());
+            }
+        }
 
         public static Dictionary<string, object> ParseObject(string json) {
             if (string.IsNullOrEmpty(json)) return null;

@@ -144,7 +144,6 @@ namespace Caelestia.Admin {
             GrantStore grantStore, AdminRequestProcessor processor) {
             using (stream) {
                 var writeLock = new object();
-                using (var reader = new StreamReader(stream, new UTF8Encoding(false), false, 4096, true))
                 using (var writer = new StreamWriter(stream, new UTF8Encoding(false), 4096, true)) {
                     writer.AutoFlush = true;
                     Action<object> send = delegate(object payload) {
@@ -155,7 +154,7 @@ namespace Caelestia.Admin {
                     };
                     try {
                         uint clientPid = PipeSecurityBuilder.GetClientProcessId(stream.SafePipeHandle);
-                        string line = reader.ReadLine();
+                        string line = PipeJson.ReadLineBounded(stream, PipeJson.MaxRequestBytes);
                         if (string.IsNullOrEmpty(line)) return;
                         var msg = PipeJson.ParseObject(line);
                         if (msg == null) return;

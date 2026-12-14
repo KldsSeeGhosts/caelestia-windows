@@ -250,8 +250,11 @@ namespace Caelestia.Admin {
                 request != null ? (request.WorkingDirectory ?? "") : "",
                 onSurfaceVar, onSurface, 20);
 
+            int lineCount;
+            string formattedCmd = CommandDisplayFormatter.FormatForCard(request != null ? (request.Command ?? "") : "", out lineCount);
+            string lineWord = lineCount == 1 ? "line" : "lines";
             var cmdHeader = new Label {
-                Text = "COMMAND",
+                Text = "COMMAND (" + lineCount + " " + lineWord + ")",
                 Font = CardStyling.UiFont(8f, FontStyle.Bold),
                 ForeColor = onSurfaceVar,
                 BackColor = Color.Transparent,
@@ -262,7 +265,7 @@ namespace Caelestia.Admin {
             y += 18;
 
             var cmdBox = new TextBox {
-                Text = request != null ? (request.Command ?? "") : "",
+                Text = formattedCmd,
                 ReadOnly = true,
                 Multiline = true,
                 ScrollBars = ScrollBars.Vertical,
@@ -284,7 +287,22 @@ namespace Caelestia.Admin {
             cmdBox.Size = new Size(512, 76);
             cmdPanel.Controls.Add(cmdBox);
             Controls.Add(cmdPanel);
-            y += 106;
+            y += 104;
+
+            if (Pwsh7CommandRunner.IsUsingPerUserPwsh7()) {
+                var pwshWarn = new Label {
+                    Text = "Warning: using per-user pwsh.exe (Program Files PowerShell 7 not found).",
+                    Font = CardStyling.UiFont(8.25f, FontStyle.Bold),
+                    ForeColor = onErrCont,
+                    BackColor = errCont,
+                    TextAlign = ContentAlignment.MiddleLeft,
+                    Padding = new Padding(8, 0, 8, 0),
+                    Location = new Point(24, y),
+                    Size = new Size(532, 22)
+                };
+                Controls.Add(pwshWarn);
+                y += 28;
+            }
 
             var hintLabel = new Label {
                 Text = "Enter never approves. Press Escape to deny. Grants expire after 15 min or when " + appDisplay + " exits.",

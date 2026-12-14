@@ -715,11 +715,11 @@ The opt-in admin helper does not add keys to `shell.json`. Its state lives in th
 
 | Component | Location or name | Notes |
 | --- | --- | --- |
-| Scheduled task | `Caelestia-AdminHelper` | Per-user logon trigger, `RunLevel: HighestAvailable`. Managed by `Caelestia-AdminHelper.ps1` and **Nexus > Services > Admin helper**. |
-| Elevated helper | `<Prefix>\caelestia-admin-helper.exe` | Hosts the named pipe and renders the high-integrity approval card using the shell's current `scheme.json` palette. |
-| CLI | `<Prefix>\caelestia-admin.exe` | Runs commands elevated under PowerShell 7 (`pwsh -NoProfile -Command`), never Windows PowerShell 5.1. |
-| Named pipe | `\\.\pipe\caelestia-admin-<owner-sid>` | DACL grants only `SYSTEM` and the owner's SID, with `PIPE_REJECT_REMOTE_CLIENTS`. |
-| Audit log | `%LOCALAPPDATA%\caelestia-windows\logs\admin-helper.jsonl` | One JSON line per request (`time`, `requester`, `clientPid`, `clientPath`, `command`, `cwd`, `decision`, `exitCode`, `durationMs`). Command output is never logged. |
+| Scheduled task | `Caelestia-AdminHelper` | Per-user logon trigger, `RunLevel: HighestAvailable`. Managed by `Caelestia-AdminHelper.ps1` and **Nexus > Services > Admin helper**. Removed automatically by `Uninstall-Caelestia.ps1`. |
+| Elevated helper | `%ProgramData%\Caelestia\admin-helper\caelestia-admin-helper.exe` | Copied from the installation payload on enable with `SYSTEM`/`Administrators` Full Control and owner Read & Execute. Re-enabling refreshes the copy after an update. |
+| CLI | `<Prefix>\caelestia-admin.exe` | Runs commands elevated under `%ProgramFiles%\PowerShell\7\pwsh.exe` (`pwsh -NoProfile -NonInteractive`, with `PSModulePath` reset), never Windows PowerShell 5.1. |
+| Named pipe | `\\.\pipe\caelestia-admin-helper-<owner-sid>` | DACL grants Full Control to `SYSTEM` and Read/Write only (`0x12019b`) to the owner's SID, with `PIPE_REJECT_REMOTE_CLIENTS`. |
+| Audit log | `%ProgramData%\Caelestia\admin-helper\logs\admin-helper.jsonl` | Admin-owned, user-readable directory. One JSON line per request (`time`, `requester`, `clientPid`, `clientPath`, `command`, `cwd`, `decision`, `exitCode`, `durationMs`). Command output is never logged. |
 
 CLI flags:
 

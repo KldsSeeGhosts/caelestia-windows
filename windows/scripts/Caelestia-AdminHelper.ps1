@@ -8,6 +8,10 @@ param(
 $env:PSModulePath = [IO.Path]::Combine($PSHOME, 'Modules')
 
 $script:AdminTaskName = 'Caelestia-AdminHelper'
+$script:ProtectedAdminRoot = [IO.Path]::Combine(
+    [Environment]::GetFolderPath('CommonApplicationData'), 'Caelestia\admin-helper')
+$script:ProtectedAdminLogDir = [IO.Path]::Combine($script:ProtectedAdminRoot, 'logs')
+$script:ProtectedAdminSids = @('S-1-5-18', 'S-1-5-32-544', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
 
 function Assert-CaelestiaAdminRuntime([string]$Runtime) {
     if ($Runtime -notmatch '^[A-Za-z]:\\[^\\]' -or $Runtime.Substring(3) -match '[/%:"<>|?*\x00-\x1f]') {
@@ -33,9 +37,131 @@ function Assert-CaelestiaAdminRuntime([string]$Runtime) {
     }
 }
 
-function New-CaelestiaAdminTaskXml([string]$Runtime, [string]$Sid) {
-    $command = [Security.SecurityElement]::Escape([IO.Path]::Combine($Runtime, 'caelestia-admin-helper.exe'))
-    $workingDirectory = [Security.SecurityElement]::Escape($Runtime)
+function Assert-CaelestiaProtectedAdminItem([string]$Path, [bool]$ExpectDirectory, [switch]$Ancestor) {
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+    if ([bool]$item.PSIsContainer -ne $ExpectDirectory) {
+        throw "Protected admin helper path type mismatch: $Path"
+    }
+    if ([int]$item.Attributes -band [int][IO.FileAttributes]::ReparsePoint) {
+        throw "Admin helper refuses a reparse point at $Path."
+    }
+    $acl = Get-Acl -LiteralPath $Path -ErrorAction Stop
+    $ownerSid = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+    if ($ownerSid -notin $script:ProtectedAdminSids) {
+        throw "Protected admin helper path $Path is not owned by SYSTEM or Administrators."
+    }
+    $forbidden = [int]([Security.AccessControl.FileSystemRights]::Write -bor
+        [Security.AccessControl.FileSystemRights]::Delete -bor
+        [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+        [Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+        [Security.AccessControl.FileSystemRights]::TakeOwnership)
+    foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
+        if ($rule.AccessControlType -ne [Security.AccessControl.AccessControlType]::Allow) { continue }
+        if ($rule.IdentityReference.Value -in $script:ProtectedAdminSids) { continue }
+        if ($rule.PropagationFlags -band [Security.AccessControl.PropagationFlags]::InheritOnly) { continue }
+        $rights = [int]$rule.FileSystemRights
+        if ($Ancestor) {
+            # ProgramData allows non-admin CreateDirectories/AppendData; only disallow deleting/modifying existing children or permissions.
+            $ancestorForbidden = [int]([Security.AccessControl.FileSystemRights]::Delete -bor
+                [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+                [Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+                [Security.AccessControl.FileSystemRights]::TakeOwnership)
+            if (($rights -band $ancestorForbidden) -ne 0) {
+                throw "Ancestor directory $Path grants unsafe permissions to $($rule.IdentityReference.Value)."
+            }
+        } elseif (($rights -band $forbidden) -ne 0) {
+            throw "Protected admin helper path $Path grants write/modify access to $($rule.IdentityReference.Value)."
+        }
+    }
+}
+
+function Assert-CaelestiaProtectedAdminDeployment([string]$ProtectedRoot) {
+    $full = [IO.Path]::GetFullPath($ProtectedRoot)
+    if ($full -ne $ProtectedRoot -or $full.EndsWith('\')) {
+        throw 'Protected admin helper root must be a canonical path.'
+    }
+    $root = [IO.Path]::GetPathRoot($full)
+    $current = $root
+    Assert-CaelestiaProtectedAdminItem $current $true -Ancestor
+    foreach ($part in $full.Substring($root.Length).Split('\')) {
+        $current = [IO.Path]::Combine($current, $part)
+        Assert-CaelestiaProtectedAdminItem $current $true -Ancestor:($current -ne $full)
+    }
+    $exe = [IO.Path]::Combine($full, 'caelestia-admin-helper.exe')
+    if (-not [IO.File]::Exists($exe)) {
+        throw "Protected admin helper executable is missing: $exe"
+    }
+    Assert-CaelestiaProtectedAdminItem $exe $false
+    $logDir = [IO.Path]::Combine($full, 'logs')
+    if ([IO.Directory]::Exists($logDir)) {
+        Assert-CaelestiaProtectedAdminItem $logDir $true
+    }
+}
+
+function Set-CaelestiaProtectedDirectoryAcl([string]$Path, [string]$OwnerSid, [bool]$AllowExecute) {
+    $acl = New-Object Security.AccessControl.DirectorySecurity
+    $acl.SetOwner([Security.Principal.SecurityIdentifier]'S-1-5-32-544')
+    $acl.SetGroup([Security.Principal.SecurityIdentifier]'S-1-5-32-544')
+    $acl.SetAccessRuleProtection($true, $false)
+    $inherit = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
+    $prop = [Security.AccessControl.PropagationFlags]::None
+    $allow = [Security.AccessControl.AccessControlType]::Allow
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+        [Security.Principal.SecurityIdentifier]'S-1-5-18',
+        [Security.AccessControl.FileSystemRights]::FullControl, $inherit, $prop, $allow)))
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+        [Security.Principal.SecurityIdentifier]'S-1-5-32-544',
+        [Security.AccessControl.FileSystemRights]::FullControl, $inherit, $prop, $allow)))
+    $userRights = if ($AllowExecute) {
+        [Security.AccessControl.FileSystemRights]::ReadAndExecute
+    } else {
+        [Security.AccessControl.FileSystemRights]::Read
+    }
+    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+        [Security.Principal.SecurityIdentifier]$OwnerSid, $userRights, $inherit, $prop, $allow)))
+    Set-Acl -LiteralPath $Path -AclObject $acl -ErrorAction Stop
+}
+
+function Install-CaelestiaProtectedAdminBinary([string]$SourceRuntime, [string]$ProtectedRoot, [string]$OwnerSid) {
+    $parent = [IO.Path]::GetDirectoryName($ProtectedRoot)
+    foreach ($dir in @($parent, $ProtectedRoot, [IO.Path]::Combine($ProtectedRoot, 'logs'))) {
+        if (-not [IO.Directory]::Exists($dir)) {
+            $null = [IO.Directory]::CreateDirectory($dir)
+        } else {
+            $di = Get-Item -LiteralPath $dir -Force -ErrorAction Stop
+            if (-not $di.PSIsContainer -or ([int]$di.Attributes -band [int][IO.FileAttributes]::ReparsePoint)) {
+                throw "Refusing non-directory or reparse point at $dir."
+            }
+        }
+    }
+    Set-CaelestiaProtectedDirectoryAcl $parent $OwnerSid $true
+    Set-CaelestiaProtectedDirectoryAcl $ProtectedRoot $OwnerSid $true
+    Set-CaelestiaProtectedDirectoryAcl ([IO.Path]::Combine($ProtectedRoot, 'logs')) $OwnerSid $false
+
+    $srcExe = [IO.Path]::Combine($SourceRuntime, 'caelestia-admin-helper.exe')
+    $dstExe = [IO.Path]::Combine($ProtectedRoot, 'caelestia-admin-helper.exe')
+    Stop-CaelestiaAdminHelperProcess $ProtectedRoot
+    Stop-CaelestiaAdminHelperProcess $SourceRuntime
+    Copy-Item -LiteralPath $srcExe -Destination $dstExe -Force -ErrorAction Stop
+
+    $fileAcl = New-Object Security.AccessControl.FileSecurity
+    $fileAcl.SetOwner([Security.Principal.SecurityIdentifier]'S-1-5-32-544')
+    $fileAcl.SetGroup([Security.Principal.SecurityIdentifier]'S-1-5-32-544')
+    $fileAcl.SetAccessRuleProtection($true, $false)
+    $allow = [Security.AccessControl.AccessControlType]::Allow
+    $fileAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+        [Security.Principal.SecurityIdentifier]'S-1-5-18', [Security.AccessControl.FileSystemRights]::FullControl, $allow)))
+    $fileAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+        [Security.Principal.SecurityIdentifier]'S-1-5-32-544', [Security.AccessControl.FileSystemRights]::FullControl, $allow)))
+    $fileAcl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+        [Security.Principal.SecurityIdentifier]$OwnerSid, [Security.AccessControl.FileSystemRights]::ReadAndExecute, $allow)))
+    Set-Acl -LiteralPath $dstExe -AclObject $fileAcl -ErrorAction Stop
+    Assert-CaelestiaProtectedAdminDeployment $ProtectedRoot
+}
+
+function New-CaelestiaAdminTaskXml([string]$ProtectedRoot, [string]$Sid) {
+    $command = [Security.SecurityElement]::Escape([IO.Path]::Combine($ProtectedRoot, 'caelestia-admin-helper.exe'))
+    $workingDirectory = [Security.SecurityElement]::Escape($ProtectedRoot)
     $user = [Security.SecurityElement]::Escape($Sid)
     return @"
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -101,7 +227,7 @@ function Resolve-CaelestiaUserSid([string]$Value) {
     }
 }
 
-function Test-CaelestiaAdminTask($Task, [string]$Runtime, [string]$Sid) {
+function Test-CaelestiaAdminTask($Task, [string]$ProtectedRoot, [string]$Sid) {
     if (-not $Task) { return $false }
     $xml = [xml]$Task.Xml
     $principal = @($xml.Task.Principals.Principal)
@@ -114,8 +240,8 @@ function Test-CaelestiaAdminTask($Task, [string]$Runtime, [string]$Sid) {
         $principal[0].LogonType -ceq 'InteractiveToken' -and $principal[0].RunLevel -ceq 'HighestAvailable' -and
         $triggers.Count -eq 1 -and $triggerSid -ceq $Sid -and
         $actions.ChildNodes.Count -eq 1 -and
-        $action.Command -eq [IO.Path]::Combine($Runtime, 'caelestia-admin-helper.exe') -and
-        $action.WorkingDirectory -eq $Runtime -and -not $action.Arguments)
+        $action.Command -eq [IO.Path]::Combine($ProtectedRoot, 'caelestia-admin-helper.exe') -and
+        $action.WorkingDirectory -eq $ProtectedRoot -and -not $action.Arguments)
 }
 
 function Test-CaelestiaAdminSplitAdministrator {
@@ -124,8 +250,8 @@ function Test-CaelestiaAdminSplitAdministrator {
     return ($LASTEXITCODE -eq 0 -and [bool]($groups -match '"S-1-5-32-544"'))
 }
 
-function Stop-CaelestiaAdminHelperProcess([string]$Runtime) {
-    $expected = [IO.Path]::Combine($Runtime, 'caelestia-admin-helper.exe')
+function Stop-CaelestiaAdminHelperProcess([string]$Directory) {
+    $expected = [IO.Path]::Combine($Directory, 'caelestia-admin-helper.exe')
     foreach ($proc in @(Get-Process -Name 'caelestia-admin-helper' -ErrorAction SilentlyContinue)) {
         try {
             if ($proc.Path -and $proc.Path -ieq $expected) {
@@ -152,7 +278,7 @@ function Request-CaelestiaAdminTaskChange([string]$ScriptPath, [string]$Operatio
 }
 
 function Invoke-CaelestiaAdminTaskOperation([string]$Operation, [string]$Runtime, [string]$Sid,
-    [bool]$Administrator, [int]$Session = 0) {
+    [bool]$Administrator, [int]$Session = 0, [string]$ProtectedRoot = $script:ProtectedAdminRoot) {
     $runtimeError = ''
     if ($Operation -ne 'Disable' -and $Operation -ne 'Uninstall') {
         try { Assert-CaelestiaAdminRuntime $Runtime }
@@ -164,7 +290,7 @@ function Invoke-CaelestiaAdminTaskOperation([string]$Operation, [string]$Runtime
 
     $folder = Get-CaelestiaAdminTaskFolder
     $task = Get-CaelestiaAdminTask $folder
-    $ownsTask = Test-CaelestiaAdminTask $task $Runtime $Sid
+    $ownsTask = Test-CaelestiaAdminTask $task $ProtectedRoot $Sid
 
     if ($Operation -eq 'Status') {
         $running = $false
@@ -172,12 +298,18 @@ function Invoke-CaelestiaAdminTaskOperation([string]$Operation, [string]$Runtime
         if (-not $running) {
             $running = @(Get-Process -Name 'caelestia-admin-helper' -ErrorAction SilentlyContinue).Count -gt 0
         }
+        $protectedError = ''
+        if ($ownsTask) {
+            try { Assert-CaelestiaProtectedAdminDeployment $ProtectedRoot }
+            catch { $protectedError = $_.Exception.Message }
+        }
         $message = if ($task -and -not $ownsTask) { 'The scheduled task Caelestia-AdminHelper belongs to another path or account.' }
+            elseif ($protectedError) { $protectedError }
             elseif ($ownsTask -and -not $task.Enabled) { 'The scheduled task is disabled in Task Scheduler.' }
             else { $runtimeError }
         return [ordered]@{
             eligible = (-not $runtimeError -and (-not $task -or $ownsTask))
-            enrolled = ($ownsTask -and $task.Enabled)
+            enrolled = ($ownsTask -and $task.Enabled -and -not $protectedError)
             running = $running
             message = $message
         }
@@ -185,6 +317,7 @@ function Invoke-CaelestiaAdminTaskOperation([string]$Operation, [string]$Runtime
 
     if ($Operation -in @('Disable', 'Uninstall')) {
         if (-not $task) {
+            Stop-CaelestiaAdminHelperProcess $ProtectedRoot
             Stop-CaelestiaAdminHelperProcess $Runtime
             return
         }
@@ -194,7 +327,14 @@ function Invoke-CaelestiaAdminTaskOperation([string]$Operation, [string]$Runtime
             try { $task.Stop(0) }
             catch { if (-not (Test-CaelestiaAdminSchedulerError $_ 0x8004130B)) { throw } }
             $folder.DeleteTask($script:AdminTaskName, 0)
+            Stop-CaelestiaAdminHelperProcess $ProtectedRoot
             Stop-CaelestiaAdminHelperProcess $Runtime
+            if ($Operation -eq 'Uninstall') {
+                $dstExe = [IO.Path]::Combine($ProtectedRoot, 'caelestia-admin-helper.exe')
+                if ([IO.File]::Exists($dstExe)) {
+                    Remove-Item -LiteralPath $dstExe -Force -ErrorAction SilentlyContinue
+                }
+            }
             return
         }
         Request-CaelestiaAdminTaskChange ([IO.Path]::Combine($Runtime, 'Caelestia-AdminHelper.ps1')) $Operation $Sid
@@ -206,10 +346,11 @@ function Invoke-CaelestiaAdminTaskOperation([string]$Operation, [string]$Runtime
         if ($task -and -not $ownsTask) {
             throw 'Caelestia-AdminHelper already exists for another path or account. Remove it in Task Scheduler first.'
         }
+        Install-CaelestiaProtectedAdminBinary $Runtime $ProtectedRoot $Sid
         $sddl = "O:BAG:BAD:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;GRGX;;;$Sid)"
         $created = $folder.RegisterTask($script:AdminTaskName,
-            (New-CaelestiaAdminTaskXml $Runtime $Sid), 6, $Sid, $null, 3, $sddl)
-        if (-not (Test-CaelestiaAdminTask $created $Runtime $Sid)) {
+            (New-CaelestiaAdminTaskXml $ProtectedRoot $Sid), 6, $Sid, $null, 3, $sddl)
+        if (-not (Test-CaelestiaAdminTask $created $ProtectedRoot $Sid)) {
             $folder.DeleteTask($script:AdminTaskName, 0)
             throw 'Task Scheduler did not preserve the requested Caelestia-AdminHelper task settings.'
         }

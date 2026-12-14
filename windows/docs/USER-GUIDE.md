@@ -1061,15 +1061,15 @@ Do **not** enable Caelestia's tiler while another tiling window manager (Komoreb
 
 The Caelestia admin helper is an optional per-user elevated service (`caelestia-admin-helper.exe`) paired with the `caelestia-admin.exe` CLI. It lets AI agents and local scripts run elevated PowerShell 7 commands with a Caelestia-styled approval card and optional 15-minute per-app grants instead of a Windows UAC prompt on every command.
 
-- **Off by default.** Turn it on or off in **Nexus > Services > Admin helper**. Enabling it registers the per-user scheduled task `Caelestia-AdminHelper` (`RunLevel: Highest`, logon trigger), which costs one UAC prompt. Disabling it removes the task and stops the helper.
+- **Off by default.** Turn it on or off in **Nexus > Services > Admin helper**. Enabling it copies `caelestia-admin-helper.exe` into `%ProgramData%\Caelestia\admin-helper\` (owned by Administrators with Full Control for `SYSTEM` and `Administrators`, Read & Execute for the user) and registers the per-user scheduled task `Caelestia-AdminHelper` (`RunLevel: Highest`, logon trigger), which costs one UAC prompt. Disabling it removes the task and stops the helper. After updating Caelestia, re-enable the helper in Nexus to refresh the protected copy.
 - **No shell dependency.** Neither the shell nor the supervisor depends on the helper. If it is disabled, missing, or stopped, the rest of Caelestia works normally.
-- **Approval card.** When an app requests elevation, the elevated helper shows a topmost Caelestia card on the primary monitor displaying the exact command, working directory, requester app (name, path, PID), and parent chain down to `caelestia-admin.exe`.
+- **Approval card.** When an app requests elevation, the elevated helper shows a topmost Caelestia card on the primary monitor displaying the exact command (with control, zero-width, and bidi characters escaped as `\uXXXX` and the full line count shown), working directory, requester app (name, path, PID), and parent chain down to `caelestia-admin.exe`.
   - **Allow once** runs that single command.
   - **Allow \<app\> for 15 min** grants only that requester identity (`PID + process creation time + image path`) for 15 minutes and ends early if that process exits.
   - **Deny** rejects the request.
   - Enter never approves, Escape denies, clicks are ignored for 500 ms after the card appears, and unanswered requests time out and deny after 60 seconds.
 - **Locked sessions.** While the Caelestia lock screen, Windows lock, or secure desktop is active, every request is automatically denied and nothing is queued.
-- **Revoking grants and audit log.** View active grants, revoke any grant immediately, and inspect recent requests in **Nexus > Services > Admin helper**, or run `caelestia-admin --status` and `caelestia-admin --revoke`. One JSON line per request is appended to `%LOCALAPPDATA%\caelestia-windows\logs\admin-helper.jsonl` without logging command output.
+- **Revoking grants and audit log.** View active grants, revoke any grant immediately, and inspect recent requests in **Nexus > Services > Admin helper**, or run `caelestia-admin --status` and `caelestia-admin --revoke`. One JSON line per request is appended to `%ProgramData%\Caelestia\admin-helper\logs\admin-helper.jsonl` (admin-owned, user-readable) without logging command output.
 - **For AI agents:** See [Admin helper agent note](ADMIN-HELPER-AGENTS.md) for CLI invocation details.
 
 ### Threat model

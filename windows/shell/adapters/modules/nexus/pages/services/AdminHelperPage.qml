@@ -23,8 +23,8 @@ PageBase {
     readonly property bool helperAvailable: Quickshell.env("CAELESTIA_SHELL_SMOKE") !== "1"
         && payloadRoot !== "" && taskPowerShell !== ""
     readonly property string cliPath: payloadRoot !== "" ? `${payloadRoot}\\caelestia-admin.exe` : ""
-    readonly property string auditLogPath: profileRoot !== ""
-        ? `${profileRoot}\\logs\\admin-helper.jsonl`.replace(/\\/g, "/") : ""
+    readonly property string programDataRoot: Quickshell.env("ProgramData") || "C:\\ProgramData"
+    readonly property string auditLogPath: `${programDataRoot}\\Caelestia\\admin-helper\\logs\\admin-helper.jsonl`.replace(/\\/g, "/")
 
     property var taskStatus: null
     property var pipeStatus: ({ running: false, pid: 0, grants: [] })
