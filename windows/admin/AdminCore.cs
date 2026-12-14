@@ -46,7 +46,8 @@ namespace Caelestia.Admin {
 
         public static string GetDefaultAuditLogPath() {
             string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-            if (string.IsNullOrEmpty(programData)) programData = @"C:\ProgramData";
+            if (string.IsNullOrEmpty(programData)) programData = Environment.GetEnvironmentVariable("ProgramData");
+            if (string.IsNullOrEmpty(programData)) throw new InvalidOperationException("ProgramData directory could not be resolved.");
             return Path.Combine(programData, @"Caelestia\admin-helper\logs\admin-helper.jsonl");
         }
 
@@ -799,9 +800,11 @@ namespace Caelestia.Admin {
         }
 
         public static string ResolvePwsh7(string programFilesRoot) {
-            string systemCopy = string.IsNullOrEmpty(programFilesRoot)
-                ? @"C:\Program Files\PowerShell\7\pwsh.exe"
-                : Path.Combine(programFilesRoot, @"PowerShell\7\pwsh.exe");
+            if (string.IsNullOrEmpty(programFilesRoot)) {
+                throw new FileNotFoundException(
+                    "PowerShell 7 was not found because the Program Files directory could not be resolved. Install PowerShell 7 machine-wide in Program Files to use the Caelestia admin helper.");
+            }
+            string systemCopy = Path.Combine(programFilesRoot, @"PowerShell\7\pwsh.exe");
             if (File.Exists(systemCopy)) {
                 return Path.GetFullPath(systemCopy);
             }
