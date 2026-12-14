@@ -13,3 +13,8 @@ is no dump or presentation trace to identify the blocked component.
 Automatic display-off was disabled on AC and set to three minutes on DC.
 On recurrence, compare authenticated pongs with forced frame completions
 and capture thread stacks plus a DXGI presentation trace before restart.
+
+The backend now requests one update per probe on a stable exposed Quick
+window. The optional `frame` sequence changes on target replacement or
+the first swap following a request. Offscreen Qt 6.12.1 tests passed for
+static and hidden windows and the old and extended pong formats.
