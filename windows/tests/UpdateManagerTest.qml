@@ -39,6 +39,8 @@ QtObject {
             manager.request(["update"], "update");
             check(manager.operationKind === "update" && manager.deadline.interval === 2400000, "update deadline/kind");
             acknowledge(firstId);
+            check(manager.journalRecheck.running, "acknowledged update has no journal recheck");
+            manager.journalRecheck.interval = 30;
             Files.contents[manager.operationFile.path] = JSON.stringify({schema: 1, operationId: firstId,
                 phase: "working", kind: "update", step: "verifying"});
             manager.operationFile.reload();
@@ -74,8 +76,20 @@ QtObject {
                 manager.operationFile.reload();
                 check(!manager.determinate, "unmeasurable phase has fabricated progress");
             }
-            journal(firstId, "failed");
-            check(manager.failed, "update terminal phase not settled");
+            // Replacement races the final read. No more watcher events follow.
+            Files.unreadable[manager.operationFile.path] = true;
+            manager.operationFile.fileChanged();
+            check(manager.submitted && manager.deadline.running, "read error settled update");
+            Files.unreadable[manager.operationFile.path] = false;
+            Files.contents[manager.operationFile.path] = JSON.stringify({schema: 1, operationId: firstId, phase: "failed"});
+            afterReplacement.start();
+        } catch (error) { fail(error); }
+    }
+    property Timer afterReplacement: Timer { interval: 120; onTriggered: root.afterRead() }
+    function afterRead(): void {
+        try {
+            check(manager.failed && !manager.deadline.running, "missed terminal journal left update stuck");
+            check(!manager.journalRecheck.running, "terminal update retained journal recheck");
             const manual = "& 'C:/fixture/Manage-Caelestia.ps1' -Command Update -Wait";
             manager.request(["denied"], "update");
             manager.process.running = false;
@@ -118,6 +132,7 @@ QtObject {
         try {
             check(manager.unconfirmed && !manager.submitted && !manager.failed, "deadline fabricated failure or left busy");
             check(!manager.deadline.running, "deadline repeated");
+            check(!manager.journalRecheck.running, "expired request retained journal recheck");
             check(manager.operationId === firstId, "deadline lost identity");
             manager.request(["duplicate-after-timeout"]);
             check(manager.process.command[0] === "retry", "unknown outcome allowed retry");

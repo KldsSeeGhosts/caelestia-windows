@@ -221,6 +221,20 @@ function Save-CaelestiaMaintenanceHandoff([string]$Prefix, $InstallRecord, [stri
         phase = 'stopping'; wasRunning = $running; sessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId
     } -Force
     Write-CaelestiaJsonAtomic $path $state
+    return $trackedId
+}
+
+function Write-CaelestiaHandoffTiming($Trace, [string]$Stage) {
+    if (-not $Trace.operationId) { return }
+    # Diagnostics must neither settle the operation nor block recovery on error.
+    try {
+        $Trace.events[$Stage] = [DateTime]::UtcNow.ToString('o')
+        Write-CaelestiaJsonAtomic $Trace.path @{
+            operationId = $Trace.operationId
+            workerPid = $PID
+            utc = $Trace.events
+        }
+    } catch { }
 }
 
 function Install-CaelestiaVersion([string]$Prefix, [string]$Payload, [switch]$Restart, [switch]$Autostart, [switch]$NoIntegration) {
@@ -327,13 +341,19 @@ function Install-CaelestiaVersion([string]$Prefix, [string]$Payload, [switch]$Re
             # outgoing payload still needs its own 5.1 entry, and routing
             # through the just-written router would re-enter this install path.
             $outgoingRuntime = Resolve-CaelestiaRuntimePrefix $Prefix -Running
-            Save-CaelestiaMaintenanceHandoff $Prefix $old -RecoveryRuntime $runtime
+            $trace = @{
+                operationId = Save-CaelestiaMaintenanceHandoff $Prefix $old -RecoveryRuntime $runtime
+                path = Join-Path $old.profile 'state\update-handoff.json'
+                events = [ordered]@{}
+            }
+            Write-CaelestiaHandoffTiming $trace 'quitRequested'
             $stopped = $true
             Invoke-CaelestiaPayloadCommand $outgoingRuntime @{ Command = 'Quit' } | Out-Null
         }
         if (@(Get-CaelestiaProcesses $Prefix).Count -or @(Get-CaelestiaSupervisors $newRecord.profile).Count) {
             throw 'The installation is still running; the new version was retained but not activated.'
         }
+        if ($Restart -and $old) { Write-CaelestiaHandoffTiming $trace 'outgoingStopped' }
         Stop-CaelestiaHosts $Prefix
         Copy-CaelestiaRootEntries $Prefix $runtime
         Write-CaelestiaJsonAtomic (Join-Path $Prefix 'install.json') (New-CaelestiaRootRecord $Prefix $newRecord $previous)
@@ -342,7 +362,9 @@ function Install-CaelestiaVersion([string]$Prefix, [string]$Payload, [switch]$Re
         $null = Set-CaelestiaSchemeRuntimeForRevision $newRecord.profile (Get-CaelestiaSchemeRevision $runtime) $runtime -Verified $verifiedScheme
         $activated = $true
         if ($Restart) {
+            if ($old) { Write-CaelestiaHandoffTiming $trace 'launchRequested' }
             Start-CaelestiaDetached $Prefix -TaskName $launchTask -PreparedSchemeRuntime -RuntimePrefix $runtime -ReplacingRoot
+            if ($old) { Write-CaelestiaHandoffTiming $trace 'ready' }
             Write-Host ('Caelestia ready; version activation {0:N2}s.' -f $clock.Elapsed.TotalSeconds)
         }
         return $runtime
@@ -442,7 +464,7 @@ function Switch-CaelestiaVersion([string]$Prefix, [string]$Id, [switch]$Restart,
                 $launchTask = ''
             }
             $outgoingRuntime = Resolve-CaelestiaRuntimePrefix $Prefix -Running
-            Save-CaelestiaMaintenanceHandoff $Prefix $old
+            $null = Save-CaelestiaMaintenanceHandoff $Prefix $old
             $stopped = $true
             Invoke-CaelestiaPayloadCommand $outgoingRuntime @{ Command = 'Quit' } | Out-Null
         }

@@ -106,6 +106,15 @@ QtObject {
             console.warn(`CAELESTIA_UPDATES_ROLLBACK_FAIL exit=${code}`);
         }
     }
+    // A replacement notification can arrive during an in-flight read. FileView
+    // coalesces same-path reloads, and a terminal write has no later event.
+    // Recheck asynchronously only while waiting, without extending the deadline.
+    property Timer journalRecheck: Timer {
+        interval: 2000
+        repeat: true
+        running: root.submitted && root.operationId !== ""
+        onTriggered: operationFile.reload()
+    }
     property FileView operationFile: FileView {
         id: operationFile
         path: root.operationId !== ""
@@ -114,8 +123,5 @@ QtObject {
         printErrors: false
         onLoaded: root.loadOperation()
         onFileChanged: reload()
-        // Atomic replacement can briefly make the journal unreadable. Keep
-        // the original deadline; a later change can still load a terminal
-        // result. A transient read failure is not an early timeout.
     }
 }
