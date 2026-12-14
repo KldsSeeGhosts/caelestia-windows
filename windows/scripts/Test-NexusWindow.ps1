@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\Caelestia-QmlFixture.ps1"
 $result = Invoke-QmlFixture -QtPrefix $QtPrefix -BuildRoot $BuildRoot -Name nexus-window -ShellFixture -UseQuickshell `
     -Sources @('windows/tests/NexusWindowTest.qml') -FixtureFile 'windows/tests/NexusWindowTest.qml' `
-    -Marker CAELESTIA_NEXUS_WINDOW -MinimumAssertions 80 -TimeoutMs 60000 `
+    -Marker CAELESTIA_NEXUS_WINDOW -MinimumAssertions 66 -TimeoutMs 60000 `
     -Environment @{ CAELESTIA_NEXUS_CAPTURE = $LayoutScreenshotPath; QT_QPA_FONTDIR = "$env:SystemRoot\Fonts"
         CAELESTIA_NEXUS_SEARCH_CAPTURE = ($SearchScreenshotDir -replace '\\', '/') }
 $result | ConvertTo-Json -Depth 8

@@ -339,8 +339,29 @@ function collect(file) {
     return collectSource(read(file));
 }
 
-// Rows, sub-page title and openSubPage edges of one page source.
-function collectSource(text) {
+// Staged QML types by name, adapters first, for following a page into the
+// components it declares (WallpaperEngineSettings carries its own rows).
+let stagedTypes = null;
+function stagedType(type) {
+    if (!stagedTypes) {
+        stagedTypes = new Map();
+        const manifest = JSON.parse(read("windows/shell/sources.json"));
+        const sources = Object.keys(manifest).filter(file => file.endsWith(".qml"))
+            .sort((a, b) => Number(b.startsWith("windows/")) - Number(a.startsWith("windows/")));
+        for (const file of sources) {
+            const name = path.basename(manifest[file], ".qml");
+            if (!stagedTypes.has(name))
+                stagedTypes.set(name, file);
+        }
+    }
+    return stagedTypes.get(type) ?? null;
+}
+
+const DECLARES_ROWS = new RegExp(`^\\s*(${[...ROW_TYPES, "SectionHeader"].join("|")})\\s*\\{`, "m");
+
+// Rows, sub-page title and openSubPage edges of one page source. Components
+// the page declares are followed when their source declares rows.
+function collectSource(text, seen = new Set()) {
     const root = parseQmlSource(text);
     const aliases = {};
     const result = { title: staticText(root.props.title)?.text ?? null, rows: [], edges: [] };
@@ -368,6 +389,14 @@ function collectSource(text) {
             const opens = Object.values(node.props).join("\n").match(/openSubPage\(\s*(\d+)\s*\)/);
             result.rows.push({ node, type, dynamic: state.dynamic, model: state.model, section: state.section.text,
                 opens: opens ? Number(opens[1]) : null });
+        }
+        if (!ROW_TYPES.has(type) && !DYNAMIC_TYPES.has(type) && !(type in aliases) && !seen.has(type)) {
+            const file = stagedType(type);
+            if (file && DECLARES_ROWS.test(read(file))) {
+                seen.add(type);
+                visit(parseQml(file), state);
+                seen.delete(type);
+            }
         }
         let child = state;
         if (DYNAMIC_TYPES.has(type)) {
@@ -480,8 +509,10 @@ function build() {
     // exclude rule editors under one heading) become one result.
     const merged = [];
     for (const row of rows) {
-        const same = merged.find(other => other.page === row.page && other.label === row.label
-            && other.path.join() === row.path.join() && other.section === row.section);
+        // A shared component (WallpaperDisplays) on two sub-pages of one page
+        // is listed once, at its first route.
+        const same = merged.find(other => other.page === row.page && other.label === row.label && other.section === row.section
+            && (other.path.join() === row.path.join() || (row.key && other.key === row.key)));
         if (same) {
             same.keywords = same.keywords.concat(row.keywords.filter(k => !same.keywords.includes(k)));
             same.description = same.description || row.description;

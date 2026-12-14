@@ -77,6 +77,8 @@ test("rows carry page, sub-page path, section and declared keywords", () => {
     assert.deepEqual(find("Show seconds").trail, ["Taskbar", "Clock"]);
     assert.match(find("Theme").keywords.join(), /Dark mode/);
     assert.match(find("Preferred file manager").keywords.join(), /File Explorer, Arke/);
+    // Rows of a component the page declares (WallpaperEngineSettings) count.
+    assert.equal(find("Wallpaper Engine wallpapers").section, "Wallpaper Engine");
     // Surface rows come from SurfacePolicy's definitions.
     const surfaces = index.filter(row => row.section === "Windows surfaces");
     assert.ok(surfaces.some(row => row.label === "Search"));

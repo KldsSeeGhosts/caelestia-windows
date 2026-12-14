@@ -88,7 +88,7 @@ ShellRoot {
     }
 
     function first(nav, query) {
-        nav.query = query;
+        root.find(nav.Window.window.contentItem, "nexusSearch").text = query;
         return nav.results[0] ?? {};
     }
 
@@ -97,7 +97,7 @@ ShellRoot {
         if (!dir)
             return;
         root.skipMasks(win.contentItem);
-        input.wait(150);
+        input.wait(300);
         input.grabImage(win.contentItem).save(dir + "/" + name + ".png");
     }
 
@@ -106,6 +106,10 @@ ShellRoot {
     function searchPhase(win, nav): void {
         const field = root.find(win.contentItem, "nexusSearch");
         const nState = nav.nState;
+        // Renders read better above the minimum size the layout phase left.
+        field.Window.window.width = 1100;
+        field.Window.window.height = 720;
+        input.wait(150);
 
         let hit = first(nav, "focus delay");
         check(hit.label === "Focus delay" && hit.page === 7 && hit.kind === "setting" && hit.field === 0,
@@ -131,7 +135,7 @@ ShellRoot {
 
         // Ranking: within each page group, label hits precede description
         // hits, which precede keyword hits; groups follow their best hit.
-        nav.query = "notifications";
+        field.text = "notifications";
         const results = nav.results;
         check(results[0].label === "Notifications" && results[0].field === 0, "exact label first");
         let bestOfGroup = -Infinity;
@@ -150,7 +154,11 @@ ShellRoot {
 
         // Keyboard: Down/Up move the selection, Enter opens it, the page scrolls
         // to the row and the accent fades over it.
-        nav.query = "";
+        field.text = "";
+        // Key events go to the focus window; the layout popups above may have
+        // taken it. Activate the offscreen Nexus window again.
+        field.Window.window.requestActivate();
+        check(waitFor(() => field.Window.window.active, 1000), "Nexus window active for keys");
         field.forceActiveFocus();
         field.text = "file explorer";
         check(nav.selectedIndex === 0 && nav.keyboardActive, "selection starts at the top");
@@ -165,8 +173,8 @@ ShellRoot {
         check(highlight && highlight.target && highlight.target.label === "File Explorer", "highlight on the File Explorer row");
         check(waitFor(() => highlight.opacity > 0.1, 1000), "accent fades in");
         const flick = highlight.parent.parent;
-        const top = highlight.y - flick.contentY;
-        check(top >= 0 && top + highlight.height <= flick.height, "row scrolled into view " + top);
+        const inView = () => highlight.y - flick.contentY >= 0 && highlight.y - flick.contentY + highlight.height <= flick.height;
+        check(waitFor(inView, 2000), "row scrolled into view " + (highlight.y - flick.contentY));
         capture(win, "reveal-file-explorer");
         check(waitFor(() => highlight.opacity === 0, 4000), "accent fades out");
 
@@ -176,7 +184,7 @@ ShellRoot {
         check(field.text === "" && WindowFactory.windowCount === 1, "Escape clears the query");
 
         // A row on a nested sub-page opens the route, then reveals the row.
-        nav.query = "show seconds";
+        field.text = "show seconds";
         const clock = nav.results.find(r => r.path.join() === "2,10");
         check(clock && clock.breadcrumb === "Panels \u203a Taskbar \u203a Clock", "nested breadcrumb");
         nav.openResult(clock);
@@ -185,7 +193,8 @@ ShellRoot {
         const nested = nState.activePage.currentItem;
         const nestedHighlight = root.find(nested, "nexusSearchHighlight");
         check(nestedHighlight.target && nestedHighlight.target.text === "Show seconds", "nested row highlighted");
-        nav.query = "";
+        capture(win, "reveal-show-seconds");
+        field.text = "";
     }
 
     Timer {
@@ -241,7 +250,9 @@ ShellRoot {
                 }
                 const nav = root.find(win.contentItem, "nexusSearchResults");
                 root.check(!nav.results.some(item => item.page === 5), "placeholder hidden");
-                nav.query = "scrolling";
+                // Type through the field; assigning the query would break its binding.
+                const field = root.find(win.contentItem, "nexusSearch");
+                field.text = "scrolling";
                 root.check(nav.results.some(item => item.page === 7), "search finds Scrolling");
                 root.searchPhase(win, nav);
                 WindowFactory.openPage(9);

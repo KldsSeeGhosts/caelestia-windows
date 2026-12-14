@@ -5,6 +5,7 @@
 // rerun the script. Strings are untranslated source text for Tr.tr().
 
 var rows = [
+    {"page":0,"path":[],"trail":[],"section":"","label":"Apply next wallpaper to","description":"All displays replaces individual wallpapers.","keywords":[],"key":"wallpaperDisplayTarget"},
     {"page":0,"path":[],"trail":[],"section":"","label":"Display wallpaper","description":"","keywords":["Background, desktop"]},
     {"page":0,"path":[],"trail":[],"section":"","label":"Transparency","description":"","keywords":["Opacity, translucent, blur"]},
     {"page":0,"path":[],"trail":[],"section":"","label":"Theme","description":"","keywords":["Dark mode, light mode, appearance"]},
@@ -15,6 +16,8 @@ var rows = [
     {"page":0,"path":[],"trail":[],"section":"","label":"Tint backgrounds","description":"More wallpaper colour in backgrounds and containers","keywords":[]},
     {"page":0,"path":[],"trail":[],"section":"","label":"Sync lock screen wallpaper","description":"Use a still image of your wallpaper on the Windows lock screen. Turning this off keeps the last image.","keywords":[]},
     {"page":0,"path":[],"trail":[],"section":"","label":"Use Caelestia lock screen","description":"","keywords":[]},
+    {"page":0,"path":[],"trail":[],"section":"Wallpaper Engine","label":"Wallpaper Engine wallpapers","description":"Needs Wallpaper Engine installed and running. Turning this on resumes its wallpapers on all displays","keywords":[],"key":"wallpaperEngineToggle"},
+    {"page":0,"path":[],"trail":[],"section":"Wallpaper Engine","label":"Status","description":"","keywords":[]},
     {"page":0,"path":[1],"trail":[],"section":"","label":"Wallpapers","description":"","keywords":[],"kind":"page"},
     {"page":1,"path":[],"trail":[],"section":"","label":"Ethernet","labelCtx":"wired network","description":"Connected","keywords":["Wired, LAN, cable"]},
     {"page":1,"path":[],"trail":[],"section":"","label":"Wi-Fi","description":"","keywords":["Wireless, WLAN, internet"]},
