@@ -72,7 +72,7 @@ PageBase {
         revokeProcess.running = true;
     }
 
-    Process {
+    property Process taskProcess: Process {
         id: taskProcess
         stdout: StdioCollector { id: taskOut }
         stderr: StdioCollector { id: taskErr }
@@ -92,7 +92,7 @@ PageBase {
         }
     }
 
-    Process {
+    property Process pipeProcess: Process {
         id: pipeProcess
         stdout: StdioCollector { id: pipeOut }
         onExited: code => {
@@ -100,14 +100,14 @@ PageBase {
         }
     }
 
-    Process {
+    property Process revokeProcess: Process {
         id: revokeProcess
         onExited: () => {
             root.refreshPipeStatus();
         }
     }
 
-    FileView {
+    property FileView auditFile: FileView {
         id: auditFile
         path: root.auditLogPath
         watchChanges: true
@@ -116,7 +116,8 @@ PageBase {
         onFileChanged: reload()
     }
 
-    Timer {
+    property Timer pollTimer: Timer {
+        id: pollTimer
         interval: 2000
         repeat: true
         running: root.visible && root.helperAvailable
