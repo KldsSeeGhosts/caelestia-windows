@@ -32,6 +32,19 @@ try {
     $helpOut = & $built.cli --help
     Assert ($LASTEXITCODE -eq 0 -and ($helpOut -join "`n") -match '--status' -and ($helpOut -join "`n") -match '--revoke') `
         'caelestia-admin --help did not print expected usage.'
+
+    # Verify compiled binaries pass the release privacy scanner (no embedded drive paths or private roots).
+    $releaseScriptText = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'New-CaelestiaRelease.ps1') -Raw
+    $privacyMatch = [regex]::Match($releaseScriptText, '(?s)function Get-ReleaseFilePrivacy.*?return \[pscustomobject\]@\{ Sensitive = \$sensitive; GenericPath = \$genericPath \}\r?\n\}')
+    Assert ($privacyMatch.Success) 'Could not locate Get-ReleaseFilePrivacy in New-CaelestiaRelease.ps1.'
+    Invoke-Expression $privacyMatch.Value
+    $privateRoots = @($repoRoot, $env:USERPROFILE) | Where-Object { $_ }
+    foreach ($binPath in @($built.helper, $built.cli)) {
+        $binItem = Get-Item -LiteralPath $binPath
+        $scan = Get-ReleaseFilePrivacy ([IO.File]::ReadAllBytes($binItem.FullName)) $binItem.Extension $privateRoots
+        Assert (-not $scan.Sensitive -and -not $scan.GenericPath) `
+            "Release privacy scanner flagged $($binItem.Name) (Sensitive=$($scan.Sensitive), GenericPath=$($scan.GenericPath))."
+    }
 } finally {
     Remove-Item -LiteralPath $outDir -Recurse -Force -ErrorAction SilentlyContinue
 }
