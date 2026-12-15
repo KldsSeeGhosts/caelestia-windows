@@ -1932,7 +1932,8 @@ namespace Caelestia.Takeover {
     sealed class SupervisorControl : IDisposable {
         const string PipeVariable = "CAELESTIA_SUPERVISOR_PIPE";
         const string TokenVariable = "CAELESTIA_SUPERVISOR_TOKEN";
-        const int MaxFrame = 16 * 1024, MaxQueue = 64, HelloTimeoutMs = 5000;
+        // Must cover slow cold starts and crash restarts until the backend plugin connects.
+        const int MaxFrame = 16 * 1024, MaxQueue = 64, HelloTimeoutMs = 30000;
         const int IoPending = 997, PipeConnected = 535;
         const uint PipeAccessDuplex = 3, FileFlagOverlapped = 0x40000000, FirstPipeInstance = 0x00080000;
         const uint PipeTypeByte = 0, PipeReadModeByte = 0, PipeRejectRemoteClients = 8;
@@ -2000,6 +2001,9 @@ namespace Caelestia.Takeover {
             environment.Remove(TokenVariable);
         }
         internal static SupervisorControl Create(int watchdogPid, System.Collections.Specialized.StringDictionary environment) {
+            return Create(watchdogPid, environment, null);
+        }
+        internal static SupervisorControl Create(int watchdogPid, System.Collections.Specialized.StringDictionary environment, Action<string> diagnostic) {
             var sid = CurrentUserSid();
             var suffix = RandomHex(8);
             var secret = RandomHex(16);
@@ -2017,7 +2021,7 @@ namespace Caelestia.Takeover {
             if (pipe == invalid) return null;
             environment[PipeVariable] = name;
             environment[TokenVariable] = secret;
-            return new SupervisorControl(pipe, secret);
+            return new SupervisorControl(pipe, secret, diagnostic);
         }
 
         internal sealed class Message {
@@ -2034,10 +2038,15 @@ namespace Caelestia.Takeover {
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         readonly Queue<Message> inbound = new Queue<Message>();
         readonly Queue<byte[]> outbound = new Queue<byte[]>();
+        readonly Action<string> diagnostic;
         volatile bool online;
         Thread worker;
 
-        SupervisorControl(IntPtr pipe, string secret) { this.pipe = pipe; this.secret = secret; }
+        SupervisorControl(IntPtr pipe, string secret, Action<string> diagnostic) {
+            this.pipe = pipe;
+            this.secret = secret;
+            this.diagnostic = diagnostic;
+        }
         internal bool Online { get { return online; } }
         internal void Start(int expectedPid) {
             worker = new Thread(delegate() { Run(expectedPid); }) { IsBackground = true, Name = "Supervisor control pipe" };
@@ -2174,7 +2183,12 @@ namespace Caelestia.Takeover {
                 int error = Marshal.GetLastWin32Error();
                 if (error == IoPending) {
                     read.Pending = true;
-                    if (WaitHandle.WaitAny(new WaitHandle[] { stop, read.Event }, HelloTimeoutMs) != 1) return;
+                    int connected = WaitHandle.WaitAny(new WaitHandle[] { stop, read.Event }, HelloTimeoutMs);
+                    if (connected != 1) {
+                        if (connected == WaitHandle.WaitTimeout && diagnostic != null)
+                            diagnostic("Supervisor control pipe timed out waiting for client connect after " + HelloTimeoutMs + " ms (pid=" + expectedPid + ").");
+                        return;
+                    }
                     int ignored;
                     if (!read.Complete(pipe, out ignored, false)) return;
                 } else if (error != PipeConnected) return;
@@ -2202,7 +2216,11 @@ namespace Caelestia.Takeover {
             var events = new WaitHandle[] { stop, read.Event, wake };
             while (!stop.WaitOne(0)) {
                 int remaining = HelloTimeoutMs - (int)Math.Min(clock.ElapsedMilliseconds, HelloTimeoutMs);
-                if (!authenticated && remaining <= 0) return;
+                if (!authenticated && remaining <= 0) {
+                    if (diagnostic != null)
+                        diagnostic("Supervisor control pipe timed out waiting for hello after " + HelloTimeoutMs + " ms (pid=" + expectedPid + ").");
+                    return;
+                }
                 bool immediate = false;
                 int count;
                 if (!read.Pending) {
@@ -2235,6 +2253,11 @@ namespace Caelestia.Takeover {
                 events[2] = write.Pending ? (WaitHandle)write.Event : wake;
                 int signaled = WaitHandle.WaitAny(events, immediate ? 0 : authenticated ? Timeout.Infinite : remaining);
                 if (signaled == 0) return;
+                if (signaled == WaitHandle.WaitTimeout && !authenticated) {
+                    if (diagnostic != null)
+                        diagnostic("Supervisor control pipe timed out waiting for hello after " + HelloTimeoutMs + " ms (pid=" + expectedPid + ").");
+                    return;
+                }
                 if (signaled == 1 && (!read.Complete(pipe, out count, false) || !receive(count))) return;
                 if (signaled == 2 && write.Pending) {
                     if (!write.Complete(pipe, out count, false) || count == 0) return;
@@ -2904,7 +2927,7 @@ namespace Caelestia.Takeover {
                 // can then distinguish this supervisor's replacement shell from
                 // an already-running payload of another version.
                 info.EnvironmentVariables["CAELESTIA_SUPERVISOR_PID"] = current.Id.ToString(CultureInfo.InvariantCulture);
-                control = SupervisorControl.Create(current.Id, info.EnvironmentVariables);
+                control = SupervisorControl.Create(current.Id, info.EnvironmentVariables, LogRender);
             }
             try {
                 // Release Explorer's reserved band before the child sizes its AppBars.

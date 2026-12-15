@@ -1,6 +1,7 @@
 //@ pragma AppId org.caelestia.windows
 //@ pragma DefaultEnv QS_NO_RELOAD_POPUP=1
 //@ pragma DefaultEnv QSG_RENDER_LOOP=threaded
+//@ pragma DefaultEnv QT_D3D_NO_VBLANK_THREAD=1
 
 pragma ComponentBehavior: Bound
 
