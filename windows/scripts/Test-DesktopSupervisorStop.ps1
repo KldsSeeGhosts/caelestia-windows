@@ -152,6 +152,7 @@ function New-PatchedSupervisorSource([string]$Token, [string]$CaseRoot) {
     $source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'DesktopTakeover.cs')).Replace("`r`n", "`n")
     Assert ($source.Contains('public const int ReadyTimeoutMs = 20000;')) 'Production first-frame budget changed.'
     $source = Replace-Exactly $source 'public const int ReadyTimeoutMs = 20000;' 'public const int ReadyTimeoutMs = 2500;'
+    Assert ($source.Contains('HelloTimeoutMs = 30000;')) 'Production supervisor control pipe hello budget changed.'
     # Assert production thresholds before shortening only time in the fixture.
     foreach ($pair in @(
         @('ProbeIntervalMs = 60000', 'ProbeIntervalMs = 300'),

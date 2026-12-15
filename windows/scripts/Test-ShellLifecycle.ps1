@@ -6,6 +6,9 @@ $shellSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\shell\shell.q
 if ($shellSource -notmatch 'Quickshell\.reload\(false\)' -or $shellSource -match 'Quickshell\.reload\(true\)') {
     throw 'Normal restart must use soft reload to transfer existing native windows.'
 }
+if ($shellSource -notmatch '(?m)^//@ pragma DefaultEnv QT_D3D_NO_VBLANK_THREAD=1\r?$') {
+    throw 'Windows shell entry must disable Qt DXGI VBlank thread by default to prevent QDxgiVSyncService refcount freeze.'
+}
 $root = Resolve-CaelestiaDirectory (Join-Path ([IO.Path]::GetTempPath()) ('caelestia-lifecycle-' + [guid]::NewGuid().ToString('N')))
 [IO.Directory]::CreateDirectory($root) | Out-Null
 try {
