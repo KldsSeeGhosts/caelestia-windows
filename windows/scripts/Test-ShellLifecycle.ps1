@@ -299,7 +299,7 @@ if ((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'helper-phase') -Raw).Tri
     # supervisor, IPC client, desktop operation or installed profile is used.
     $watchSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Watch-DesktopShell.ps1'))
     $configStart = $watchSource.IndexOf('$spec = Get-Content')
-    $configEnd = $watchSource.IndexOf('exit [Caelestia.Takeover.Supervisor]::Run(')
+    $configEnd = $watchSource.IndexOf('$exitCode = 1')
     if ($configStart -lt 0 -or $configEnd -le $configStart) { throw 'Watchdog config-only fixture boundary changed.' }
     $readConfig = [scriptblock]::Create('$LaunchSpec = $args[0]' + "`n" +
         $watchSource.Substring($configStart, $configEnd - $configStart) + "`n" + '$restartFrozenShell')

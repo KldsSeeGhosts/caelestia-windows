@@ -462,7 +462,8 @@ if ($Smoke) {
     $supervised = & (Join-Path $PSScriptRoot 'Start-DesktopShell.ps1') -StartInfo $info `
         -StateDirectory (Join-Path $profile ('runtime\supervisor-' + [guid]::NewGuid().ToString('N'))) `
         -ConfigPath $supervisorConfig -InstallPrefix $Prefix -StdoutPath $stdoutPath -StderrPath $stderrPath `
-        -TriggerElevatedHelper:$protectedDeployment
+        -TriggerElevatedHelper:$protectedDeployment `
+        -NotifyFailure -QuietStartup:($PreparedSchemeRuntime -or $ReadinessRecordPath)
     $process = $supervised.Watchdog
     # Takeover readiness can include fullscreen-occluded panels without frames.
     # Preserve the pre-takeover launcher contract: strict IPC readiness failure

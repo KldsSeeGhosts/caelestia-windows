@@ -1007,7 +1007,9 @@ The installed backend writes crash dumps, reports and copied logs locally under
 `%LOCALAPPDATA%\quickshell\cache\crashes\<instance-id>`. A dump contains process
 memory and cannot be redacted. Caelestia does not upload it, open a crash-report
 window or launch a second shell from its handler when supervised. The supervisor
-alone applies the configured restart policy.
+alone applies the configured restart policy. If Caelestia stops for good, a
+message tells you, and you can start it again from the Start menu. Recent exits
+are listed in `%LOCALAPPDATA%\caelestia-windows\runtime\incidents.jsonl`.
 
 The next handler-enabled start keeps the newest three recognized crash sets,
 including their reports and log copies. A fourth set can remain until then.

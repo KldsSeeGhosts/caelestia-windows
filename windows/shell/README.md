@@ -233,6 +233,17 @@ potentially slow replay. Repeated quick crashes use bounded backoff and give up
 after three failures. Readiness is latched per child process, so soft QML reloads
 do not flash Explorer while new QML scopes wait for first frames.
 
+If the supervisor itself fails, it stops the shell and restores the desktop. When
+the shell had been up for at least five minutes, the same process then starts one
+new supervisor and shell. It keeps session ownership in between, so Quit still
+works. A second failure is final, and `restartOnCrash: false` disables this
+restart too.
+
+When the shell stops for good without a Quit or sign-out, a message box says so.
+Installer activation reports its own failures, so a shell it started stays silent
+until it has been up for five minutes. `runtime\incidents.jsonl` keeps the reason,
+exit code, uptime and action for each shell exit and supervisor failure.
+
 After readiness, the watchdog sends a nonce through GUI-thread IPC once a
 minute, allowing 5 s for a reply. After a missed reply it probes every 15 s.
 Detection arms only after the first exact reply. At least six consecutive
