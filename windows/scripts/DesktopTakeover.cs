@@ -226,6 +226,18 @@ namespace Caelestia.Takeover {
             return quickCrashes <= 1 ? 0 : Math.Min(30, 1 << Math.Min(5, quickCrashes - 2));
         }
     }
+    public static class IncidentLog {
+        public const int MaxBytes = 256 * 1024;
+        public static void Append(string directory, string line) {
+            string path = Path.Combine(directory, "incidents.jsonl");
+            var file = new FileInfo(path);
+            if (file.Exists && file.Length >= MaxBytes) {
+                File.Delete(path + ".1");
+                File.Move(path, path + ".1");
+            }
+            File.AppendAllText(path, line + Environment.NewLine);
+        }
+    }
     public static class TransientIo {
         // A scanner or indexer can hold a file for a moment. Retry a few times
         // with doubling pauses (25, 50, 100, 200 ms), then surface the error.
@@ -2621,7 +2633,10 @@ namespace Caelestia.Takeover {
         void Reconcile(Bar bar) {
             try { regions.Reconcile(bar); }
             catch (Exception error) {
-                if (!(error is IOException || error is UnauthorizedAccessException)) throw;
+                // Explorer can also destroy a bar between the check and a region
+                // call. One failed cosmetic pass must not end the session.
+                if (!(error is IOException || error is UnauthorizedAccessException
+                    || error is System.ComponentModel.Win32Exception)) throw;
                 LogPersistFailure(error);
             }
         }
@@ -2630,7 +2645,7 @@ namespace Caelestia.Takeover {
             nextPersistLog = DateTime.UtcNow.AddMinutes(1);
             SupervisorSafety.Log(delegate {
                 File.AppendAllText(Path.Combine(launch.StateDirectory, "watchdog-error.log"),
-                    "snapshot persist failed, will retry: " + error + Environment.NewLine);
+                    "taskbar suppression pass failed, will retry: " + error + Environment.NewLine);
             });
         }
         void SuppressRegions() {
@@ -2855,6 +2870,17 @@ namespace Caelestia.Takeover {
             SupervisorSafety.Log(delegate {
                 File.AppendAllText(Path.Combine(launch.StateDirectory, "watchdog-error.log"),
                     DateTime.UtcNow.ToString("o") + " " + message + Environment.NewLine);
+            });
+        }
+        // watchdog.json only holds the latest state. Keep one bounded history of
+        // every shell exit across supervisor sessions, next to their directories.
+        void LogIncident(string reason, int code, double lifetime, string action) {
+            SupervisorSafety.Log(delegate {
+                IncidentLog.Append(Path.GetDirectoryName(launch.StateDirectory.TrimEnd('\\', '/')),
+                    TakeoverJson.Serialize(new { utc = DateTime.UtcNow.ToString("o"), reason = reason,
+                        exitCode = "0x" + code.ToString("X8"), uptimeSeconds = (long)lifetime,
+                        quickCrashes = quickCrashes, action = action, shellPid = ownedPid,
+                        version = Path.GetFileName(Path.GetDirectoryName(launch.Executable)) }));
             });
         }
         void Status(string phase, int pid) {
@@ -3221,7 +3247,8 @@ namespace Caelestia.Takeover {
                 // Drain first so a final readiness record is not lost.
                 CloseControl();
                 childBecameReady |= ChildReady;
-                int code = frozenTermination ? 1 : child.ExitCode;
+                int exitCode = child.ExitCode;
+                int code = frozenTermination ? 1 : exitCode;
                 // A zero exit before the first frame is a failed start, for
                 // example a duplicate instance that bows out. A shell that
                 // outlived the readiness deadline was alive and usable without
@@ -3245,6 +3272,8 @@ namespace Caelestia.Takeover {
                 if (code != 0) quickCrashes = failedStart || lifetime < (frozenTermination ? 600 : 30) ? quickCrashes + 1 : 0;
                 bool terminal = code == 0 || !restart || quickCrashes >= 3;
                 int delay = terminal ? 0 : RestartPolicy.DelaySeconds(quickCrashes);
+                LogIncident(frozenTermination ? lastUnhealthyReason : failedStart ? "failed-start" : code == 0 ? "quit" : "crash",
+                    exitCode, lifetime, terminal ? code == 0 ? "stop" : "give-up" : "restart-in-" + delay + "s");
                 try {
                     // The shell is not coming back: return the whole desktop.
                     if (terminal) RestoreDesktop();

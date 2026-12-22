@@ -1181,6 +1181,10 @@ if (Test-Path -LiteralPath $order) {
             Assert ($status.phase -eq 'crash-give-up' -and $status.quickCrashes -eq 3 -and $watchdog.ExitCode -eq 7) 'Crash restart policy changed.'
             Assert (@(Get-Content -LiteralPath (Join-Path $prefix 'child-starts.txt')).Count -eq 3) 'Crash path did not restart its child twice.'
             Assert (-not $status.forcedChildTermination) 'An unrequested exit was force-terminated.'
+            $incidents = @(Get-Content -LiteralPath (Join-Path (Split-Path -Parent $state) 'incidents.jsonl') | ConvertFrom-Json)
+            Assert ($incidents.Count -eq 3 -and -not ($incidents | Where-Object { $_.reason -ne 'crash' -or $_.exitCode -ne '0x00000007' })) `
+                'Incident history lost a crash or its exit code.'
+            Assert (($incidents.action -join ',') -eq 'restart-in-0s,restart-in-1s,give-up') 'Incident history recorded the wrong recovery actions.'
         } else {
             Wait-Until {
                 try { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running' } catch { $false }
