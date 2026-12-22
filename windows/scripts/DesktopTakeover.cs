@@ -2349,7 +2349,18 @@ namespace Caelestia.Takeover {
         string statusPhase;
         int statusPid;
         bool done;
+        bool healthy, relaunch;
+        readonly bool relaunched;
         public int ExitCode;
+        // A shell that stayed up this long proves that the build works, so a
+        // later supervisor failure is worth one restart. It exceeds the two
+        // 75 s activation attempts, so installer rollback never waits for it.
+        public const int HealthyRunMs = 300000;
+        // Explorer is often restarting when the supervisor fails.
+        const int RelaunchDelayMs = 2000;
+        // Outcome of the last Run in this process, read by its host script.
+        public static bool StoppedUnexpectedly { get; private set; }
+        public static bool HadHealthyRun { get; private set; }
 
         public static string MutexName { get { return @"Local\CaelestiaDesktopTakeover-" + Process.GetCurrentProcess().SessionId; } }
         public static string EventName { get { return MutexName + "-Recovery"; } }
@@ -2406,21 +2417,48 @@ namespace Caelestia.Takeover {
                 try { acquired = mutex.WaitOne(0); }
                 catch (System.Threading.AbandonedMutexException) { acquired = true; }
                 if (!acquired) throw new InvalidOperationException("A desktop supervisor already owns this Windows session.");
+                StoppedUnexpectedly = HadHealthyRun = false;
+                bool relaunched = false;
+                Launch owned = null;
                 try {
                     var launch = TakeoverJson.Deserialize<Launch>(File.ReadAllText(specPath));
                     if (restartFrozenShell.HasValue) launch.RestartFrozenShell = restartFrozenShell.Value;
                     // An isolated supervisor must not be blocked by the live
                     // shell's tiler guard, so it uses its own unheld name.
                     string tilerMutex = isolatedTest ? mutexName + "-Tiling" : Native.TilingMutex;
-                    using (var supervisor = new Supervisor(launch, hide, restart, invisible, eventName, tilerMutex, isolatedTest, testLogDelayMs)) {
-                        Application.Run();
-                        return supervisor.ExitCode;
+                    owned = launch;
+                    // Keep the event and the session mutex across a relaunch, so
+                    // a Quit in between is still seen and no other supervisor
+                    // can start.
+                    using (new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.ManualReset, eventName)) {
+                        while (true) {
+                            using (var supervisor = new Supervisor(launch, hide, restart, invisible, eventName, tilerMutex, isolatedTest, testLogDelayMs, relaunched)) {
+                                Application.Run();
+                                if (!supervisor.relaunch) return supervisor.ExitCode;
+                            }
+                            relaunched = true;
+                            Thread.Sleep(RelaunchDelayMs);
+                        }
                     }
+                } catch {
+                    StoppedUnexpectedly = true;
+                    // The failed supervisor already restored the desktop, but it
+                    // left a live phase for a replacement that never started.
+                    if (relaunched) PublishFailedRelaunch(owned.StateDirectory);
+                    throw;
                 } finally { mutex.ReleaseMutex(); }
             }
         }
+        static void PublishFailedRelaunch(string directory) {
+            SupervisorSafety.Log(delegate {
+                File.WriteAllText(Path.Combine(directory, "watchdog.json"), TakeoverJson.Serialize(new {
+                    phase = "watchdog-error", shellPid = 0, watchdogPid = Process.GetCurrentProcess().Id,
+                    exitCode = 1, heartbeat = true, utc = DateTime.UtcNow.ToString("o") }));
+            });
+        }
         Supervisor(Launch launch, bool hide, bool restart, bool invisible, string eventName,
-            string tilerMutex, bool isolatedTest, int testLogDelayMs) {
+            string tilerMutex, bool isolatedTest, int testLogDelayMs, bool relaunched) {
+            this.relaunched = relaunched;
             this.launch = launch; this.hide = hide; this.restart = restart; this.invisible = invisible && hide;
             this.isolatedTest = isolatedTest;
             this.tilerMutex = tilerMutex;
@@ -2433,8 +2471,9 @@ namespace Caelestia.Takeover {
             Directory.CreateDirectory(launch.StateDirectory);
             // Create and reset the recovery event before publishing "starting" so
             // any RecoverActive() signal during banner recovery is preserved.
+            // A relaunch must also keep a signal sent to its predecessor.
             recovery = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.ManualReset, eventName);
-            recovery.Reset();
+            if (!relaunched) recovery.Reset();
             Status("starting", 0);
             RestoreBanners();
             showCallback = OnTaskbarShow; // Root the delegate for the entire hook lifetime.
@@ -3222,6 +3261,7 @@ namespace Caelestia.Takeover {
                             return;
                         }
                     }
+                    if (!healthy && (DateTime.UtcNow - started).TotalMilliseconds >= HealthyRunMs) healthy = HadHealthyRun = true;
                     MaintainLiveness();
                     if (frozenTermination) return;
                     // The show hook handles re-shows immediately. Audit only
@@ -3308,10 +3348,15 @@ namespace Caelestia.Takeover {
         void Finish(string phase, int code) {
             LockRecovery.RecoverForStateDirectory(launch.StateDirectory);
             ExitCode = code;
+            bool failed = phase == "watchdog-error";
+            bool unexpected = (failed || phase == "crash-give-up") && !recovering && !endingSession;
+            // The shell was fine, only its supervisor failed. Restart both once.
+            bool again = failed && unexpected && healthy && restart && !relaunched;
             Status("restoring", 0);
             try { Dispose(); }
             catch (Exception error) {
                 ExitCode = 1;
+                again = false;
                 SupervisorSafety.Log(delegate {
                     File.AppendAllText(Path.Combine(launch.StateDirectory, "watchdog-error.log"),
                         "Cleanup: " + error + Environment.NewLine);
@@ -3320,7 +3365,15 @@ namespace Caelestia.Takeover {
             finally {
                 // Keep the journal eligible for adoption if Explorer could not
                 // restore yet. Quit still releases ownership and stops the child.
-                try { Status(!isolatedTest && Native.ExplorerWorkDeferred ? "restore-pending" : phase, 0); }
+                // A relaunch would capture that unrestored desktop as its baseline.
+                bool deferred = !isolatedTest && Native.ExplorerWorkDeferred;
+                relaunch = again && !deferred;
+                StoppedUnexpectedly = unexpected && !relaunch;
+                if (failed) LogIncident("supervisor-error", ExitCode, started == default(DateTime) ? 0 : (DateTime.UtcNow - started).TotalSeconds,
+                    relaunch ? "restart-supervisor" : "give-up");
+                // "restoring" stays published for a relaunch: this process still
+                // owns the session, and Quit must keep finding it.
+                try { if (!relaunch) Status(deferred ? "restore-pending" : phase, 0); }
                 finally { Application.ExitThread(); }
             }
         }

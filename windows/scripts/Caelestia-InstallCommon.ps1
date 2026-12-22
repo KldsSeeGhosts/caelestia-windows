@@ -987,6 +987,8 @@ function Get-CaelestiaDesktopTakeoverContract {
         Properties = [ordered]@{
             'Caelestia.Takeover.Supervisor' = [ordered]@{
                 MutexName = 'System.String'
+                StoppedUnexpectedly = 'System.Boolean'
+                HadHealthyRun = 'System.Boolean'
             }
             'Caelestia.Takeover.Native' = [ordered]@{
                 ExplorerWorkDeferred = 'System.Boolean'
