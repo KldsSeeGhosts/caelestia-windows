@@ -191,7 +191,7 @@ try {
         # The offscreen plugin has no native swapchain; the software backend
         # presents in-process and keeps the run GPU-free.
         'QT_QUICK_BACKEND' = 'software'
-        'QT_LOGGING_RULES' = 'quickshell.windows.tracker.debug=false;quickshell.windows.inputmask.debug=false'
+        'QT_LOGGING_RULES' = 'quickshell.windows.tracker.debug=false;quickshell.windows.inputmask.debug=false;quickshell.hyprland.ipc.events.debug=false'
         'CAELESTIA_SHELL_SMOKE' = '1'
         'CAELESTIA_SHELL_SMOKE_CI' = '1'
         'CAELESTIA_SHELL_LIVE' = '0'

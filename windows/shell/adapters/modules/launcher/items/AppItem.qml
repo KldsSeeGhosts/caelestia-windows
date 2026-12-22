@@ -380,6 +380,8 @@ Item {
 
                 text: root.modelData?.name ?? ""
                 font: Tokens.font.body.medium
+                elide: Text.ElideRight
+                width: comment.width
             }
 
             StyledText {

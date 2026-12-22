@@ -13,12 +13,15 @@ ToolTip {
     timeout: 7000
     width: Math.min(boundsItem ? boundsItem.width - 16 : 300, label.implicitWidth + padding * 2)
     x: {
+        // The parent goes away first while a popover is torn down.
+        if (!parent)
+            return 0;
         if (!boundsItem)
             return (parent.width - width) / 2;
         const left = boundsItem.mapToItem(parent, 0, 0).x;
         return Math.max(left + 8, Math.min(left + boundsItem.width - width - 8, (parent.width - width) / 2));
     }
-    y: parent.height + 6
+    y: parent ? parent.height + 6 : 0
     background: Rectangle {
         radius: 8
         color: Colours.palette.m3surfaceContainerHigh
