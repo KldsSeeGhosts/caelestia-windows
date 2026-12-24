@@ -494,6 +494,16 @@ QtObject {
             "terminal prefix filters terminal entries");
         check(service.search("@t fire").length === 0, "terminal prefix keeps the filter");
 
+        // A cached finder must not outlive the names it was built from.
+        const calculatorName = calculator.name;
+        calculator.name = "Fire \u00c9dition";
+        check(service.search("fire").length === 2 && service.search("fire")[0] === firefox
+            && service.search("fire")[1] === calculator, "a renamed app is searched by its new name, shorter names first");
+        check(service.search("ed").length === 1 && service.search("ed")[0] === calculator,
+            "accented names match plain letters");
+        calculator.name = calculatorName;
+        check(service.search("fire").length === 1, "a restored name leaves the results");
+
         // --- Ranking with frequency ------------------------------------------
         model.values = [duplicateA, duplicateB];
         store.set("dup-b", 4);

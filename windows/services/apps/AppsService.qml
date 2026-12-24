@@ -13,9 +13,9 @@ import "../../../utils/scripts/fuzzysort.js" as Fuzzy
 //
 // Upstream `Apps` sorts its list through AppDb (favourites first, then launch
 // frequency, then name) and delegates filtering to utils/Searcher (fzf by
-// default, fuzzysort when configured). Both upstream search libraries are
-// imported unchanged, so ranking stays the original one; the frequency store is
-// a profile-local JSON replacement. Enumeration and search never launch:
+// default, fuzzysort when configured). fuzzysort is imported unchanged and fzf
+// gains only findScores(), which ranks exactly as its find() does; the frequency
+// store is a profile-local JSON replacement. Enumeration and search never launch:
 // `catalog.execute` is only reachable through `launch` after the separate
 // launch opt-in and the membership/terminal checks.
 QtObject {
@@ -332,18 +332,20 @@ QtObject {
         if (!finderCache || finderCache.source !== currentList) {
             finderCache = {
                 source: currentList,
+                lengths: currentList.map(item => selectorText(spec, item).trim().length),
                 finder: new Fzf.Finder(currentList, Object.assign({
                     selector: item => root.selectorText(spec, item)
                 }, extraOpts))
             };
             _fzfCache[cacheKey] = finderCache;
         }
-        const finder = finderCache.finder;
-        return finder.find(search).sort((a, b) => {
-            if (a.score === b.score)
-                return selectorText(spec, a.item).trim().length - selectorText(spec, b.item).trim().length;
-            return b.score - a.score;
-        }).map(result => result.item);
+        const { finder, lengths } = finderCache;
+        const results = finder.findScores(search);
+        // Results that came through find() carry no index.
+        for (const result of results)
+            result.length = lengths[result.index] ?? selectorText(spec, result.item).trim().length;
+        return results.sort((a, b) => a.score === b.score ? a.length - b.length : b.score - a.score)
+            .map(result => result.item);
     }
 
     function transformSearch(search: string): string {

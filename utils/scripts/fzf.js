@@ -597,6 +597,114 @@ const fuzzyMatchV2 = (caseSensitive, normalize, forward, input, pattern, withPos
   }
   return [{ start: j, end: maxScorePos + 1, score: maxScore }, pos];
 };
+// Windows port addition: the score of fuzzyMatchV2 without start, end or
+// positions, or null when the pattern does not match. `text` and `bonus` come
+// from prepareScoreText, so the per-character work is not repeated per query.
+// Keep the arithmetic in step with fuzzyMatchV2.
+function prepareScoreText(runes, caseSensitive, normalize) {
+  const text = [], bonus = [];
+  let prevClass = 0;
+  for (let i = 0; i < runes.length; i++) {
+    let char = runes[i];
+    const charClass = charClassOf(char);
+    if (!caseSensitive && charClass === 2) {
+      char = char <= MAX_ASCII ? char + 32 : String.fromCodePoint(char).toLowerCase().codePointAt(0);
+    }
+    text.push(normalize ? normalizeRune(char) : char);
+    bonus.push(bonusFor(prevClass, charClass));
+    prevClass = charClass;
+  }
+  return { text, bonus };
+}
+// Scratch rows for fuzzyScoreV2, which reads only cells it wrote in that call.
+const scoreFirst = [], scoreH = [], scoreC = [];
+function fuzzyScoreV2(text, bonus, pattern) {
+  const N = text.length, M = pattern.length, F = scoreFirst;
+  let pidx = 0;
+  for (let i = 0; i < N && pidx < M; i++) {
+    if (text[i] === pattern[pidx]) {
+      F[pidx++] = i;
+    }
+  }
+  if (pidx !== M) {
+    return null;
+  }
+  const f0 = F[0], pchar0 = pattern[0];
+  let maxScore = 0;
+  if (M === 1) {
+    for (let i = f0; i < N; i++) {
+      if (text[i] === pchar0) {
+        maxScore = maxInt16(maxScore, SCORE_MATCH + bonus[i] * BONUS_FIRST_CHAR_MULTIPLIER);
+        if (bonus[i] === BONUS_BOUNDARY) {
+          break;
+        }
+      }
+    }
+    return maxScore;
+  }
+  let lastIdx = N - 1;
+  while (text[lastIdx] !== pattern[M - 1]) {
+    lastIdx--;
+  }
+  // One row each of H and C is enough without a backtrace. `diagH` and `diagC`
+  // hold the previous row's cell to the left before it is overwritten.
+  const H = scoreH, C = scoreC;
+  let left = 0, inGap = false;
+  for (let i = f0; i <= lastIdx; i++) {
+    if (text[i] === pchar0) {
+      left = SCORE_MATCH + bonus[i] * BONUS_FIRST_CHAR_MULTIPLIER;
+      C[i] = 1;
+      inGap = false;
+    } else {
+      left += inGap ? SCORE_GAP_EXTENTION : SCORE_GAP_START;
+      if (left < 0) {
+        left = 0;
+      }
+      C[i] = 0;
+      inGap = true;
+    }
+    H[i] = left;
+  }
+  for (pidx = 1; pidx < M; pidx++) {
+    const pchar = pattern[pidx], f = F[pidx], lastRow = pidx === M - 1;
+    let diagH = H[f - 1], diagC = C[f - 1];
+    left = 0;
+    inGap = false;
+    for (let i = f; i <= lastIdx; i++) {
+      const s2 = left + (inGap ? SCORE_GAP_EXTENTION : SCORE_GAP_START);
+      let s1 = 0, consecutive = 0;
+      if (text[i] === pchar) {
+        s1 = diagH + SCORE_MATCH;
+        let b = bonus[i];
+        consecutive = diagC + 1;
+        if (b === BONUS_BOUNDARY) {
+          consecutive = 1;
+        } else if (consecutive > 1) {
+          b = maxInt16(b, maxInt16(BONUS_CONSECUTIVE, bonus[i - consecutive + 1]));
+        }
+        if (s1 + b < s2) {
+          s1 += bonus[i];
+          consecutive = 0;
+        } else {
+          s1 += b;
+        }
+      }
+      inGap = s1 < s2;
+      left = inGap ? s2 : s1;
+      if (left < 0) {
+        left = 0;
+      }
+      if (lastRow && left > maxScore) {
+        maxScore = left;
+      }
+      diagH = H[i];
+      diagC = C[i];
+      H[i] = left;
+      C[i] = consecutive;
+    }
+  }
+  return maxScore;
+}
 function calculateScore(caseSensitive, normalize, text, pattern, sidx, eidx, withPos) {
   let pidx = 0, score = 0, inGap = false, consecutive = 0, firstBonus = toShort(0);
   const pos = createPosSet(withPos);
@@ -1268,6 +1376,47 @@ class Finder {
     query = query.normalize();
     let result = this.opts.match.bind(this)(query);
     return postProcessResultItems(result, this.opts);
+  }
+  // Windows port addition: find() for callers that need only the ranking. It
+  // returns { item, index, score } in the order find() returns, where index is
+  // the item's place in the list. Other algorithms, extended queries and
+  // tiebreakers, which may read positions, go through find() and have no index.
+  findScores(query) {
+    const { opts } = this;
+    if (this.algoFn !== fuzzyMatchV2 || opts.match !== basicMatch || opts.tiebreakers.length > 0
+      || query.length === 0 || this.items.length === 0)
+      return this.find(query);
+    const { queryRunes, caseSensitive } = buildPatternForBasicMatch(query.normalize(), opts.casing, opts.normalize);
+    const key = `${caseSensitive} ${Boolean(opts.normalize)}`;
+    if (this.scoreTexts === void 0) {
+      this.scoreTexts = {};
+    }
+    if (this.scoreTexts[key] === void 0) {
+      this.scoreTexts[key] = this.runesList.map((runes) => prepareScoreText(runes, caseSensitive, opts.normalize));
+    }
+    const texts = this.scoreTexts[key];
+    const scoreMap = {};
+    for (let i = 0, len = texts.length; i < len; ++i) {
+      const { text, bonus } = texts[i];
+      if (queryRunes.length > text.length)
+        continue;
+      let score;
+      if (text.length * queryRunes.length > slab.i16.length) {
+        // fuzzyMatchV2 hands these to V1, whose scores differ.
+        const [match] = fuzzyMatchV1(caseSensitive, opts.normalize, opts.forward, this.runesList[i], queryRunes, false);
+        score = match.start === -1 ? null : match.score;
+      } else {
+        score = fuzzyScoreV2(text, bonus, queryRunes);
+      }
+      if (score === null)
+        continue;
+      const scoreKey = opts.sort ? score : 0;
+      if (scoreMap[scoreKey] === void 0) {
+        scoreMap[scoreKey] = [];
+      }
+      scoreMap[scoreKey].push({ item: this.items[i], index: i, score });
+    }
+    return postProcessResultItems(getResultFromScoreMap(scoreMap, opts.limit), opts);
   }
 }
 function createResultItemWithEmptyPos(item) {
