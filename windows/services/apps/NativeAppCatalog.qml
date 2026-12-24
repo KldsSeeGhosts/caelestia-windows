@@ -29,9 +29,15 @@ QtObject {
     readonly property var applications: DesktopEntries.applications
 
     // DesktopEntryManager and its model outlive QML engines. A replacement
-    // generation must use an existing snapshot without waiting for a rescan.
-    // Keep the completion signal below for the first scan, including empty ones.
-    property bool scanCompleted: (applications?.values?.length ?? 0) > 0
+    // generation must use an existing snapshot without waiting for a rescan, so
+    // the model is read once at creation. A binding here would turn true at the
+    // first scan's first insertion and rebuild the launcher list for every app.
+    // The completion signal below covers the first scan, including empty ones.
+    property bool scanCompleted: false
+    Component.onCompleted: {
+        if ((applications?.values?.length ?? 0) > 0)
+            scanCompleted = true;
+    }
     property string scanError: ""
 
     readonly property Connections scan: Connections {

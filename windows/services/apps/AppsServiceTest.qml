@@ -143,6 +143,7 @@ QtObject {
 
     readonly property AppsService service: AppsService {}
     readonly property FakeModel model: FakeModel {}
+    readonly property FakeModel nativeModel: FakeModel {}
     readonly property FakeCatalog catalog: FakeCatalog {
         applications: test.model
     }
@@ -948,6 +949,48 @@ QtObject {
         DesktopEntries.completeScan([]);
         check(waitingService.status === "empty" && waitingService.count === 0,
             "a completed empty scan is empty, not scanning: " + waitingService.status);
+
+        checkNativeCatalogInsertions();
+    }
+
+    // The backend inserts a scan's applications into its model one by one and
+    // emits applicationsChanged only after the last one.
+    function checkNativeCatalogInsertions(): void {
+        const apps = [firefox, files, calculator, settings, terminal];
+        const insert = entries => {
+            for (const entry of entries)
+                nativeModel.values = [...nativeModel.values, entry];
+        };
+        let rebuilds = 0;
+
+        DesktopEntries.applications = nativeModel;
+        const firstScan = nativeServiceComponent.createObject(test);
+        firstScan.listChanged.connect(() => rebuilds++);
+        insert(apps.slice(0, 3));
+        check(firstScan.status === "scanning" && firstScan.count === 0 && rebuilds === 0,
+            "a partly inserted first scan is not published: " + firstScan.status + ", " + rebuilds + " rebuilds");
+        // A generation created now sees a partial model and must still catch up.
+        const midScan = nativeServiceComponent.createObject(test);
+        insert(apps.slice(3));
+        DesktopEntries.applicationsChanged();
+        check(firstScan.ready && firstScan.count === apps.length && rebuilds === 1,
+            "the completed first scan builds the launcher list once: " + rebuilds);
+        check(midScan.ready && midScan.count === apps.length, "a reload during the first scan ends complete");
+
+        nativeModel.values = apps.slice(1);
+        DesktopEntries.applicationsChanged();
+        check(firstScan.count === apps.length - 1 && !firstScan.canLaunch(firefox),
+            "a later uninstall leaves the launcher list");
+        insert([firefox]);
+        DesktopEntries.applicationsChanged();
+        check(firstScan.count === apps.length && firstScan.search("fire")[0] === firefox,
+            "a later install joins the launcher list");
+
+        DesktopEntries.applications = null;
+        const lateModel = nativeServiceComponent.createObject(test);
+        check(lateModel.status === "scanning" && lateModel.count === 0, "a missing model is still scanning");
+        DesktopEntries.completeScan(apps);
+        check(lateModel.ready && lateModel.count === apps.length, "a model that arrives late is complete");
     }
 
     // Fresh launch counters without disturbing the catalog used above.
