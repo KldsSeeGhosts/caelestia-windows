@@ -526,9 +526,13 @@ QtObject {
             && ignoredTags.includes(tag.replace(/\*$/, "")));
     }
 
+    // The backend lookup is a plain call, so a binding on it would not notice a
+    // monitor added later. After a display reconnects, its bar is built before
+    // the backend lists the monitor. Reading the list re-runs the lookup then.
     function monitorFor(screen): var {
         if (!root.nativeInitialized || typeof root.backend.monitorFor !== "function")
             return null;
+        void root.monitors?.values;
         return root.backend.monitorFor(screen);
     }
 
