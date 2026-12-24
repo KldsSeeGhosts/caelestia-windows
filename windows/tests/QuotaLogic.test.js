@@ -1,5 +1,5 @@
-// The drawer's pure logic, QuotaLogic.js, run as shipped in a vm: the Priority
-// board, severity, gauge captions, money, reset countdowns and per-provider spend.
+// The drawer's pure logic, QuotaLogic.js, run as shipped in a vm: pooled limits,
+// severity, gauge captions, money, reset countdowns and per-provider spend.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -22,44 +22,6 @@ const NOW = Date.parse("2026-11-04T12:00:00Z");
 const later = ms => new Date(NOW + ms).toISOString();
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 
-const board = (accounts, noticeOf) => call("priorityBoard", accounts, noticeOf);
-
-test("Priority lists every window at 30% left or less, least left first, as OpenUsage does", () => {
-    const b = board([
-        account("claude", "a", [limit("5-hour", 0.72), limit("Weekly", 0.36)]),
-        account("codex", "b", [limit("5-hour", 0.9), limit("Weekly", 0.95)]),
-        account("zai", "c", [limit("Monthly", 0.7)]),
-        account("claude", "d", [limit("Weekly", 0.5)]),
-    ]);
-    assert.equal(b.summary, "listed");
-    assert.deepEqual(b.attention.map(i => i.account.accountLabel + ":" + i.limit.title), ["b:Weekly", "b:5-hour", "a:5-hour", "c:Monthly"]);
-    assert.deepEqual(b.attention.map(i => i.severity), ["critical", "critical", "warning", "warning"]);
-    assert.deepEqual(b.usedUp, []);
-    assert.equal(b.showsClearRow, false);
-});
-
-test("used-up windows go under Used Up, soonest reset first", () => {
-    const b = board([
-        account("codex", "late", [limit("Weekly", 1, later(3 * DAY))]),
-        account("codex", "soon", [limit("5-hour", 0.996, later(2 * HOUR))]),
-    ]);
-    assert.deepEqual(b.usedUp.map(i => i.account.accountLabel), ["soon", "late"], "0.4% left rounds to used up");
-    assert.equal(b.attention.length, 0);
-    assert.equal(b.showsClearRow, true, "nothing running out, so the All Clear row shows above Used Up");
-});
-
-test("the Priority summary: all clear, no limits, unreadable, ties in drawer order", () => {
-    assert.equal(board([account("codex", "x", [limit("Weekly", 0.5)])]).summary, "allClear");
-    assert.equal(board([account("codex", "x", [limit("Weekly", null)])]).summary, "noReportedLimits");
-    const unreadable = vm.runInContext("(a => a.accountLabel === 'x' ? 'Reconnect' : '')", Logic);
-    const u = board([account("codex", "x", [limit("Weekly", 0.5)])], unreadable);
-    assert.equal(u.summary, "unavailable");
-    assert.deepEqual(u.notices.map(n => n.message), ["Reconnect"]);
-    assert.equal(u.showsClearRow, false);
-    const tie = board([account("codex", "first", [limit("Weekly", 0.8)]), account("claude", "second", [limit("Weekly", 0.8)])]);
-    assert.deepEqual(tie.attention.map(i => i.account.accountLabel), ["first", "second"]);
-});
-
 test("severity: warning at 30% left or less, critical at 10% or less", () => {
     assert.equal(call("severity", 0.31), "normal");
     assert.equal(call("severity", 0.30), "warning");
@@ -81,17 +43,6 @@ test("a gauge's caption shortens the window's name", () => {
     assert.equal(call("shortTitle", limit("Monthly", 0.2)), "Month");
     assert.equal(call("shortTitle", limit("Opus · Weekly", 0.2)), "Week");
     assert.equal(call("shortTitle", limit("API", 0.2)), "API");
-});
-
-test("the tightest window is the least left across every account", () => {
-    const t = call("tightest", [
-        account("claude", "a", [limit("5-hour", 0.2), limit("Weekly", 0.5)]),
-        account("codex", "b", [limit("Weekly", 0.6), limit("5-hour", null)]),
-    ]);
-    assert.equal(t.account.accountLabel, "b");
-    assert.equal(t.limit.title, "Weekly");
-    assert.equal(Math.round(t.remaining * 100), 40);
-    assert.equal(call("tightest", [account("x", "d", [])]), null);
 });
 
 test("dollars read like an OpenUsage row", () => {
@@ -157,58 +108,6 @@ test("an account's windows run shortest first, then weekly, then model-scoped", 
     assert.deepEqual(compactTitles, ["Weekly", "Monthly", "5h"]);
 });
 
-test("word-form and compact hour labels do not alter providerSummary selection, aggregation, resets or Priority tie order", () => {
-    // [5-hour, Weekly, Five Hour] used [0.8, 0.9, 0.1]: keeps 5-hour (20%) and
-    // Weekly (10%), does not show two 5h rows or hide Weekly, and does not merge
-    // distinct raw titles across accounts.
-    const mixed = call("providerSummary", [
-        account("provider", "a", [
-            limit("5-hour", 0.8, later(2 * HOUR)),
-            limit("Weekly", 0.9, later(3 * DAY)),
-            limit("Five Hour", 0.1, later(4 * HOUR)),
-        ]),
-    ]);
-    assert.deepEqual(mixed.columns.map(c => c.title), ["5-hour", "Weekly"]);
-    assert.deepEqual(mixed.columns.map(c => Math.round(c.remaining * 100)), [20, 10]);
-    assert.equal(mixed.columns[0].resetsAt, later(2 * HOUR));
-    assert.equal(mixed.columns[1].resetsAt, later(3 * DAY));
-    assert.equal(Math.round(mixed.ring * 100), 10);
-    assert.equal(mixed.severity, "critical");
-
-    // Distinct raw titles "5-hour" and "Five Hour" across accounts stay separate.
-    const distinctRaw = call("providerSummary", [
-        account("provider", "a", [limit("5-hour", 0.8, later(2 * HOUR))]),
-        account("provider", "b", [limit("Five Hour", 0.1, later(4 * HOUR))]),
-    ]);
-    assert.deepEqual(distinctRaw.columns.map(c => c.title), ["5-hour", "Five Hour"]);
-    assert.deepEqual(distinctRaw.columns.map(c => call("shortTitle", c)), ["5h", "5h"]);
-    assert.deepEqual(distinctRaw.columns.map(c => Math.round(c.remaining * 100)), [20, 90]);
-    assert.equal(distinctRaw.columns[0].resetsAt, later(2 * HOUR));
-    assert.equal(distinctRaw.columns[1].resetsAt, later(4 * HOUR));
-
-    // [Weekly, Monthly, Five Hour]: keeps Weekly and Monthly instead of dropping Monthly.
-    const weeklyMonthly = call("providerSummary", [
-        account("provider", "c", [
-            limit("Weekly", 0.6, later(2 * DAY)),
-            limit("Monthly", 0.7, later(10 * DAY)),
-            limit("Five Hour", 0.2, later(HOUR)),
-        ]),
-    ]);
-    assert.deepEqual(weeklyMonthly.columns.map(c => c.title), ["Weekly", "Monthly"]);
-    assert.deepEqual(weeklyMonthly.columns.map(c => Math.round(c.remaining * 100)), [40, 30]);
-    assert.equal(weeklyMonthly.columns[1].resetsAt, later(10 * DAY));
-
-    // Priority tie order follows preserved accountWindows order (Weekly before Five Hour / 5h).
-    const tieBoard = board([
-        account("antigravity", "a", [
-            limit("Five Hour", 0.8, later(2 * HOUR)),
-            limit("Weekly", 0.8, later(2 * DAY)),
-            limit("5h", 0.8, later(3 * HOUR)),
-        ]),
-    ]);
-    assert.deepEqual(tieBoard.attention.map(i => i.limit.title), ["Weekly", "Five Hour", "5h"]);
-});
-
 test("token counts read like OpenUsage's", () => {
     assert.equal(call("count", 331.4e6), "331.4M");
     assert.equal(call("count", 16.1e6), "16.1M");
@@ -239,19 +138,60 @@ test("reset credits: earliest first, numbered, absolute time, countdown and expi
     assert.equal(call("whenAbsolute", local(2026, 10, 5, 9, 0), now), "tomorrow at 9:00 AM");
 });
 
-test("a provider's summary row: two main windows, the most any account has left, the ring on the tighter one", () => {
-    const s = call("providerSummary", [
-        account("claude", "a", [limit("Weekly", 0.6, later(DAY)), limit("5-hour", 0.9), limit("Opus · Weekly", 0.1)]),
-        account("claude", "b", [limit("5-hour", 0.25, later(2 * HOUR)), limit("Weekly", 0.8)]),
+const pct = value => Math.round(value * 100);
+
+test("a pooled limit averages its accounts and keeps a segment for each", () => {
+    const pools = call("pooledLimits", [
+        account("codex", "a", [limit("Weekly", 0.33), limit("5-hour", 1)]),
+        account("codex", "b", [limit("5-hour", 0.75), limit("Weekly", 0.63)]),
+        account("codex", "c", [limit("Weekly", 1)]),
     ]);
-    assert.deepEqual(s.columns.map(c => c.title), ["5-hour", "Weekly"]);
-    assert.deepEqual(s.columns.map(c => Math.round(c.remaining * 100)), [75, 40]);
-    assert.equal(s.columns[0].resetsAt, later(2 * HOUR), "the reset of the account with the most left");
-    assert.equal(Math.round(s.ring * 100), 40);
-    assert.equal(s.severity, "normal");
-    assert.equal(s.columns[1].severity, "normal");
-    const single = call("providerSummary", [account("zai", "c", [limit("Monthly", 0.95)])]);
-    assert.equal(single.columns.length, 1);
-    assert.equal(single.columns[0].severity, "critical");
-    assert.equal(call("providerSummary", [account("x", "d", [])]).ring, null);
+    assert.deepEqual(pools.map(p => p.label), ["5 hours", "Week"], "shortest first");
+    assert.deepEqual(pools.map(p => pct(p.remaining)), [13, 35]);
+    assert.deepEqual(pools[0].segments.map(s => [s.account.accountLabel, pct(s.remaining), s.severity]), [["a", 0, "critical"], ["b", 25, "warning"]]);
+    assert.deepEqual(pools.map(p => p.severity), ["warning", "normal"]);
+    assert.deepEqual(call("pooledLimits", []), []);
+});
+
+test("the next refill is the soonest reset that returns something", () => {
+    const next = (...limits) => call("pooledLimits", limits.map((l, i) => account("codex", "a" + i, [l])))[0].next;
+    const one = next(limit("5-hour", 1, later(3 * HOUR)), limit("5-hour", 0.75, later(2 * HOUR)));
+    assert.equal(one.resetsAt, later(2 * HOUR));
+    assert.equal(pct(one.gain), 38);
+    const both = next(limit("5-hour", 1, later(2 * HOUR + 20000)), limit("5-hour", 0.5, later(2 * HOUR)));
+    assert.equal(pct(both.gain), 75, "accounts that reset together count together");
+    const skip = next(limit("5-hour", 0, later(HOUR)), limit("5-hour", 0.5, later(2 * HOUR)));
+    assert.equal(skip.resetsAt, later(2 * HOUR), "a full account's reset returns nothing");
+    assert.equal(next(limit("5-hour", 0.5)), null, "no reset reported");
+    assert.equal(next(limit("5-hour", 0, later(HOUR))), null, "nothing to refill");
+});
+
+test("missing is not zero, and unreported accounts stay out of the average", () => {
+    const pool = call("pooledLimits", [account("x", "a", [limit("Weekly", null)]), account("x", "b", [limit("Weekly", 0.4)])])[0];
+    assert.equal(pct(pool.remaining), 60);
+    assert.equal(pool.segments.length, 1);
+    const none = call("pooledLimits", [account("x", "a", [limit("Weekly", null)])])[0];
+    assert.equal(none.remaining, null);
+    assert.equal(none.severity, "normal");
+});
+
+test("the same window under two spellings pools across accounts but not within one", () => {
+    const across = call("pooledLimits", [account("x", "a", [limit("5-hour", 0.2)]), account("x", "b", [limit("Five Hour", 0.4)])]);
+    assert.deepEqual(across.map(p => [p.label, pct(p.remaining)]), [["5 hours", 70]]);
+    const within = call("pooledLimits", [account("x", "a", [limit("5-hour", 0.2), limit("Five Hour", 0.4)])]);
+    assert.deepEqual(within.map(p => p.label), ["5 hours", "Five Hour"]);
+});
+
+test("model-scoped limits follow the main ones, unless an account has nothing else", () => {
+    const pools = call("pooledLimits", [account("claude", "a", [limit("Opus · Weekly", 0.9), limit("Weekly", 0.3), limit("5-hour", 0.7)])]);
+    assert.deepEqual(pools.map(p => [p.label, p.scoped]), [["5 hours", false], ["Week", false], ["Opus · Week", true]]);
+    const only = call("pooledLimits", [account("antigravity", "a", [limit("Gemini · 5-hour", 0.1), limit("Claude · Weekly", 0.2)])]);
+    assert.deepEqual(only.map(p => [p.label, p.scoped]), [["Gemini · 5 hours", false], ["Claude · Week", false]]);
+});
+
+test("disabled, cooling and signed-out accounts cannot take a request", () => {
+    for (const state of ["disabled", "cooldown", "auth"])
+        assert.equal(call("routable", state), false, state);
+    for (const state of ["ok", "stale", "none"])
+        assert.equal(call("routable", state), true, state);
 });

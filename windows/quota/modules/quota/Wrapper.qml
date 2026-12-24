@@ -43,6 +43,19 @@ Item {
             Quota.releaseClock();
     }
 
+    // The content loads quietly a few seconds after the shell starts and then
+    // stays, so a hover slides the drawer out at once instead of waiting for it
+    // to be built. The clock and the animations stop while it is closed.
+    property bool warm: false
+    Timer {
+        interval: 3000
+        running: QuotaConfig.enabled && !root.warm
+        onTriggered: root.warm = true
+    }
+
+    // Never taller than the screen has room for.
+    readonly property real maxHeight: Math.min(QuotaConfig.panelHeight, root.parent?.height > 0 ? root.parent.height : QuotaConfig.panelHeight)
+
     property real offsetScale: shouldBeActive && content.status === Loader.Ready ? 0 : 1
 
     visible: offsetScale < 1
@@ -50,7 +63,7 @@ Item {
     anchors.topMargin: (-implicitHeight - 5) * offsetScale
     implicitWidth: QuotaConfig.panelWidth
     implicitHeight: Math.min(
-        QuotaConfig.panelHeight,
+        root.maxHeight,
         (content.item?.implicitHeight ?? 0) + Tokens.padding.medium * 2
     )
     opacity: 1 - offsetScale
@@ -77,13 +90,14 @@ Item {
         // OpenUsage's 12 dp panel margin (Support/PanelMetrics.swift).
         anchors.margins: Tokens.padding.medium
 
-        active: root.shouldBeActive || root.visible
+        active: root.shouldBeActive || root.visible || (root.warm && QuotaConfig.enabled)
         // Don't block the pointer handler with QML compilation or construction.
-        // The slide starts only once the loader has a complete item.
+        // The slide starts only once the loader has a complete item, which
+        // only matters when the drawer opens before it is warm.
         asynchronous: true
         // A URL boundary keeps the closed drawer's Content graph out of shell
         // compilation. Loader caches these initial bindings while inactive and
-        // applies them before completion on every creation, including reopen.
+        // applies them before completion.
         Component.onCompleted: content.setSource(Qt.resolvedUrl("Content.qml"), {
             loading: Qt.binding(() => Quota.loading),
             hasError: Qt.binding(() => Quota.hasError),

@@ -1,8 +1,7 @@
 .pragma library
 
 // The rules below follow OpenUsage (github.com/robinebers/openusage, MIT):
-// Models/PriorityLimits.swift, Models/WidgetData.swift, Models/PriorityBoard.swift
-// and Support/Formatters.swift.
+// Models/PriorityLimits.swift, Models/WidgetData.swift and Support/Formatters.swift.
 
 // The % left at or under which a limit turns warning and critical.
 var WARNING_LEFT = 30;
@@ -104,77 +103,74 @@ function iconName(provider) {
     return aliases[id] || id;
 }
 
-// A provider's header in All Usage: its first two main windows (shortest
-// first) as gauges. CPA routes a provider's requests to any of its accounts,
-// so each figure is the most any account has left in that window, with that
-// account's reset. The ring shows the lower of the figures, the provider's
-// tighter limit. `ring` is null when no window reports a figure.
-function providerSummary(accounts) {
-    const titles = [];
-    for (const account of accounts || []) {
-        for (const l of orderedWindows(primaryWindows(account))) {
-            if (titles.indexOf(title(l)) < 0)
-                titles.push(title(l));
-        }
+// A window's name over its pooled bar: "5 hours", "Week", "Opus · Week".
+function windowLabel(limit) {
+    const label = title(limit);
+    if (label.includes("·")) {
+        const parts = label.split("·");
+        const scope = parts[0].trim();
+        const period = windowLabel({title: parts.slice(1).join(" ").trim()});
+        return scope && period ? scope + " · " + period : label;
     }
-    const ordered = orderedWindows(titles.map(t => ({title: t}))).map(l => l.title).slice(0, 2);
-    const columns = ordered.map(t => {
-        let best = null;
-        for (const account of accounts || []) {
-            const l = (account.limits || []).find(x => title(x) === t);
-            const left = l ? remaining(l) : null;
-            if (left !== null && (best === null || left > best.remaining))
-                best = {remaining: left, resetsAt: l.resetsAt || ""};
-        }
-        return {
-            title: t, remaining: best ? best.remaining : null, resetsAt: best ? best.resetsAt : "",
-            severity: severity(best ? best.remaining : null)
-        };
-    });
-    const known = columns.filter(c => c.remaining !== null).map(c => c.remaining);
-    const ring = known.length ? Math.min.apply(null, known) : null;
-    return {columns: columns, ring: ring, severity: severity(ring)};
+    const hours = displayWindowHours(label);
+    if (hours && hours < 24)
+        return hours + (hours === 1 ? " hour" : " hours");
+    return shortTitle(limit);
 }
 
-// The Priority board. Every window that is used up goes under Used Up, every
-// other window at warning or worse under Running Out, least left first; used-up
-// windows sort by their reset. Ties keep the drawer order. `noticeOf(account)`
-// returns why an account cannot be read right now, or "". OpenUsage's "burning
-// fast" tier needs a usage pace, which CPA does not report, so it is left out.
-// summary: "listed", "unavailable", "allClear" or "noReportedLimits".
-function priorityBoard(accounts, noticeOf) {
-    const items = [];
-    const notices = [];
-    let bounded = false;
+// Whether requests can reach an account now. A disabled account, one on
+// cooldown and one that needs a new login add nothing to a pool.
+function routable(state) {
+    return state !== "disabled" && state !== "cooldown" && state !== "auth";
+}
+
+// A provider's limits, each pooled over its accounts. CPA routes a request to
+// any account, so one bar per window with a segment per account shows what the
+// provider has left. `remaining` is the mean of the segments; `next` is the
+// soonest reset that gives something back and how much of the pool it returns.
+// Main windows come first, then model-scoped ones (`scoped`).
+function pooledLimits(accounts) {
+    const pools = [];
     for (const account of accounts || []) {
-        const notice = noticeOf ? noticeOf(account) : "";
-        if (notice)
-            notices.push({account: account, message: notice});
+        const main = primaryWindows(account);
+        const seen = {};
         for (const limit of accountWindows(account)) {
+            // "5-hour" and "Five Hour" are one window, unless one account has both.
+            let label = windowLabel(limit);
+            if (seen[label])
+                label = title(limit);
+            seen[label] = true;
+            let pool = pools.find(p => p.label === label);
+            if (!pool) {
+                pool = {label: label, title: title(limit), scoped: main.indexOf(limit) < 0, segments: []};
+                pools.push(pool);
+            }
             const left = remaining(limit);
-            if (left === null)
-                continue;
-            bounded = true;
-            const usedUp = isUsedUp(left);
-            const level = usedUp ? "critical" : severity(left);
-            if (level === "normal")
-                continue;
-            const reset = Date.parse(limit.resetsAt || "");
-            items.push({
-                account: account, limit: limit, remaining: left, severity: level, usedUp: usedUp,
-                closeness: usedUp ? (Number.isFinite(reset) ? reset : Infinity) : left,
-                order: items.length
-            });
+            if (left !== null)
+                pool.segments.push({account: account, remaining: left, severity: severity(left), resetsAt: limit.resetsAt || ""});
         }
     }
-    items.sort((a, b) => (a.usedUp - b.usedUp) || (a.closeness - b.closeness) || (a.order - b.order));
-    const attention = items.filter(i => !i.usedUp);
-    const usedUp = items.filter(i => i.usedUp);
-    const summary = items.length ? "listed" : notices.length ? "unavailable" : bounded ? "allClear" : "noReportedLimits";
-    return {
-        attention: attention, usedUp: usedUp, notices: notices, summary: summary,
-        showsClearRow: notices.length === 0 && attention.length === 0 && (summary === "listed" || summary === "allClear")
-    };
+    for (const pool of pools) {
+        const n = pool.segments.length;
+        pool.remaining = n ? pool.segments.reduce((sum, s) => sum + s.remaining, 0) / n : null;
+        pool.severity = severity(pool.remaining);
+        pool.next = nextRefill(pool.segments);
+    }
+    const main = pools.filter(p => !p.scoped);
+    return orderedWindows(main).concat(orderedWindows(pools.filter(p => p.scoped)));
+}
+
+// {resetsAt, gain}: the soonest reset worth at least 1% of the pool, with every
+// account that resets within the same minute; null when there is none.
+function nextRefill(segments) {
+    const due = (segments || []).map(s => ({at: Date.parse(s.resetsAt), gain: (1 - s.remaining) / segments.length, resetsAt: s.resetsAt}))
+        .filter(s => Number.isFinite(s.at)).sort((a, b) => a.at - b.at);
+    for (let i = 0; i < due.length; i++) {
+        const gain = due.filter(s => s.at >= due[i].at && s.at - due[i].at < 60000).reduce((sum, s) => sum + s.gain, 0);
+        if (Math.round(gain * 100) >= 1)
+            return {resetsAt: due[i].resetsAt, gain: gain};
+    }
+    return null;
 }
 
 // A window's short name for a gauge caption: "5h", "Day", "Week", "Month",
@@ -191,20 +187,6 @@ function shortTitle(limit) {
     if (/month/i.test(label))
         return "Month";
     return label;
-}
-
-// The window with the least left across every account, for Priority's All
-// Clear line; null when no window reports a figure.
-function tightest(accounts) {
-    let best = null;
-    for (const account of accounts || []) {
-        for (const limit of accountWindows(account)) {
-            const left = remaining(limit);
-            if (left !== null && (best === null || left < best.remaining))
-                best = {account: account, limit: limit, remaining: left};
-        }
-    }
-    return best;
 }
 
 // Dollars as an OpenUsage row: "$4", "$4.82", "$1.2K" (Support/MetricFormatter.swift).

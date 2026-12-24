@@ -8,11 +8,11 @@ import qs.services
 import qs.modules.quota as QuotaPanel
 
 // The real quota Content and Wrapper with synthetic providers (Codex Personal/
-// Work/Side project, Claude, Antigravity, OpenCode Go, Kimi): verifies always-
-// visible accounts, actual provider SVG icon resolution in dark and light (or
-// clean initials fallback without local assets), toggled spend breakdowns,
-// limit resets timeline, More menu, narrow 280 dp layout, Priority board, and
-// drawer lifecycle, capturing offscreen screenshots when CAELESTIA_STATE_DIR is set.
+// Work/Side project, Claude, Antigravity, OpenCode Go, Kimi): provider SVG icon
+// resolution in dark and light (or clean initials without local assets), the
+// per-account and spend popovers, the limit resets timeline, the More menu, the
+// 280 dp layout and the drawer lifecycle, capturing offscreen screenshots when
+// CAELESTIA_STATE_DIR is set.
 ShellRoot {
     id: root
     property int assertions: 0
@@ -140,13 +140,13 @@ ShellRoot {
         }
     }
     property int panelWidth: 384
-    property int panelHeight: 520
+    property int panelHeight: 680
 
     FloatingWindow {
         id: win
         visible: true
         implicitWidth: 384
-        implicitHeight: 520
+        implicitHeight: 680
         color: Colours.palette.m3surface
         contentItem.Config.screen: Quickshell.screens[0]?.name ?? ""
         Item {
@@ -178,7 +178,7 @@ ShellRoot {
         return detail ? CUtils.findChildren(detail, name)[0] : null;
     }
     function section(provider): var {
-        return CUtils.findChildren(content, "quotaSection").find(s => s.modelData.provider === provider);
+        return CUtils.findChildren(content, "quotaSection").find(s => s.provider === provider);
     }
     function centreX(target): real {
         return target.mapToItem(content, target.width / 2, 0).x;
@@ -206,27 +206,6 @@ ShellRoot {
             check(CUtils.findChildren(content, "quotaLogoFallback").every(f => f.visible), label + " CI initials visible");
         }
     }
-    function verifyPriorityIcons(expectedMap, label): void {
-        const rows = CUtils.findChildren(content, "quotaPriorityRow").concat(CUtils.findChildren(content, "quotaUsedUpRow"));
-        const noticeLogos = CUtils.findChildren(content, "quotaNoticeLogo");
-        const logos = rows.map(r => CUtils.findChildren(r, "quotaPriorityLogo")[0]).concat(noticeLogos);
-        if (hasIconsEnv) {
-            input.tryVerify(() => logos.length > 0 && logos.every(l => l.hasMark), 3000);
-            for (const row of rows) {
-                const logo = CUtils.findChildren(row, "quotaPriorityLogo")[0];
-                const expected = expectedMap[row.entry.account.provider];
-                check(logo.hasMark && logo.selectedFile === expected,
-                      label + " priority " + row.entry.account.provider + " selected " + logo.selectedFile + " expected " + expected);
-            }
-            for (const nl of noticeLogos) {
-                check(nl.hasMark && nl.selectedFile === expectedMap["kimi"],
-                      label + " notice icon selected " + nl.selectedFile);
-            }
-        } else {
-            check(logos.every(l => !l.hasMark), label + " priority CI initials fallback");
-        }
-    }
-
     readonly property string captureDir: (Quickshell.env("CAELESTIA_STATE_DIR") ?? "").replace(/\\/g, "/")
     function capture(name, then): void {
         if (!captureDir) {
@@ -284,18 +263,28 @@ ShellRoot {
         "kimi": "kimi-light.svg"
     })
 
+    // Opens one provider, or none for "".
+    function openOnly(provider): void {
+        if (content.openProvider !== provider)
+            content.toggleProvider(provider || content.openProvider);
+        input.wait(120);
+    }
+    function scrollTo(target, margin): void {
+        const body = item("quotaBody");
+        body.contentY = Math.max(0, Math.min(Math.max(0, body.contentHeight - body.height),
+            target.mapToItem(body.contentItem, 0, 0).y - margin));
+        input.wait(60);
+    }
     function runDarkShots(): void {
         input = inputComponent.createObject(win.contentItem);
         Colours.usePalette(darkScheme, false);
-        resizePanel(384, 520);
+        resizePanel(384, 680);
         input.wait(280);
 
-        // Every account is visible immediately without any accordion click.
-        const sections = CUtils.findChildren(content, "quotaSection");
-        check(sections.length === 5, "all five providers present");
-        const accounts = CUtils.findChildren(content, "quotaAccount");
-        check(accounts.length === 8 && accounts.every(a => a.visible), "every account visible immediately on open");
-        check(CUtils.findChildren(content, "quotaSpend").length === 0, "spend details start collapsed");
+        check(CUtils.findChildren(content, "quotaSection").length === 5, "all five providers present");
+        check(CUtils.findChildren(content, "quotaAccount").length === 0, "accounts start closed");
+        const body = item("quotaBody");
+        check(body.contentHeight <= body.height + 0.5, "five providers fit without scrolling: " + body.contentHeight + " in " + body.height);
         verifyIcons(expectedDarkIcons, "dark-384");
 
         // The footer band keeps the drawer's transparency.
@@ -303,49 +292,20 @@ ShellRoot {
         check(!!footerBacking && Qt.colorEqual(footerBacking.color, Colours.tPalette.m3surface),
               "the footer backing keeps the drawer's transparency");
 
-        capture("accounts-384-dark", () => step(() => {
-            // Open Claude spend and scroll to show Claude spend tiles alongside Antigravity,
-            // then scroll to the bottom for Antigravity, OpenCode Go, and Kimi error.
-            content.toggleSpend("claude");
-            input.wait(80);
-            check(CUtils.findChildren(section("claude"), "quotaSpend").length === 1, "Claude spend opens");
-            check(CUtils.findChildren(content, "quotaAccount").length === 8
-                  && CUtils.findChildren(content, "quotaAccount").every(a => a.visible),
-                  "toggling spend never hides accounts");
-            const body = item("quotaBody");
-            const claudeSpend = CUtils.findChildren(section("claude"), "quotaSpend")[0];
-            body.contentY = Math.max(0, Math.min(body.contentHeight - body.height,
-                claudeSpend.mapToItem(body.contentItem, 0, 0).y - 160));
-            input.wait(60);
-            capture("accounts-384-dark-spend", () => step(() => {
-                body.contentY = Math.max(0, body.contentHeight - body.height);
-                input.wait(60);
-                capture("accounts-384-dark-scrolled", () => step(() => {
-                    content.toggleSpend("claude");
-                    body.contentY = 0;
-
-                    // Priority at 384 dark.
-                    Quota.usageView = "priority";
+        capture("overview-384-dark", () => step(() => {
+            openOnly("codex");
+            capture("codex-384-dark", () => step(() => {
+                openOnly("kimi");
+                scrollTo(section("kimi"), 0);
+                capture("notice-384-dark", () => step(() => {
+                    openOnly("");
+                    resizePanel(280, 680);
                     input.wait(280);
-                    verifyPriorityIcons(expectedDarkIcons, "dark-384");
-                    capture("priority-384-dark", () => step(() => {
-                        // Narrow 280 dark: Priority then Accounts.
-                        resizePanel(280, 520);
-                        input.wait(280);
-                        capture("priority-280-dark", () => step(() => {
-                            Quota.usageView = "all";
-                            input.wait(280);
-                            check(item("quotaColumnHeader").visible && item("quotaColumnHeader").height === 34,
-                                  "fixed column header visible at 280 dp");
-                            capture("accounts-280-dark", () => step(() => {
-                                const narrowBody = item("quotaBody");
-                                narrowBody.contentY = Math.max(0, narrowBody.contentHeight - narrowBody.height);
-                                input.wait(60);
-                                capture("accounts-280-dark-scrolled", () => step(() => {
-                                    narrowBody.contentY = 0;
-                                    runLightShots();
-                                }));
-                            }));
+                    capture("overview-280-dark", () => step(() => {
+                        openOnly("claude");
+                        capture("claude-280-dark", () => step(() => {
+                            openOnly("");
+                            runLightShots();
                         }));
                     }));
                 }));
@@ -355,73 +315,64 @@ ShellRoot {
 
     function runLightShots(): void {
         Colours.usePalette(lightScheme, false);
-        resizePanel(384, 520);
-        Quota.usageView = "all";
+        resizePanel(384, 680);
         item("quotaBody").contentY = 0;
         input.wait(320);
         verifyIcons(expectedLightIcons, "light-384");
-
-        capture("accounts-384-light", () => step(() => {
-            content.toggleSpend("claude");
-            input.wait(80);
-            const body = item("quotaBody");
-            body.contentY = Math.max(0, body.contentHeight - body.height);
-            input.wait(60);
-            capture("accounts-384-light-scrolled", () => step(() => {
-                content.toggleSpend("claude");
-                body.contentY = 0;
-
-                Quota.usageView = "priority";
-                input.wait(280);
-                verifyPriorityIcons(expectedLightIcons, "light-384");
-                capture("priority-384-light", () => step(() => {
-                    resizePanel(280, 520);
-                    input.wait(280);
-                    capture("priority-280-light", () => step(() => {
-                        Quota.usageView = "all";
-                        input.wait(280);
-                        check(item("quotaColumnHeader").visible && item("quotaColumnHeader").height === 34,
-                              "fixed column header visible at 280 dp light");
-                        capture("accounts-280-light", () => step(() => {
-                            const narrowBody = item("quotaBody");
-                            narrowBody.contentY = Math.max(0, narrowBody.contentHeight - narrowBody.height);
-                            input.wait(60);
-                            capture("accounts-280-light-scrolled", () => step(() => {
-                                narrowBody.contentY = 0;
-                                runPopovers();
-                            }));
-                        }));
-                    }));
-                }));
+        capture("overview-384-light", () => step(() => {
+            openOnly("claude");
+            capture("claude-384-light", () => step(() => {
+                openOnly("");
+                runPopovers();
             }));
         }));
     }
 
     function runPopovers(): void {
         Colours.usePalette(darkScheme, false);
-        resizePanel(384, 520);
-        Quota.usageView = "all";
-        content.toggleSpend("codex");
-        content.toggleSpend("claude");
+        resizePanel(384, 680);
         input.wait(280);
 
         const popover = item("quotaPopover");
         check(!!popover && !popover.open, "the popover starts closed");
-        check(CUtils.findChildren(section("codex"), "quotaSpendTitle")[0].text === "Spend · all accounts",
-              "several accounts share one spend block");
+
+        // A pooled bar names its accounts.
+        const codexBar = CUtils.findChildren(CUtils.findChildren(section("codex"), "quotaLimit")[0], "quotaPoolBar")[0];
+        input.mouseMove(codexBar, codexBar.width / 2, 4);
+        input.wait(200);
+        check(!popover.open, "not before the reveal delay");
+        input.wait(400);
+        check(popover.open && popover.anchorItem === codexBar, "hovering a pooled limit opens its accounts");
+        const rows = CUtils.findChildren(popover.detailItem, "quotaFiguresRow").map(r => r.entry);
+        check(rows.map(r => r.name + " " + r.value).join("|") === "Personal 60%|Work 30%|Side project 0%",
+              "one row per account: " + rows.map(r => r.name + " " + r.value).join("|"));
+        check(rows.every(r => /^\dh( \d+m)?$/.test(r.note)), "each with its own reset: " + rows.map(r => r.note).join("|"));
+        const single = CUtils.findChildren(CUtils.findChildren(section("opencode-go"), "quotaLimit")[0], "quotaPoolBar")[0];
+        capture("accounts-popover", () => step(() => {
+            input.mouseMove(single, 10, 4);
+            input.wait(700);
+            check(!popover.open, "a limit with one account has nothing more to show");
+
+            // Total spend, from the header.
+            const total = item("quotaTotalSpend");
+            total.click();
+            check(popover.open && CUtils.findChildren(popover.detailItem, "quotaFiguresRow").map(r => r.entry.value).join("|") === "$3.06|$9|$312.40",
+                  "total spend lists the three ranges");
+            popover.dismiss();
+            input.mouseMove(win.contentItem, 1, 1);
+            spendPopover();
+        }));
+    }
+
+    function spendPopover(): void {
+        const popover = item("quotaPopover");
+        openOnly("claude");
         const yesterday = CUtils.findChildren(section("claude"), "quotaSpendTile").find(t => t.label === "Yesterday");
         check(!!yesterday && yesterday.hasDetail && yesterday.value === "$6.20",
               "Claude's Yesterday tile has its cost and a detail");
-
-        // Park pointer outside content so scroll does not hover another tile.
-        input.mouseMove(win.contentItem, 1, 1);
-        input.wait(20);
-        const body = item("quotaBody");
-        body.contentY = Math.max(0, yesterday.mapToItem(body.contentItem, 0, 0).y - body.height + 160);
+        scrollTo(yesterday, 300);
         yesterday.detailHover(yesterday.figure, true);
-        input.wait(200);
-        check(!popover.open, "not before the reveal delay");
-        input.wait(300);
+        input.wait(500);
         check(popover.open && popover.anchorItem === yesterday.figure, "hover opens the breakdown");
         check(yesterday.lit, "the tile stays lit while its detail is open");
         const breakdown = popover.detailItem;
@@ -464,14 +415,9 @@ ShellRoot {
               "one bar segment per token kind");
         input.wait(260);
         capture("breakdown", () => step(() => {
-            // Closing spend clears a popover anchored to a spend tile while keeping all accounts visible.
-            content.toggleSpend("claude");
-            input.wait(0);
-            check(CUtils.findChildren(section("claude"), "quotaSpend").length === 0, "toggling Spend closes spend details");
-            check(!popover.open && !popover.explicit, "closing Spend clears its open popover");
-            check(CUtils.findChildren(section("claude"), "quotaAccount").length === 2
-                  && CUtils.findChildren(section("claude"), "quotaAccount").every(a => a.visible),
-                  "closing Spend preserves every Claude account");
+            openOnly("");
+            check(CUtils.findChildren(section("claude"), "quotaSpend").length === 0, "closing the provider closes its spend");
+            check(!popover.open && !popover.explicit, "and clears its open popover");
             resets();
         }));
     }
@@ -479,13 +425,13 @@ ShellRoot {
     function resets(): void {
         const popover = item("quotaPopover");
         popover.dismiss();
+        openOnly("claude");
         const rows = CUtils.findChildren(content, "quotaLimitResets");
         check(rows.filter(r => r.visible).length === 1, "Limit Resets shows only on the account with credits");
         const row = rows.find(r => r.visible);
         check(row.value === "3 available" && row.severity === "warning",
               "3 available, warning: the next expires within 7 days");
-        const body = item("quotaBody");
-        body.contentY = Math.max(0, row.mapToItem(body.contentItem, 0, 0).y - 40);
+        scrollTo(row, 40);
         row.detailClicked(row.figure);
         const detail = popover.detailItem;
         check(popover.open && detail.width === 250, "the resets detail is 250 dp");
@@ -509,9 +455,8 @@ ShellRoot {
         const popover = item("quotaPopover");
         popover.dismiss();
         Colours.usePalette(darkScheme, false);
-        resizePanel(280, 520);
-        Quota.usageView = "all";
-        content.toggleSpend("claude");
+        resizePanel(280, 680);
+        openOnly("claude");
         input.wait(260);
 
         const narrowTiles = CUtils.findChildren(section("claude"), "quotaSpendTile");
@@ -522,10 +467,7 @@ ShellRoot {
             check(!lbl.truncated && !val.truncated, "280 dp spend tile fits without truncation: " + t.label + " " + t.value);
         }
         const yesterday = narrowTiles.find(t => t.label === "Yesterday");
-        const body = item("quotaBody");
-        body.contentY = Math.max(0, Math.min(body.contentHeight - body.height,
-            yesterday.mapToItem(body.contentItem, 0, 0).y - body.height + 100));
-        input.wait(60);
+        scrollTo(yesterday, item("quotaBody").height - 100);
         yesterday.detailClicked(yesterday.figure);
         popover.detailData = {
             title: "Yesterday",
@@ -566,16 +508,13 @@ ShellRoot {
         const narrowTip = popover.x + narrowArrow.x + narrowArrow.width / 2;
         check(Math.abs(narrowTip - centreX(yesterday.figure)) <= 1, "280 dp breakdown arrow points at Yesterday tile");
         capture("breakdown-280", () => step(() => {
-            content.toggleSpend("claude");
             popover.dismiss();
             input.wait(40);
 
             // Narrow 280 dp Limit Resets popover.
             const resetRow = CUtils.findChildren(content, "quotaLimitResets").find(r => r.visible);
             check(!!resetRow, "Limit Resets row visible at 280 dp");
-            body.contentY = Math.max(0, Math.min(body.contentHeight - body.height,
-                resetRow.mapToItem(body.contentItem, 0, 0).y - 60));
-            input.wait(60);
+            scrollTo(resetRow, 60);
             resetRow.detailClicked(resetRow.figure);
             input.wait(80);
             const resetsDetailItem = popover.detailItem;
@@ -595,7 +534,7 @@ ShellRoot {
                   "280 dp resets arrow stays inside popover bounds");
             capture("resets-280", () => step(() => {
                 popover.dismiss();
-                resizePanel(384, 520);
+                resizePanel(384, 680);
                 input.wait(60);
                 menuStep();
             }));
@@ -619,61 +558,57 @@ ShellRoot {
         }));
     }
 
-    function checkDrawerCase(label, providerSlice, expectSaturated): void {
+    function checkDrawerCase(label, providerSlice, sections): void {
         Quota.providers = providerSlice;
-        Quota.usageView = "all";
         QuotaConfig.settingPresent = true;
         QuotaConfig.settingEnabled = true;
         Quota.refreshes = 0;
         Quota.lastUpdatedAt = Date.now() - 60000;
         const drawer = drawerComponent.createObject(win.contentItem);
         const loaded = () => CUtils.findChildren(drawer, "quotaContent")[0];
-        check(!drawer.visible && !loaded(), label + ": the untouched drawer stays unloaded");
+        const steady = () => Math.abs(drawer.firstHeight - drawer.height) < 0.5 && Math.abs(drawer.maxSlideHeight - drawer.minSlideHeight) < 0.5;
+        const heights = () => " (first=" + drawer.firstHeight + ", end=" + drawer.height + ", min=" + drawer.minSlideHeight + ", max=" + drawer.maxSlideHeight + ")";
+        check(!drawer.visible && !loaded(), label + ": nothing is built with the shell");
 
         drawer.screenState.quota = true;
         drawer.screenState.quota = false;
         check(!drawer.visible && Quota.clockHolders === 0 && Quota.refreshes === 0, label + ": a canceled opening stays closed");
 
+        // Opened before it is warm: it waits for the content, then slides.
         drawer.screenState.quota = true;
         check(Quota.clockHolders === 1 && Quota.refreshes === 0, label + ": opening keeps time but does not refresh yet");
         input.tryVerify(() => drawer.visible && !!loaded());
-        check(drawer.firstHeight > 100, label + ": the drawer starts sliding at its content height (first=" + drawer.firstHeight + ")");
+        check(drawer.firstHeight > 100, label + ": the drawer starts sliding at its content height" + heights());
         input.tryVerify(() => drawer.offsetScale === 0);
-        if (expectSaturated) {
-            check(Math.abs(drawer.height - QuotaConfig.panelHeight) < 0.5,
-                  label + ": full list reaches panelHeight (" + drawer.height + " vs " + QuotaConfig.panelHeight + ")");
-        } else {
-            check(drawer.height < QuotaConfig.panelHeight - 20,
-                  label + ": unsaturated case stays below panelHeight (height=" + drawer.height + ", panelHeight=" + QuotaConfig.panelHeight + ")");
-        }
-        check(Math.abs(drawer.firstHeight - drawer.height) < 0.5
-              && Math.abs(drawer.maxSlideHeight - drawer.minSlideHeight) < 0.5,
-              label + ": the drawer does not resize during the slide (first=" + drawer.firstHeight
-              + ", end=" + drawer.height + ", min=" + drawer.minSlideHeight + ", max=" + drawer.maxSlideHeight + ")");
+        check(drawer.height <= drawer.maxHeight + 0.5 && steady(), label + ": the drawer does not resize during the slide" + heights());
         check(Quota.refreshes === 1, label + ": stale quota refreshes once the slide ends");
-        check(CUtils.findChildren(loaded(), "quotaAccount").length === providerSlice.length,
-              label + ": every account is visible on open and after refresh");
-
+        check(CUtils.findChildren(loaded(), "quotaSection").length === sections, label + ": every provider shows");
+        loaded().toggleProvider(providerSlice[0].provider);
         drawer.screenState.quota = false;
-        input.tryVerify(() => !drawer.visible && !loaded());
+        input.tryVerify(() => !drawer.visible);
         check(Quota.clockHolders === 0, label + ": closing releases the relative-time clock");
 
+        // Warm: the content stays, back at the overview, and a hover slides at once.
+        drawer.warm = true;
+        input.tryVerify(() => !!loaded());
+        const kept = loaded();
+        check(!drawer.visible && kept.openProvider === "" && Quota.clockHolders === 0, label + ": the closed drawer keeps its content, collapsed");
         Quota.lastUpdatedAt = Date.now();
         drawer.firstHeight = 0;
         drawer.minSlideHeight = 0;
         drawer.maxSlideHeight = 0;
         drawer.screenState.quota = true;
-        input.tryVerify(() => drawer.visible && drawer.offsetScale === 0);
-        check(Math.abs(drawer.firstHeight - drawer.height) < 0.5
-              && Math.abs(drawer.maxSlideHeight - drawer.minSlideHeight) < 0.5,
-              label + ": the drawer does not resize during reopen slide (first=" + drawer.firstHeight
-              + ", end=" + drawer.height + ", min=" + drawer.minSlideHeight + ", max=" + drawer.maxSlideHeight + ")");
-        check(Quota.refreshes === 1 && !!loaded(), label + ": reopen displays fresh cached quota without refreshing");
-        check(CUtils.findChildren(loaded(), "quotaAccount").length === providerSlice.length
-              && CUtils.findChildren(loaded(), "quotaAccount").every(a => a.visible),
-              label + ": every account stays visible on reopen without interaction");
+        input.tryVerify(() => drawer.visible, 1000);
+        check(drawer.visible && loaded() === kept, label + ": a warm drawer slides without building anything");
+        input.tryVerify(() => drawer.offsetScale === 0);
+        check(steady(), label + ": the drawer does not resize during the warm slide" + heights());
+        check(Quota.refreshes === 1 && loaded() === kept, label + ": reopening reuses the content without refreshing");
         drawer.screenState.quota = false;
-        input.tryVerify(() => !drawer.visible && !loaded());
+        input.tryVerify(() => !drawer.visible);
+
+        // Switching the panel off frees it.
+        QuotaConfig.settingEnabled = false;
+        input.tryVerify(() => !loaded());
         drawer.destroy();
     }
 
@@ -681,20 +616,22 @@ ShellRoot {
         content.visible = false;
         const allProviders = Quota.providers;
         const origWidth = QuotaConfig.panelWidth;
+        const origHeight = QuotaConfig.panelHeight;
         try {
-            // Small unsaturated cached data cases (exercise real initial layout without clamping to panelHeight):
-            // 1) single account with reflowed scoped windows (Antigravity) at 384 dp
-            checkDrawerCase("unsaturated-scoped", [allProviders[5]], false);
-            // 2) two accounts including an inline notice (Codex Personal + Kimi) at 384 dp
-            checkDrawerCase("unsaturated-notice", [allProviders[0], allProviders[7]], false);
-            // 3) narrow 280 dp unsaturated case (Codex Personal + Kimi notice)
+            // Real initial layout without clamping: a scoped-only provider, and
+            // two providers of which one has a notice, at 384 and 280 dp.
+            checkDrawerCase("scoped", [allProviders[5]], 1);
+            checkDrawerCase("notice", [allProviders[0], allProviders[7]], 2);
             QuotaConfig.panelWidth = 280;
-            checkDrawerCase("unsaturated-280", [allProviders[0], allProviders[7]], false);
+            checkDrawerCase("notice-280", [allProviders[0], allProviders[7]], 2);
             QuotaConfig.panelWidth = origWidth;
-            // Full 8-account saturated case at 384 dp.
-            checkDrawerCase("full-8", allProviders, true);
+            checkDrawerCase("all", allProviders, 5);
+            // A short screen caps the height and the list scrolls.
+            QuotaConfig.panelHeight = 400;
+            checkDrawerCase("short", allProviders, 5);
         } finally {
             QuotaConfig.panelWidth = origWidth;
+            QuotaConfig.panelHeight = origHeight;
             Quota.providers = allProviders;
         }
     }

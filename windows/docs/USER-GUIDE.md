@@ -726,24 +726,24 @@ when the pointer leaves, when a fullscreen application appears, or when the
 shell loses its focus grab. Like the Linux source there is no bar entry and no
 default keybind.
 
-The drawer has two views, chosen with the switch at the top (the choice lasts
-until the shell restarts; it starts on **All Usage**):
+Every provider shows at once, with its limits side by side. Each limit is one
+bar that pools all of that provider's accounts, with a segment for each account:
+the percentage is what is **left** on average, and the line under it says when
+capacity comes back and how much, such as `+37% in 2h 37m`. A bar turns to the
+warning colour at 30% left and the error colour at 10%. Hover a bar to see each
+account's share. Accounts that are disabled, cooling down or signed out are left
+out, and the heading then reads `2 of 3 accounts`.
 
-- **All Usage** lists every provider in one scroll. Each provider has a bold
-  title and a card. Each account shows its label and plan, then one row per
-  quota window: the window name, a bar of what is **left**, the percentage and
-  the time until it resets (`4h 10m`, `6d 23h`). A bar turns red at 10% left
-  or less. The card ends with that provider's spend for Today, Yesterday and
-  the Last 30 Days (API-equivalent cost from CPA Manager's usage analytics). A
-  stale, reconnect or disabled account says so in one line above its rows.
-- **Priority** is one card with each account's most constrained window, least
-  left first, across all providers: what runs out first.
+Click a provider to open its accounts, their plans, any model-specific limits
+and that provider's spend for today, yesterday and 30 days (API-equivalent cost
+from CPA Manager's usage analytics). Click it again to close it. Today's total
+spend is at the top right.
 
-The footer shows when the next update is due. Its round `...` button opens a
-menu with **Refresh now** and **Keepalive**. From the keyboard, Tab moves
-through the two views, the scrolling content (arrows, Page Up/Down, Home and End
-scroll it) and the `...` button; in the menu use Up and Down, Return or Enter,
-and Escape.
+The footer shows how old the reading is, with a **Refresh** button. Its `...`
+button opens a menu with **Refresh now**, **Keepalive**, **Accounts** and
+**Settings**. From the keyboard, Tab moves through the providers, Return or Space
+opens one, and arrows, Page Up/Down, Home and End scroll; in the menu use Up and
+Down, Return or Enter, and Escape.
 
 #### Turning the drawer off
 
@@ -785,7 +785,7 @@ is optional and matches the Linux schema:
 ```json
 {
     "enabled": true,
-    "geometry": {"width": 384, "height": 520},
+    "geometry": {"width": 384, "height": 680},
     "refreshIntervalMs": 60000
 }
 ```

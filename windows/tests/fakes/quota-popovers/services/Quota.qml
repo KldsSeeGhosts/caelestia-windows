@@ -90,9 +90,6 @@ QtObject {
         return groups;
     }
 
-    property string usageView: "all"
-    property int viewChanges: 0
-    onUsageViewChanged: viewChanges++
     property int refreshes: 0
     property int clockHolders: 0
     property int keepalives: 0
