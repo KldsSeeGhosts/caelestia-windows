@@ -102,6 +102,9 @@ QtObject {
         }
     }
     readonly property FakeBackend fixture: FakeBackend {}
+    // A plain object: changing its monitor notifies nothing, like the backend.
+    property var reconnectedScreen: null
+    readonly property var reconnectedMonitor: service.monitorFor(reconnectedScreen)
     readonly property LegacyBackend legacyFixture: LegacyBackend {}
     readonly property QtObject nativeControl: QtObject {
         property var capability: ({})
@@ -542,6 +545,15 @@ QtObject {
         check(service.monitorFor({
             monitor: null
         }) === null && service.monitorFor(null) === null, "monitorFor unknown");
+        const reconnected = { monitor: null };
+        test.reconnectedScreen = reconnected;
+        check(test.reconnectedMonitor === null, "reconnected screen has no monitor yet");
+        reconnected.monitor = monitor1;
+        const listed = monitorModel.values;
+        monitorModel.values = listed.slice();
+        check(test.reconnectedMonitor === monitor1, "monitorFor binding follows the monitor list");
+        monitorModel.values = listed;
+        test.reconnectedScreen = null;
         check(JSON.stringify(service.monitorNames()) === JSON.stringify(["DISPLAY1", "DISPLAY2"]),
             "monitorNames projection");
 
