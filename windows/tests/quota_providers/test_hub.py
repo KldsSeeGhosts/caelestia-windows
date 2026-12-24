@@ -267,6 +267,191 @@ class Scheduling(Stub):
         self.assertGreater(self.api_calls(), before)
 
 
+class Timers:
+    """Stands in for threading.Timer: nothing elapses until a test says so."""
+
+    def __init__(self) -> None:
+        self.gaps = []
+        self.live = None
+
+    def __call__(self, gap, fire):
+        self.gaps.append(gap)
+        self.fire = fire
+        self.live = self
+        return self
+
+    def start(self) -> None:
+        pass
+
+    def cancel(self) -> None:
+        self.live = None
+
+    def elapse(self) -> None:
+        live, self.live = self.live, None
+        if live:
+            self.fire()
+
+
+class ProgressMessages(unittest.TestCase):
+    KINDS = ("codex", "claude", "antigravity")
+
+    def build(self, logins, on_call=lambda index: None):
+        """A service whose hub lists `logins` ([(kind, name)]); on_call sees each api-call's auth_index."""
+        self.logins = logins
+        self.read = []
+
+        def http(method, url, headers, data, timeout, **_):
+            if url.endswith("auth-files"):
+                return core.Response(200, {}, json.dumps({"files": [
+                    {"id": name, "auth_index": name, "provider": kind, "email": name + "@x"}
+                    for kind, name in self.logins]}))
+            call = json.loads(data)
+            if call["auth_index"] not in self.read:
+                self.read.append(call["auth_index"])
+            answer = on_call(call["auth_index"])
+            if answer is not None:
+                return answer
+            status, body = stub_cpa_hub.upstream(call["method"], call["url"], call["header"])
+            return core.Response(200, {}, json.dumps({"status_code": status, "header": {}, "body": json.dumps(body)}))
+
+        self.clock = Clock()
+        svc, out = service("http://127.0.0.1:1", http=http, clock=self.clock)
+        self.timers = svc.progress.new_timer = Timers()
+        return svc, out
+
+    @staticmethod
+    def labels(message):
+        return [a["label"] for a in message["accounts"]]
+
+    def test_accounts_are_published_as_they_are_read_then_one_snapshot(self):
+        svc, out = self.build([("claude", "c1"), ("codex", "x1"), ("codex", "x2"), ("antigravity", "g1")],
+                              lambda index: self.timers.elapse())
+        svc.run_pass()
+        self.assertEqual(self.read, ["x1", "x2", "c1", "g1"])
+        self.assertEqual([(m["type"], self.labels(m), m.get("complete")) for m in out], [
+            ("progress", ["x1"], []),
+            # The last account of a provider brings all of it.
+            ("progress", ["x1", "x2"], ["codex"]),
+            ("progress", ["c1"], ["claude"]),
+            ("snapshot", ["c1", "x1", "x2", "g1"], None)])
+        # No unread account, status or state goes out early.
+        self.assertTrue(all(a["status"] == "ok" for m in out for a in m["accounts"]))
+        self.assertEqual([k for m in out[:-1] for k in m if k in ("hub", "state", "nextDueAt")], [])
+        self.assertIsNone(self.timers.live)
+
+    def test_a_large_pass_sends_a_handful_of_messages(self):
+        count = 300
+        started = [None]
+
+        def on_call(index):
+            # One second a call; the timer elapses when its gap is over.
+            self.clock.now += 1
+            if self.timers.live and started[0] != len(self.timers.gaps):
+                started[0], self.due = len(self.timers.gaps), self.clock.now + self.timers.gaps[-1]
+            if self.timers.live and self.clock.now >= self.due:
+                self.timers.elapse()
+
+        svc, out = self.build([(self.KINDS[i % 3], "n%d" % i) for i in range(count)], on_call)
+        svc.run_pass()
+        self.assertEqual(len(out[-1]["accounts"]), count)
+        self.assertGreater(len(out), 3)
+        self.assertLessEqual(len(out), 12)
+        # Each account at most twice: when read, and with its whole provider.
+        self.assertLessEqual(sum(len(m["accounts"]) for m in out[:-1]), 2 * count)
+        self.assertEqual(self.timers.gaps, [2 ** i for i in range(len(self.timers.gaps))])
+
+    def test_a_hung_account_does_not_hold_back_what_was_read(self):
+        seen = []
+
+        def on_call(index):
+            if index == "x3":
+                self.timers.elapse()  # its wait is over while this call still hangs
+                seen.append([self.labels(m) for m in out])
+                raise OSError("timed out")
+
+        svc, out = self.build([("codex", "x%d" % i) for i in range(1, 5)], on_call)
+        svc.run_pass()
+        self.assertEqual(seen[0], [["x1"], ["x2"]])
+        self.assertEqual([a["status"] for a in out[-1]["accounts"]], ["ok", "ok", "error", "ok"])
+        # Having failed, it is read last from now on; the drawer's order stays.
+        self.read.clear()
+        self.clock.now += 3600
+        svc.run_pass(force=True)
+        self.assertEqual(self.read, ["x1", "x2", "x4", "x3"])
+        self.assertEqual(self.labels(out[-1]), ["x1", "x2", "x3", "x4"])
+
+    def test_a_refused_key_ends_progress(self):
+        refused = core.Response(401, {}, '{"error":"invalid management key"}')
+        svc, out = self.build([("codex", "x1"), ("codex", "x2"), ("codex", "x3")],
+                              lambda index: refused if index == "x2" else None)
+        svc.run_pass()
+        self.assertEqual([(m["type"], self.labels(m)) for m in out],
+                         [("progress", ["x1"]), ("snapshot", ["x1", "x2", "x3"])])
+        self.assertEqual(out[-1]["hub"]["state"], "key_rejected")
+        self.assertIsNone(self.timers.live)
+
+    def test_a_pass_with_nothing_due_sends_only_its_snapshot(self):
+        svc, out = self.build([("codex", "x1"), ("codex", "x2")])
+        svc.run_pass()
+        out.clear()
+        svc.run_pass(force=True)
+        self.assertEqual([m["type"] for m in out], ["snapshot"])
+
+    def test_logins_added_and_removed_between_passes(self):
+        svc, out = self.build([("codex", "x1"), ("codex", "x2"), ("claude", "c1")], lambda index: self.timers.elapse())
+        svc.run_pass()
+        for expected in (["x1", "x3", "x2"], ["x1", "x3"]):  # dropped after two listings
+            self.logins = [("codex", "x1"), ("codex", "x3"), ("claude", "c1")]
+            out.clear()
+            self.clock.now += 3600
+            svc.run_pass()
+            whole = [m for m in out if "codex" in m.get("complete", [])]
+            self.assertEqual([self.labels(m) for m in whole], [expected])
+
+    def test_a_summary_sent_during_a_pass_is_matched_in_it(self):
+        svc, out = self.build([("codex", "x1"), ("claude", "c1")])
+        read, write = os.pipe()
+        reached = threading.Event()
+        matched = threading.Event()
+        original = quota_providers.Service.set_summary
+
+        def set_summary(service_, rows):
+            original(service_, rows)
+            matched.set()
+
+        def http(method, url, headers, data, timeout, **_):
+            if not url.endswith("auth-files"):
+                reached.set()
+                matched.wait(10)
+            return svc.http(method, url, headers, data, timeout)
+
+        lines = []
+
+        class Out:
+            def write(self, line):
+                lines.append(json.loads(line))
+
+            def flush(self):
+                pass
+
+        make = quota_providers.Service
+        with mock.patch.object(quota_providers, "Service", lambda w: make(w, http=http)), \
+                mock.patch.object(make, "set_summary", set_summary), \
+                os.fdopen(read, encoding="utf-8") as stdin, os.fdopen(write, "w", encoding="utf-8") as feed:
+            thread = threading.Thread(target=quota_providers.serve, args=(stdin, Out()), daemon=True)
+            thread.start()
+            feed.write(json.dumps({"type": "configure", "baseUrl": "http://127.0.0.1:1", "adminKey": KEY}) + "\n")
+            feed.flush()
+            self.assertTrue(reached.wait(10))
+            feed.write(json.dumps({"type": "summary", "accounts": [
+                {"ref": "codex:row", "provider": "codex", "keys": ["x1@x"]}]}) + "\n")
+            feed.write('{"type":"quit"}\n')
+            feed.flush()
+            thread.join(20)
+        self.assertEqual(lines[0]["type"], "progress")
+        self.assertEqual(lines[0]["accounts"][0]["summaryRef"], "codex:row")
+
+
 class Refusals(unittest.TestCase):
     def run_refused(self, refuse, expected):
         server, stats, base = stub_cpa_hub.start(KEY, "stock", refuse)

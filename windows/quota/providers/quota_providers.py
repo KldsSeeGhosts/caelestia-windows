@@ -7,7 +7,12 @@ the panel goes off. It speaks JSON lines over stdin and stdout:
   in   {"type":"configure","baseUrl","adminKey","refreshIntervalMs","state":{...}}
        {"type":"summary","accounts":[{"ref","provider","keys":[...]}]}
        {"type":"refresh","force":bool}
-  out  {"type":"snapshot","hub":{"state"},"accounts":[...],"nextDueAt","state":{...}}
+  out  {"type":"progress","accounts":[...],"complete":[provider,...]}
+       {"type":"snapshot","hub":{"state"},"accounts":[...],"nextDueAt","state":{...}}
+
+A pass reads one account after another and ends with one snapshot. Until then,
+progress carries the accounts read so far, and every account of a provider once
+none of its own is left to read.
 
 The management key arrives on stdin only, never argv or the environment, and is
 never written out: every stderr line goes through core.REDACTOR, and stdout
@@ -59,9 +64,68 @@ class Account:
         self.missing = False
 
 
+class Progress:
+    """Paces what a pass publishes before its snapshot. The first account and
+    every completed provider go out at once. The wait after each message doubles
+    from FIRST_GAP_S, so a pass of any length or number of accounts sends a
+    handful. The timer also sends what is waiting while a slow account is still
+    being read."""
+
+    FIRST_GAP_S = 1.0
+
+    def __init__(self, write, timer=threading.Timer) -> None:
+        self.write = write
+        self.new_timer = timer
+        self.lock = threading.Lock()
+        self.timer = None
+        self.reset()
+
+    def reset(self) -> None:
+        self.gap = self.FIRST_GAP_S
+        self.records: dict = {}
+        self.complete: list = []
+
+    def add(self, records: list, complete: str | None = None) -> None:
+        with self.lock:
+            for record in records:
+                self.records.pop(record["id"], None)  # keeps a whole provider in order
+                self.records[record["id"]] = record
+            if complete:
+                self.complete.append(complete)
+            if self.timer is None or complete:
+                self.send()
+
+    def send(self) -> None:
+        self.write({"type": "progress", "schemaVersion": core.SCHEMA_VERSION,
+                    "accounts": list(self.records.values()), "complete": self.complete})
+        self.records = {}
+        self.complete = []
+        if self.timer is not None:
+            self.timer.cancel()
+        self.timer = self.new_timer(self.gap, self.elapsed)
+        self.timer.daemon = True
+        self.timer.start()
+        self.gap *= 2
+
+    def elapsed(self) -> None:
+        with self.lock:
+            self.timer = None
+            if self.records:
+                self.send()
+
+    def end(self) -> None:
+        """Nothing is sent after this until the next add: the snapshot has it all."""
+        with self.lock:
+            if self.timer is not None:
+                self.timer.cancel()
+                self.timer = None
+            self.reset()
+
+
 class Service:
     def __init__(self, write, clock=time.time, http=core.http_request) -> None:
         self.write = write
+        self.progress = Progress(write)
         self.clock = clock
         self.http = http
         self.hub: hubmod.Hub | None = None
@@ -104,12 +168,13 @@ class Service:
                 self.rate_windows.setdefault(tag, {"until": until / 1000, "strikes": int(strikes or 1)})
 
     def set_summary(self, rows) -> None:
-        self.summary = []
+        summary = []
         for row in core.items(rows):
             row = core.obj(row)
             keys = {str(k).strip().lower() for k in core.items(row.get("keys")) if isinstance(k, str) and k.strip()}
             if isinstance(row.get("ref"), str) and keys:
-                self.summary.append((str(row.get("provider") or "").lower(), row["ref"], keys))
+                summary.append((str(row.get("provider") or "").lower(), row["ref"], keys))
+        self.summary = summary  # at once: a pass may be reading it
 
     # -- Pass ----------------------------------------------------------------
 
@@ -127,11 +192,34 @@ class Service:
                 self.hub_state = self.hub.refusal
             elif force or not self.listed or now >= self.scheduler.listing_due:
                 self.list_logins(now)
-            for key in list(self.order):
-                if self.hub.refusal:
-                    break
-                self.read_account(key, force)
+            try:
+                self.read_accounts(force)
+            finally:
+                self.progress.end()
             self.emit()
+
+    def read_accounts(self, force: bool) -> None:
+        # One provider after another in drawer order, so each is whole early.
+        # Accounts that failed last time go last: one that hangs holds back none.
+        kinds = list(PROVIDERS)
+        keys = sorted(self.order, key=lambda key: (self.scheduler.entry(key).failures > 0,
+                                                   kinds.index(self.accounts[key].login.kind)))
+        for index, key in enumerate(keys):
+            if self.hub.refusal:
+                return
+            if not self.scheduler.due(key, self.clock(), force):
+                continue
+            self.read_account(key)
+            now = self.clock()
+            left = {self.accounts[k].login.kind for k in keys[index + 1:] if self.scheduler.due(k, now, force)}
+            if self.hub.refusal or not left:
+                continue  # the snapshot follows
+            kind = self.accounts[key].login.kind
+            if kind in left:
+                self.progress.add([self.account_record(self.accounts[key])])
+            else:
+                self.progress.add([self.account_record(self.accounts[k]) for k in self.order
+                                   if self.accounts[k].login.kind == kind], kind)
 
     def list_logins(self, now: float) -> None:
         try:
@@ -170,11 +258,9 @@ class Service:
                 order.append(key)
         self.order = order
 
-    def read_account(self, key: str, force: bool) -> None:
+    def read_account(self, key: str) -> None:
         account = self.accounts[key]
         now = self.clock()
-        if not self.scheduler.due(key, now, force):
-            return
         provider = PROVIDERS[account.login.kind]
         ctx = Ctx(account.login, now, account.memory, key, self.rate_windows)
         login = account.login
@@ -316,8 +402,10 @@ def serve(stdin=None, stdout=None) -> int:
                 service.configure(message)
             schedule(False)
         elif kind == "summary":
+            # Not behind the lock: progress from a pass already running needs the
+            # matches too, or its accounts would show beside their summary rows.
+            service.set_summary(message.get("accounts"))
             with service.lock:
-                service.set_summary(message.get("accounts"))
                 if service.hub is not None and service.listed:
                     service.emit()
         elif kind == "refresh":

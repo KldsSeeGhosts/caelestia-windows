@@ -88,7 +88,7 @@ test("banner process startup does not reset failures, but a command acknowledgem
 
 function quotaRig() {
     const root = { enabled: true, keyRefused: false, hubWanted: true, hubOnly: true,
-        hubStarting: false, loading: true, hubState: "", hubRecords: [],
+        hubStarting: false, loading: true, hubState: "", hubRecords: [], hubPartial: [],
         summaryRecords: [], providers: [], selectedProviderId: "", writes: [],
         cachePath: "/fake/quota-summary.json", cacheRecord: record => record,
         defaultProviderId() { return this.providers[0]?.id || ""; },
@@ -96,7 +96,7 @@ function quotaRig() {
     const context = { root, hubTimer: timer(), hubStartCheck: timer(), hubProcess: { running: false, signal() {} },
         cacheFile: { setText(text) { root.writes.push(text); } },
         Hub: { order: rows => rows, merge: (a, b) => [...a, ...b] } };
-    install(quota, ["stopHub", "rebuild", "writeCache", "startHub", "hubFailed", "applyHubStatus"], context);
+    install(quota, ["stopHub", "rebuild", "showRecords", "writeCache", "startHub", "hubFailed", "applyHubStatus"], context);
     return context;
 }
 
@@ -197,6 +197,51 @@ test("a real exit wins the deferred spawn check; disabling cancels it", () => {
     context.root.stopHub();
     assert.equal(context.hubStartCheck.pending, false);
     assert.equal(context.root.hubStarting, false);
+});
+
+test("progress from a running pass changes the rows only: no cache write, status or age", () => {
+    const context = quotaRig();
+    const { root } = context;
+    const progressHold = { running: false, start() { this.running = true; } };
+    Object.assign(context, { progressHold, Date: { now: () => clock } });
+    let clock = 0;
+    const show = root.showRecords;
+    let updates = 0;
+    root.showRecords = () => { updates++; clock += cost; return show(); };
+    let cost = 300;
+    root.showHubProgress = () => run(body(quota, "showHubProgress"), context);
+    const elapse = () => { progressHold.running = false; root.showHubProgress(); };
+    context.Hub.progress = (rows, records) => [...rows, ...records];
+    root.mapHubAccounts = accounts => accounts;
+    const progress = (...ids) => run(body(quota, "applyHubProgress"),
+        { ...context, message: { accounts: ids.map(id => ({ id, provider: "codex" })), complete: [] } });
+    // The saved rows from before a restart are the ones progress updates.
+    Object.assign(root, { providers: [{ id: "saved", provider: "codex" }], status: "loading", lastUpdatedAt: 5 });
+    const shown = () => root.providers.map(r => r.id).join();
+    // A closed drawer does no work for it.
+    root.clockHolders = 0;
+    progress("a");
+    assert.equal(updates, 0);
+    // One that has just opened keeps its rows until the slide is over.
+    root.clockHolders = 1;
+    progressHold.running = true;
+    progress("b");
+    assert.equal(shown(), "saved");
+    elapse();
+    assert.equal(shown(), "saved,a,b");
+    // The next update waits ten times what this one cost.
+    assert.deepEqual([progressHold.running, progressHold.interval], [true, 3000]);
+    progress("c");
+    assert.deepEqual([shown(), updates], ["saved,a,b", 1]);
+    cost = 1;
+    elapse();
+    assert.deepEqual([shown(), updates, progressHold.interval], ["saved,a,b,c", 2, 1000]);
+    progressHold.running = false;
+    assert.deepEqual([root.writes.length, root.status, root.lastUpdatedAt, root.hubRecords.length], [0, "loading", 5, 0]);
+    // A line the helper wrote before it was stopped is ignored.
+    root.hubWanted = false;
+    progress("late");
+    assert.equal(shown(), "saved,a,b,c");
 });
 
 const keepalive = block(quota, "id: keepaliveProcess", "    function applyKeepaliveSummary");

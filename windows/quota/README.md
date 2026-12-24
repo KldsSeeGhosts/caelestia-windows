@@ -126,6 +126,16 @@ Rules, after OpenUsage:
 - A login is dropped only after two listings in a row lack it. The list is
   read at start, hourly and on **Refresh now**. The same login listed twice is
   read once.
+- One pass reads the accounts one after another, provider by provider, and ends
+  with one snapshot. Accounts read before that are published in a few `progress`
+  messages: the first account and each completed provider at once, the rest
+  after 1, 2, 4, … seconds, so their number stays small with many accounts. An
+  account that failed last time is read last.
+- Only an open drawer shows progress, once its slide is over and at most once a
+  second. An account replaces only its own earlier reading. A provider with no
+  earlier reading appears once all its accounts have been read, so no bar pools
+  part of them. The status and the reading's age wait for the snapshot, and
+  progress never writes the cache.
 - Scheduling: the helper keeps a deadline per account and reports the
   earliest; the drawer arms one single-shot timer for it, so nothing polls. An
   account is read automatically at most every 300 s, whatever
@@ -151,9 +161,9 @@ UTC dates, as the reports are.
 
 **Privacy.** The drawer gets an email's local part as the label, never the
 address or an account id. Accounts are keyed by a short HMAC of the provider
-and identity under the management key. The cache adds only windows, plan,
-reset expiry times, daily token aggregates by model name, and the Claude 429
-windows by that tag. It never holds keys, tokens, emails, ids or response
+and identity under the management key. The cache adds only that tag, windows,
+plan, reset expiry times, daily token aggregates by model name, and the Claude
+429 windows by tag. It never holds keys, tokens, emails, ids or response
 bodies. The helper's stderr carries only short diagnostics, with every known
 secret redacted, and the drawer reads it without showing or logging it.
 

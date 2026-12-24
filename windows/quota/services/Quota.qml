@@ -85,6 +85,8 @@ Singleton {
     // providers is their merge.
     property var summaryRecords: []
     property var hubRecords: []
+    // hubRecords with the accounts the running pass has read so far; empty between passes.
+    property var hubPartial: []
     property var summaryIdentities: []
     // quota/summary answered 404: stock CLIProxyAPI, so the hub is the only source.
     property bool summaryMissing: false
@@ -501,7 +503,9 @@ Singleton {
             providerRank: rec.providerRank,
             // Hub detail: aggregates and expiry times only.
             resetCredits: rec.resetCredits ? { count: Number(rec.resetCredits.count) || 0, expiries: (rec.resetCredits.expiries || []).map(String) } : null,
-            history: rec.history && rec.history.days ? { days: rec.history.days } : null
+            history: rec.history && rec.history.days ? { days: rec.history.days } : null,
+            // The helper's opaque tag, so its next reading finds this row.
+            hubId: rec.hubId || ""
         };
     }
 
@@ -1107,6 +1111,12 @@ Singleton {
     // providers = the summary rows with the hub's detail merged in, plus the
     // hub accounts the summary does not have. Keeps the selected provider.
     function rebuild(): void {
+        if (root.showRecords())
+            root.writeCache();
+    }
+
+    // False when there is nothing to show and the last reading stays.
+    function showRecords(): bool {
         const prior = root.selectedProviderId;
         let priorProvider = "";
         for (let i = 0; i < root.providers.length; i++) {
@@ -1115,11 +1125,11 @@ Singleton {
                 break;
             }
         }
-        const merged = Hub.order(Hub.merge(root.summaryRecords, root.hubRecords));
+        const merged = Hub.order(Hub.merge(root.summaryRecords, root.hubPartial.length > 0 ? root.hubPartial : root.hubRecords));
         // Source transitions and failed reads can briefly have no rows. Keep
         // the last useful reading, including one restored from disk.
         if (merged.length === 0 && root.providers.length > 0)
-            return;
+            return false;
         root.providers = merged;
         if (!merged.some(r => r.id === prior)) {
             // A cached summary uses display-only ids. Keep the same provider
@@ -1127,7 +1137,7 @@ Singleton {
             const fallback = priorProvider ? merged.find(r => r.provider === priorProvider) : null;
             root.selectedProviderId = fallback ? fallback.id : root.defaultProviderId();
         }
-        root.writeCache();
+        return true;
     }
 
     // -- Hub mode --------------------------------------------------------------
@@ -1194,8 +1204,9 @@ Singleton {
         // Switched off: keep the reading for when it comes back on. Not wanted
         // any more (the setting went off and the summary answers): drop it.
         // A refusal stops requests, not the last-good readings or their cache.
-        if (root.enabled && !root.keyRefused && root.hubRecords.length > 0) {
+        if (root.enabled && !root.keyRefused && (root.hubRecords.length > 0 || root.hubPartial.length > 0)) {
             root.hubRecords = [];
+            root.hubPartial = [];
             root.hubState = "";
             root.rebuild();
         }
@@ -1207,16 +1218,47 @@ Singleton {
         record.resetCredits = account.resetCredits || null;
         record.history = account.history || null;
         record.summaryRef = account.summaryRef || "";
+        record.hubId = String(account.id || "");
         return record;
+    }
+
+    function mapHubAccounts(accounts: var): var {
+        return (Array.isArray(accounts) ? accounts : [])
+            .filter(a => a && typeof a === "object" && a.provider)
+            .map(a => root.mapHubAccount(a));
+    }
+
+    // Accounts of a pass still running. Only the rows change: the status, the
+    // reading's age, the next deadline and the cache wait for the snapshot.
+    function applyHubProgress(message: var): void {
+        if (!root.hubWanted)
+            return;
+        const shown = root.hubPartial.length > 0 ? root.hubPartial
+            : root.hubRecords.length > 0 ? root.hubRecords
+            : root.hubOnly ? root.providers : []; // the saved rows, after a restart
+        root.hubPartial = Hub.progress(shown, root.mapHubAccounts(message.accounts),
+            Array.isArray(message.complete) ? message.complete : []);
+        root.showHubProgress();
+    }
+
+    // Only an open drawer is worth the work, and not while it still slides.
+    // progressHold covers the slide and then spaces the updates by what the last
+    // one cost, so many accounts on a slow PC keep it to a tenth of the time.
+    function showHubProgress(): void {
+        if (root.clockHolders === 0 || progressHold.running || root.hubPartial.length === 0)
+            return;
+        const started = Date.now();
+        root.showRecords();
+        progressHold.interval = Math.max(1000, (Date.now() - started) * 10);
+        progressHold.start();
     }
 
     function applyHubSnapshot(message: var): void {
         if (root.adoptRefusal(message.state && message.state.refusal))
             return;
         root.hubState = String(message.hub && message.hub.state || "");
-        root.hubRecords = (Array.isArray(message.accounts) ? message.accounts : [])
-            .filter(a => a && typeof a === "object" && a.provider)
-            .map(a => root.mapHubAccount(a));
+        root.hubRecords = root.mapHubAccounts(message.accounts);
+        root.hubPartial = [];
         if (message.state && typeof message.state === "object")
             root.hubSaved = message.state;
         root.hubUpdatedAt = Date.now();
@@ -1249,6 +1291,8 @@ Singleton {
                 }
                 if (message && message.type === "snapshot")
                     root.applyHubSnapshot(message);
+                else if (message && message.type === "progress")
+                    root.applyHubProgress(message);
             }
         }
         // Drained, never shown: the helper writes only short redacted diagnostics.
@@ -1303,6 +1347,8 @@ Singleton {
     // correct before the next tick.
     function holdClock(): void {
         root.clockHolders++;
+        progressHold.interval = 1000;
+        progressHold.restart();
         root.nowMs = Date.now();
     }
 
@@ -1311,6 +1357,12 @@ Singleton {
     }
 
     // -- Timers --------------------------------------------------------------
+
+    Timer {
+        id: progressHold
+        repeat: false
+        onTriggered: root.showHubProgress()
+    }
 
     Timer {
         id: autoRefreshTimer
