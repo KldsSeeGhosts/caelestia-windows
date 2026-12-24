@@ -19,13 +19,13 @@ RadioButton {
         implicitHeight: 20
         radius: Tokens.rounding.full
         color: "transparent"
-        border.color: root.checked ? Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
+        border.color: root.checked ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSurfaceVariant
         border.width: 2
         anchors.verticalCenter: parent.verticalCenter
 
         StateLayer {
             anchors.margins: -Tokens.padding.small
-            color: root.checked ? Colours.palette.m3onSurface : Colours.palette.m3primary
+            color: root.checked ? Colours.paletteFor(Config.screen).m3onSurface : Colours.paletteFor(Config.screen).m3primary
             z: -1
             onClicked: root.click()
         }
@@ -36,7 +36,7 @@ RadioButton {
             implicitHeight: 8
 
             radius: Tokens.rounding.full
-            color: Qt.alpha(Colours.palette.m3primary, root.checked ? 1 : 0)
+            color: Qt.alpha(Colours.paletteFor(Config.screen).m3primary, root.checked ? 1 : 0)
         }
 
         Behavior on border.color {

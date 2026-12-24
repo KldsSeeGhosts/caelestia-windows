@@ -75,7 +75,7 @@ PageBase {
             visible: Notifs.bannerReplacementFailed === true
             text: Tr.tr("Windows may also show banners because Caelestia couldn't replace them.")
             font: Tokens.font.body.small
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             wrapMode: Text.WordWrap
             Accessible.role: Accessible.StaticText
             Accessible.name: text

@@ -356,7 +356,7 @@ Scope {
 
                 Rectangle {
                     anchors.fill: parent
-                    color: Qt.alpha(Colours.palette.m3scrim, 0.28)
+                    color: Qt.alpha(Colours.paletteFor(Config.screen).m3scrim, 0.28)
                     opacity: root.openAnimProg
 
                     MouseArea {
@@ -371,9 +371,9 @@ Scope {
                     anchors.centerIn: parent
                     implicitWidth: Math.min(940, window.width - Tokens.padding.large * 4)
                     implicitHeight: Math.min(620, window.height - Tokens.padding.large * 4)
-                    color: Colours.palette.m3surface
+                    color: Colours.paletteFor(Config.screen).m3surface
                     radius: Tokens.rounding.extraLarge
-                    border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.35)
+                    border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3outlineVariant, 0.35)
                     border.width: 1
 
                     opacity: root.openAnimProg
@@ -392,7 +392,7 @@ Scope {
                         layer.effect: MultiEffect {
                             shadowEnabled: true
                             blurMax: 24
-                            shadowColor: Qt.alpha(Colours.palette.m3shadow, 0.35)
+                            shadowColor: Qt.alpha(Colours.paletteFor(Config.screen).m3shadow, 0.35)
                             shadowVerticalOffset: 6
                         }
                     }
@@ -539,7 +539,7 @@ Scope {
                                         width: ListView.view.width - (results.contentHeight > results.height ? Tokens.padding.small : 0)
                                         implicitHeight: Math.max(54, itemRow.implicitHeight + Tokens.padding.small * 2)
                                         radius: Tokens.rounding.large
-                                        color: isSelected ? Colours.palette.m3primaryContainer : (itemMouse.containsMouse ? Colours.palette.m3surfaceContainerHigh : "transparent")
+                                        color: isSelected ? Colours.paletteFor(Config.screen).m3primaryContainer : (itemMouse.containsMouse ? Colours.paletteFor(Config.screen).m3surfaceContainerHigh : "transparent")
 
                                         Behavior on color {
                                             CAnim {
@@ -568,7 +568,7 @@ Scope {
                                                     anchors.fill: parent
                                                     radius: Tokens.rounding.medium
                                                     clip: true
-                                                    color: Colours.palette.m3surfaceContainerHigh
+                                                    color: Colours.paletteFor(Config.screen).m3surfaceContainerHigh
 
                                                     Image {
                                                         anchors.fill: parent
@@ -586,7 +586,7 @@ Scope {
                                                         radius: Tokens.rounding.medium
                                                         color: row.colorValue || "transparent"
                                                         border.width: 1
-                                                        border.color: Qt.alpha(Colours.palette.m3outline, 0.4)
+                                                        border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3outline, 0.4)
                                                     }
 
                                                     MaterialIcon {
@@ -600,7 +600,7 @@ Scope {
                                                             if (row.isCode) return "code";
                                                             return "content_paste";
                                                         }
-                                                        color: row.isSelected ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurfaceVariant
+                                                        color: row.isSelected ? Colours.paletteFor(Config.screen).m3onPrimaryContainer : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                                         fontStyle: Tokens.font.icon.small
                                                     }
                                                 }
@@ -616,7 +616,7 @@ Scope {
                                                     width: parent.width
                                                     text: row.title || row.previewText || qsTr("Untitled")
                                                     textFormat: Text.PlainText
-                                                    color: row.isSelected ? Colours.palette.m3onPrimaryContainer : Colours.palette.m3onSurface
+                                                    color: row.isSelected ? Colours.paletteFor(Config.screen).m3onPrimaryContainer : Colours.paletteFor(Config.screen).m3onSurface
                                                     font: Tokens.font.body.medium
                                                     elide: Text.ElideRight
                                                     maximumLineCount: 1
@@ -631,7 +631,7 @@ Scope {
                                                         return row.previewText;
                                                     }
                                                     textFormat: Text.PlainText
-                                                    color: row.isSelected ? Qt.alpha(Colours.palette.m3onPrimaryContainer, 0.75) : Colours.palette.m3onSurfaceVariant
+                                                    color: row.isSelected ? Qt.alpha(Colours.paletteFor(Config.screen).m3onPrimaryContainer, 0.75) : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                                     font: Tokens.font.body.small
                                                     elide: Text.ElideRight
                                                     maximumLineCount: 1
@@ -665,7 +665,7 @@ Scope {
                                         width: parent.width
                                         horizontalAlignment: Text.AlignHCenter
                                         text: root.emptyMessage()
-                                        color: Colours.palette.m3onSurfaceVariant
+                                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                         font: Tokens.font.body.medium
                                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                                     }
@@ -683,7 +683,7 @@ Scope {
                                         visible: root.historyOff
                                         horizontalAlignment: Text.AlignHCenter
                                         text: qsTr("Caelestia does not turn clipboard history on for you.")
-                                        color: Qt.alpha(Colours.palette.m3onSurfaceVariant, 0.75)
+                                        color: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurfaceVariant, 0.75)
                                         font: Tokens.font.body.small
                                         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                                     }
@@ -694,7 +694,7 @@ Scope {
                             Rectangle {
                                 width: 1
                                 height: parent.height
-                                color: Qt.alpha(Colours.palette.m3outlineVariant, 0.35)
+                                color: Qt.alpha(Colours.paletteFor(Config.screen).m3outlineVariant, 0.35)
                             }
 
                             // Preview container
@@ -703,9 +703,9 @@ Scope {
 
                                 width: parent.width - Math.round((parent.width - parent.spacing) * 0.44) - parent.spacing * 2 - 1
                                 height: parent.height
-                                color: Colours.tPalette.m3surfaceContainerLow
+                                color: Colours.tPaletteFor(Config.screen).m3surfaceContainerLow
                                 radius: Tokens.rounding.large
-                                border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.35)
+                                border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3outlineVariant, 0.35)
                                 border.width: 1
                                 clip: true
 
@@ -721,7 +721,7 @@ Scope {
                                     anchors.right: parent.right
                                     anchors.top: parent.top
                                     height: 44
-                                    color: Colours.tPalette.m3surfaceContainer
+                                    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
                                     radius: Tokens.rounding.large
                                     bottomLeftRadius: 0
                                     bottomRightRadius: 0
@@ -744,7 +744,7 @@ Scope {
                                                 if (previewBox.activeRow.isCode) return "code";
                                                 return "text_snippet";
                                             }
-                                            color: Colours.palette.m3primary
+                                            color: Colours.paletteFor(Config.screen).m3primary
                                             fontStyle: Tokens.font.icon.small
                                         }
 
@@ -761,7 +761,7 @@ Scope {
                                                 return qsTr("Text");
                                             }
                                             font: Tokens.font.title.small
-                                            color: Colours.palette.m3onSurface
+                                            color: Colours.paletteFor(Config.screen).m3onSurface
                                         }
 
                                         StyledText {
@@ -769,7 +769,7 @@ Scope {
                                             visible: (previewBox.activeRow?.charCount ?? 0) > 0
                                             text: qsTr("• %1 lines, %2 chars").arg(previewBox.activeRow?.lineCount ?? 0).arg(previewBox.activeRow?.charCount ?? 0)
                                             font: Tokens.font.body.small
-                                            color: Colours.palette.m3onSurfaceVariant
+                                            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                         }
                                     }
 
@@ -812,7 +812,7 @@ Scope {
                                         anchors.right: parent.right
                                         anchors.bottom: parent.bottom
                                         height: 1
-                                        color: Qt.alpha(Colours.palette.m3outlineVariant, 0.35)
+                                        color: Qt.alpha(Colours.paletteFor(Config.screen).m3outlineVariant, 0.35)
                                     }
                                 }
 
@@ -834,14 +834,14 @@ Scope {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             text: "content_paste_off"
                                             fontStyle: Tokens.font.icon.builders.extraLarge.scale(2).build()
-                                            color: Colours.palette.m3onSurfaceVariant
+                                            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                         }
 
                                         StyledText {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             text: qsTr("Select an item to view preview")
                                             font: Tokens.font.body.medium
-                                            color: Colours.palette.m3onSurfaceVariant
+                                            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                         }
                                     }
 
@@ -869,7 +869,7 @@ Scope {
 
                                             text: previewBox.previewText
                                             textFormat: Text.PlainText
-                                            color: Colours.palette.m3onSurface
+                                            color: Colours.paletteFor(Config.screen).m3onSurface
                                             font: previewBox.activeRow?.isCode ? Tokens.font.mono.small : Tokens.font.body.medium
                                             lineHeight: previewBox.activeRow?.isCode ? 1.4 : 1.35
                                             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -889,13 +889,13 @@ Scope {
                                             radius: Tokens.rounding.large
                                             color: previewBox.activeRow?.colorValue || "transparent"
                                             border.width: 2
-                                            border.color: Colours.palette.m3outline
+                                            border.color: Colours.paletteFor(Config.screen).m3outline
 
                                             layer.enabled: parent.visible
                                             layer.effect: MultiEffect {
                                                 shadowEnabled: true
                                                 blurMax: 16
-                                                shadowColor: Qt.alpha(Colours.palette.m3shadow, 0.3)
+                                                shadowColor: Qt.alpha(Colours.paletteFor(Config.screen).m3shadow, 0.3)
                                             }
                                         }
 
@@ -903,7 +903,7 @@ Scope {
                                             anchors.horizontalCenter: parent.horizontalCenter
                                             text: previewBox.activeRow?.colorValue ?? ""
                                             font: Tokens.font.title.medium
-                                            color: Colours.palette.m3onSurface
+                                            color: Colours.paletteFor(Config.screen).m3onSurface
                                         }
                                     }
 
@@ -952,8 +952,8 @@ Scope {
                                     implicitWidth: keyText.implicitWidth + Tokens.padding.small * 1.5
                                     implicitHeight: 20
                                     radius: Tokens.rounding.small
-                                    color: Colours.tPalette.m3surfaceContainerHigh
-                                    border.color: Qt.alpha(Colours.palette.m3outlineVariant, 0.4)
+                                    color: Colours.tPaletteFor(Config.screen).m3surfaceContainerHigh
+                                    border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3outlineVariant, 0.4)
                                     border.width: 1
 
                                     StyledText {
@@ -962,7 +962,7 @@ Scope {
                                         anchors.centerIn: parent
                                         text: parent.parent.keyLabel
                                         font: Tokens.font.label.small
-                                        color: Colours.palette.m3onSurface
+                                        color: Colours.paletteFor(Config.screen).m3onSurface
                                     }
                                 }
 
@@ -970,7 +970,7 @@ Scope {
                                     anchors.verticalCenter: parent.verticalCenter
                                     text: parent.actionLabel
                                     font: Tokens.font.body.small
-                                    color: Colours.palette.m3onSurfaceVariant
+                                    color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                 }
                             }
 
@@ -1020,9 +1020,9 @@ Scope {
                         visible: root.clearConfirmOpen
                         implicitWidth: Math.min(440, card.width - Tokens.padding.large * 4)
                         implicitHeight: confirmColumn.implicitHeight + Tokens.padding.large * 2
-                        color: Colours.palette.m3surfaceContainerHigh
+                        color: Colours.paletteFor(Config.screen).m3surfaceContainerHigh
                         radius: Tokens.rounding.extraLarge
-                        border.color: Colours.palette.m3outline
+                        border.color: Colours.paletteFor(Config.screen).m3outline
                         border.width: 1
                         z: 10
 
@@ -1030,7 +1030,7 @@ Scope {
                         layer.effect: MultiEffect {
                             shadowEnabled: true
                             blurMax: 32
-                            shadowColor: Qt.alpha(Colours.palette.m3shadow, 0.6)
+                            shadowColor: Qt.alpha(Colours.paletteFor(Config.screen).m3shadow, 0.6)
                         }
 
                         Column {
@@ -1045,7 +1045,7 @@ Scope {
                             StyledText {
                                 width: parent.width
                                 text: qsTr("Delete entire clipboard history?")
-                                color: Colours.palette.m3onSurface
+                                color: Colours.paletteFor(Config.screen).m3onSurface
                                 font: Tokens.font.title.medium
                                 horizontalAlignment: Text.AlignHCenter
                             }
@@ -1053,7 +1053,7 @@ Scope {
                             StyledText {
                                 width: parent.width
                                 text: qsTr("Windows deletes its clipboard history entries. Pinned items remain Windows' decision.")
-                                color: Colours.palette.m3onSurfaceVariant
+                                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                 font: Tokens.font.body.small
                                 horizontalAlignment: Text.AlignHCenter
                                 wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -1088,7 +1088,7 @@ Scope {
                         anchors.bottomMargin: Tokens.padding.extraSmall
                         visible: ClipboardHistory.lastError.length > 0
                         text: ClipboardHistory.lastError
-                        color: Colours.palette.m3error
+                        color: Colours.paletteFor(Config.screen).m3error
                         font: Tokens.font.body.small
                         elide: Text.ElideRight
                     }

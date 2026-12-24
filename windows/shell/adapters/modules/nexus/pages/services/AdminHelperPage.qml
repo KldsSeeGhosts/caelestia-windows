@@ -171,7 +171,7 @@ PageBase {
             objectName: "adminHelperError"
             visible: root.errorText !== ""
             text: root.errorText
-            color: Colours.palette.m3error
+            color: Colours.paletteFor(Config.screen).m3error
             font: Tokens.font.label.small
             wrapMode: Text.Wrap
             Layout.fillWidth: true
@@ -195,7 +195,7 @@ PageBase {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.margins: Tokens.padding.large
                 text: Tr.tr("No active 15-minute grants.")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
             }
         }
@@ -227,7 +227,7 @@ PageBase {
                         StyledText {
                             text: `${modelData.name} (PID ${modelData.pid})`
                             font: Tokens.font.body.medium
-                            color: Colours.palette.m3onSurface
+                            color: Colours.paletteFor(Config.screen).m3onSurface
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
@@ -235,7 +235,7 @@ PageBase {
                         StyledText {
                             text: `${AdminHelperLogic.formatCountdown(modelData.remainingSeconds)} remaining · ${modelData.path}`
                             font: Tokens.font.label.small
-                            color: Colours.palette.m3onSurfaceVariant
+                            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                             elide: Text.ElideMiddle
                             Layout.fillWidth: true
                         }
@@ -267,7 +267,7 @@ PageBase {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.margins: Tokens.padding.large
                 text: Tr.tr("No admin helper requests recorded yet.")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
             }
         }
@@ -299,7 +299,7 @@ PageBase {
                         StyledText {
                             text: `${modelData.requesterName} (${modelData.requesterPid})`
                             font: Tokens.font.body.small
-                            color: Colours.palette.m3onSurface
+                            color: Colours.paletteFor(Config.screen).m3onSurface
                             Layout.fillWidth: true
                             elide: Text.ElideRight
                         }
@@ -310,14 +310,14 @@ PageBase {
                                 : modelData.decision
                             font: Tokens.font.label.small
                             color: modelData.decision === "once" || modelData.decision === "grant"
-                                ? Colours.palette.m3primary : Colours.palette.m3error
+                                ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3error
                         }
                     }
 
                     StyledText {
                         text: modelData.command
                         font: Tokens.font.label.small
-                        color: Colours.palette.m3onSurfaceVariant
+                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         elide: Text.ElideRight
                         Layout.fillWidth: true
                     }
@@ -325,7 +325,7 @@ PageBase {
                     StyledText {
                         text: modelData.time
                         font: Tokens.font.label.small
-                        color: Colours.palette.m3outline
+                        color: Colours.paletteFor(Config.screen).m3outline
                         Layout.fillWidth: true
                     }
                 }

@@ -105,7 +105,7 @@ VerticalFadeFlickable {
                     Layout.bottomMargin: Tokens.spacing.extraSmall
                     visible: root.searching && entry.modelData.groupStart
                     text: PageRegistry.pages[entry.modelData.page]?.label ?? ""
-                    color: Colours.palette.m3onSurfaceVariant
+                    color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                     font: Tokens.font.label.medium
                     elide: Text.ElideRight
                 }
@@ -127,7 +127,7 @@ VerticalFadeFlickable {
                         return h % 2 === 0 ? h : h + 1;
                     }
 
-                    color: isCurrentPage ? Colours.palette.m3secondaryContainer : Colours.layer(Colours.palette.m3surfaceContainerHigh, 2)
+                    color: isCurrentPage ? Colours.paletteFor(Config.screen).m3secondaryContainer : Colours.layer(Colours.paletteFor(Config.screen).m3surfaceContainerHigh, 2)
 
                     topLeftRadius: stateLayer.pressed ? Tokens.rounding.medium : isCurrentPage ? Tokens.rounding.extraLargeIncreased : isCategoryStart ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall
                     topRightRadius: stateLayer.pressed ? Tokens.rounding.medium : isCurrentPage ? Tokens.rounding.extraLargeIncreased : isCategoryStart ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall
@@ -213,14 +213,14 @@ VerticalFadeFlickable {
                             implicitWidth: height
 
                             radius: Tokens.rounding.full
-                            color: item.isCurrentPage ? Colours.palette.m3primary : Colours.palette.m3secondaryContainer
+                            color: item.isCurrentPage ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3secondaryContainer
 
                             MaterialIcon {
                                 anchors.centerIn: parent
                                 anchors.verticalCenterOffset: 1
 
                                 text: item.modelData.icon
-                                color: item.isCurrentPage ? Colours.palette.m3onPrimary : Colours.palette.m3onSecondaryContainer
+                                color: item.isCurrentPage ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSecondaryContainer
                                 fontStyle: Tokens.font.icon.builders.medium.weight(Font.Medium).build()
                                 grade: 25
                                 fill: item.modelData.noFill ? 0 : 1
@@ -242,7 +242,7 @@ VerticalFadeFlickable {
                                 Layout.fillWidth: true
                                 // Search results name their place: page › sub-page › section.
                                 text: root.searching && item.modelData.breadcrumb ? item.modelData.breadcrumb : item.modelData.description
-                                color: Colours.palette.m3onSurfaceVariant
+                                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                 font: Tokens.font.label.small
                                 elide: Text.ElideRight
                             }
@@ -256,7 +256,7 @@ VerticalFadeFlickable {
             Layout.fillWidth: true
             visible: root.searching && root.results.length === 0
             text: Tr.tr("No matching settings")
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font: Tokens.font.body.medium
             wrapMode: Text.Wrap
         }

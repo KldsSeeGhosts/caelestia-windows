@@ -44,11 +44,11 @@ Item {
     readonly property bool usedUp: Logic.isUsedUp(remaining)
     readonly property bool needsReflow: scoped || compactLabel.length > 6
 
-    readonly property color muted: Colours.palette.m3onSurfaceVariant
-    readonly property color severityColour: (usedUp || severity === "critical") ? Colours.palette.m3error
-        : severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary
+    readonly property color muted: Colours.paletteFor(Config.screen).m3onSurfaceVariant
+    readonly property color severityColour: (usedUp || severity === "critical") ? Colours.paletteFor(Config.screen).m3error
+        : severity === "warning" ? Colours.paletteFor(Config.screen).m3tertiary : Colours.paletteFor(Config.screen).m3primary
     readonly property color valueColour: remaining === null ? muted
-        : (usedUp || severity !== "normal") ? severityColour : Colours.palette.m3onSurface
+        : (usedUp || severity !== "normal") ? severityColour : Colours.paletteFor(Config.screen).m3onSurface
     readonly property string displayPercent: remaining === null ? "—" : Math.round(remaining * 100) + "%"
     readonly property string displayReset: reset === "soon" ? qsTr("soon") : reset
 

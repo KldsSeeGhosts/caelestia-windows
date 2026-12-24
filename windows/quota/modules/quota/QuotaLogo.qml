@@ -20,7 +20,7 @@ Item {
     property string family: ""
     property bool tinted: false
     // The initials' colour when there is no mark.
-    property color textColour: Colours.palette.m3onSurfaceVariant
+    property color textColour: Colours.paletteFor(Config.screen).m3onSurfaceVariant
     property int attempt: 0
 
     readonly property var effectiveSources: {
@@ -93,7 +93,7 @@ Item {
         icon.source: root.hasMark ? root.resolved : ""
         icon.width: root.width
         icon.height: root.height
-        icon.color: Colours.palette.m3onSurfaceVariant
+        icon.color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
     }
     StyledText {
         objectName: "quotaLogoFallback"

@@ -99,6 +99,6 @@ GridLayout {
     }
 
     component Rect: StyledRect {
-        color: Colours.tPalette.m3surfaceContainer
+        color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
     }
 }

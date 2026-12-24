@@ -408,15 +408,18 @@ if (($attributes -band [IO.FileAttributes]::Hidden) -ne 0) {
         const dark = findMatching(page, item => item.label === Tr.tr("Dark from"));
         const style = findMatching(page, item => item.label === Tr.tr("Colour style"));
         const tint = findMatching(page, item => item.text === Tr.tr("Tint backgrounds") && item.toggled !== undefined);
-        check(theme && source && light && dark && style && tint, "all six theme controls load");
+        const perDisplay = find(page, "perDisplayColoursRow");
+        check(theme && source && light && dark && style && tint && perDisplay, "all seven theme controls load");
         check(!SchemeGenerator.available, "theme controls must not start a scheme worker in the folder fixture");
         GlobalConfig.windows = {};
         check(theme.visible && theme.active.text === Tr.tr("Auto"), "Theme is visible and defaults to Auto");
         check(source.visible && source.active.text === Tr.tr("Wallpaper brightness"), "Auto shows the wallpaper source");
         check(!light.visible && !dark.visible, "wallpaper brightness has no schedule");
         check(style.visible && style.active.text === Tr.tr("Faithful") && !tint.visible, "Faithful hides Tint backgrounds");
-        check(theme.first && !theme.last && source.last && style.first && style.last,
+        check(theme.first && !theme.last && source.last && style.first && !style.last && perDisplay.last,
             "the last visible row of each group takes the rounded bottom corners");
+        check(perDisplay.visible && !perDisplay.checked && perDisplay.subtext === Tr.tr("Needs the wallpaper colour scheme"),
+            "colours for each display start off and say they need the wallpaper scheme");
 
         source.selected(source.menuItems[1]);
         check(light.visible && dark.visible, "Set times shows both schedule controls");
@@ -433,8 +436,8 @@ if (($attributes -band [IO.FileAttributes]::Hidden) -ne 0) {
         theme.selected(theme.menuItems[2]);
         check(source.visible && light.visible && dark.visible, "Auto restores the chosen schedule");
         style.selected(style.menuItems[1]);
-        check(style.active.text === Tr.tr("Material") && tint.visible && !style.last && tint.last,
-            "Material shows Tint backgrounds as the last row");
+        check(style.active.text === Tr.tr("Material") && tint.visible && !style.last && !tint.last && perDisplay.last,
+            "Material shows Tint backgrounds above the per-display row");
         style.selected(style.menuItems[0]);
         check(!tint.visible, "switching back to Faithful hides Tint backgrounds");
         GlobalConfig.windows = previous;

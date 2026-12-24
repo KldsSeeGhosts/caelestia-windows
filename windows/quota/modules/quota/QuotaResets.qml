@@ -34,12 +34,12 @@ Item {
     }
 
     function dotColour(severity: string): color {
-        return severity === "critical" ? Colours.palette.m3error
-            : severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary;
+        return severity === "critical" ? Colours.paletteFor(Config.screen).m3error
+            : severity === "warning" ? Colours.paletteFor(Config.screen).m3tertiary : Colours.paletteFor(Config.screen).m3primary;
     }
     function dotText(severity: string): color {
-        return severity === "critical" ? Colours.palette.m3onError
-            : severity === "warning" ? Colours.palette.m3onTertiary : Colours.palette.m3onPrimary;
+        return severity === "critical" ? Colours.paletteFor(Config.screen).m3onError
+            : severity === "warning" ? Colours.paletteFor(Config.screen).m3onTertiary : Colours.paletteFor(Config.screen).m3onPrimary;
     }
 
     readonly property int pad: width > 0 && width < 240 ? 10 : 14
@@ -86,7 +86,7 @@ Item {
                             width: 1.5
                             height: parent.height / 2
                             visible: !entry.isFirst
-                            color: Qt.alpha(Colours.palette.m3onSurface, 0.12)
+                            color: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, 0.12)
                         }
                         Rectangle {
                             anchors.horizontalCenter: parent.horizontalCenter
@@ -94,7 +94,7 @@ Item {
                             width: 1.5
                             height: parent.height / 2
                             visible: !entry.isLast
-                            color: Qt.alpha(Colours.palette.m3onSurface, 0.12)
+                            color: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, 0.12)
                         }
                         Rectangle {
                             objectName: "quotaResetDot"
@@ -119,7 +119,7 @@ Item {
                         Layout.minimumWidth: 0
                         text: entry.modelData.time
                         elide: Text.ElideRight
-                        color: Colours.palette.m3onSurface
+                        color: Colours.paletteFor(Config.screen).m3onSurface
                         font.family: root.family
                         font.pixelSize: 13
                     }
@@ -132,7 +132,7 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             visible: root.hovered !== entry.index
                             text: entry.modelData.countdown
-                            color: Colours.palette.m3onSurfaceVariant
+                            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                             font.family: root.family
                             font.pixelSize: 13
                             font.features: ({"tnum": 1})
@@ -150,14 +150,14 @@ Item {
                             Accessible.name: qsTr("Use reset %1").arg(entry.modelData.number)
                             background: Rectangle {
                                 radius: 6
-                                color: use.down ? Colours.palette.m3surfaceContainerHighest : Colours.palette.m3surfaceContainerHigh
+                                color: use.down ? Colours.paletteFor(Config.screen).m3surfaceContainerHighest : Colours.paletteFor(Config.screen).m3surfaceContainerHigh
                             }
                             contentItem: StyledText {
                                 id: useText
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                                 text: qsTr("Use")
-                                color: Colours.palette.m3onSurface
+                                color: Colours.paletteFor(Config.screen).m3onSurface
                                 font.family: root.family
                                 font.pixelSize: 13
                             }
@@ -186,7 +186,7 @@ Item {
             MaterialIcon {
                 Layout.alignment: Qt.AlignHCenter
                 text: root.count > 0 ? "schedule" : "timer_off"
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 fontStyle: Tokens.font.icon.small
             }
             StyledText {
@@ -195,7 +195,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: root.count > 0 ? qsTr("%1 available").arg(root.count) : qsTr("You have no rate limit resets")
-                color: root.count > 0 ? Colours.palette.m3onSurface : Colours.palette.m3onSurfaceVariant
+                color: root.count > 0 ? Colours.paletteFor(Config.screen).m3onSurface : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font.family: root.family
                 font.pixelSize: 13
             }
@@ -206,7 +206,7 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: qsTr("Expiry times unavailable")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font.family: root.family
                 font.pixelSize: 11
             }

@@ -69,7 +69,7 @@ ClipRect {
     implicitWidth: Tokens.sizes.bar.innerWidth
     implicitHeight: workspaces.layoutHeight + workspaces.anchors.margins * 2
 
-    color: Colours.tPalette.m3surfaceContainer
+    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
     radius: Tokens.rounding.full
 
     Item {
@@ -207,7 +207,7 @@ ClipRect {
             StyledRect {
                 anchors.fill: parent
                 radius: Tokens.rounding.full
-                color: Qt.alpha(Colours.palette.m3scrim, Colours.light ? 0 : 0.2)
+                color: Qt.alpha(Colours.paletteFor(Config.screen).m3scrim, Colours.light ? 0 : 0.2)
             }
 
             SpecialWorkspaces {

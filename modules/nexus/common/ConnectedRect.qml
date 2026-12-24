@@ -11,7 +11,7 @@ StyledRect {
     // marks a settings row when search reveals one.
     property string searchKeywords
 
-    color: Colours.tPalette.m3surfaceContainer
+    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
     topLeftRadius: first ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall
     topRightRadius: first ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall
     bottomLeftRadius: last ? Tokens.rounding.extraLarge : Tokens.rounding.extraSmall

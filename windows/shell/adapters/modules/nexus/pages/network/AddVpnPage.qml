@@ -44,7 +44,7 @@ PageBase {
                 anchors.margins: Tokens.padding.large
 
                 text: Tr.tr("Windows manages VPN connections and credentials.")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

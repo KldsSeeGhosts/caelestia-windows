@@ -224,7 +224,7 @@ PageBase {
                     text: UpdateManager.refusalMessage || Tr.tr(root.primary.status)
                     font: Tokens.font.body.medium
                     color: root.rollbackFailed || root.loadState === "error"
-                        ? Colours.palette.m3error : Colours.palette.m3onSurfaceVariant
+                        ? Colours.paletteFor(Config.screen).m3error : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                     wrapMode: Text.WordWrap
                     Accessible.role: Accessible.StaticText
                     Accessible.name: text
@@ -238,7 +238,7 @@ PageBase {
                     readOnly: true
                     selectByMouse: true
                     wrapMode: TextEdit.Wrap
-                    color: Colours.palette.m3onSurface
+                    color: Colours.paletteFor(Config.screen).m3onSurface
                     font: Tokens.font.body.medium
                 }
                 T.ProgressBar {
@@ -257,7 +257,7 @@ PageBase {
                             anchors.fill: parent
                             visible: !updateProgress.indeterminate
                             radius: Tokens.rounding.full
-                            color: Colours.palette.m3secondaryContainer
+                            color: Colours.paletteFor(Config.screen).m3secondaryContainer
                         }
                         StyledRect {
                             objectName: "updateProgressFill"
@@ -265,7 +265,7 @@ PageBase {
                             width: parent.width * updateProgress.position
                             height: parent.height
                             radius: Tokens.rounding.full
-                            color: Colours.palette.m3primary
+                            color: Colours.paletteFor(Config.screen).m3primary
                         }
                         StyledProgressBar {
                             anchors.fill: parent
@@ -279,7 +279,7 @@ PageBase {
                     visible: root.progressLabel !== "" && root.rollbackSubmitted
                     text: root.progressLabel
                     font: Tokens.font.label.small
-                    color: Colours.palette.m3onSurfaceVariant
+                    color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 }
                 ActionButton {
                     objectName: "primaryUpdateButton"
@@ -292,7 +292,7 @@ PageBase {
                     visible: !!root.availableUpdate && !root.rollbackSubmitted
                     text: Tr.tr("Downloads, verifies, installs and restarts. Your settings are kept.")
                     font: Tokens.font.label.small
-                    color: Colours.palette.m3onSurfaceVariant
+                    color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                     wrapMode: Text.WordWrap
                 }
             }

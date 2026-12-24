@@ -7,6 +7,7 @@ import Caelestia.Config
 import qs.services
 import qs.utils
 import "ThemeModeLogic.js" as ThemeLogic
+import "DisplayPaletteLogic.js" as DisplayLogic
 
 // Windows adaptation of the upstream Colours singleton. It keeps the upstream
 // palette contract and JSON schema but drops the Linux-only Hyprland rules and
@@ -38,14 +39,115 @@ Singleton {
     property var currentPaletteData: null
     property var previewPaletteData: null
 
+    // Per-display colours (windows.colours.perDisplay). Shell components ask
+    // paletteFor(Config.screen) and tPaletteFor(Config.screen) instead of
+    // palette and tPalette; with the setting off, or for an item whose display
+    // is unknown, those return palette and tPalette unchanged.
+    readonly property bool perDisplay: themeSettings.perDisplay
+    readonly property bool perDisplayActive: perDisplay && scheme === "dynamic" && SchemeGenerator.available
+    // Target id -> {image, key, ready, data, palette, transparent}. The
+    // palette objects stay for as long as the display needs them, so a
+    // regenerated palette recolours the display in place.
+    property var displayPalettes: ({})
+    readonly property TransparentPalette currentTransparency: TransparentPalette {
+        palette: root.current
+        light: root.currentLight
+        wallLuminance: root.wallLuminance
+    }
+    readonly property TransparentPalette previewTransparency: TransparentPalette {
+        palette: root.preview
+        light: root.previewLight
+        wallLuminance: root.wallLuminance
+    }
+
+    function displayChoice(screenName: string): var {
+        const targetId = root.perDisplayActive && screenName ? String(Wallpapers.screenTargetIds[screenName] ?? "") : "";
+        const entry = targetId ? root.displayPalettes[targetId] : undefined;
+        const choice = DisplayLogic.choose({
+            enabled: root.perDisplayActive,
+            targetId: targetId,
+            showPreview: root.showPreview,
+            previewTargetId: Wallpapers.activePreview?.screenId ?? "",
+            // A palette made for the other mode waits for its replacement;
+            // until then the display shows the shell palette.
+            ready: entry?.ready === true && (entry.data?.mode === "light") === root.currentLight
+        });
+        return {choice: choice, entry: entry};
+    }
+
+    function paletteFor(screenName: string): var {
+        const shown = displayChoice(screenName);
+        return shown.choice === "own" ? shown.entry.palette
+            : shown.choice === "preview" ? root.preview
+            : shown.choice === "shared" ? root.current : root.palette;
+    }
+
+    function tPaletteFor(screenName: string): var {
+        const shown = displayChoice(screenName);
+        return shown.choice === "own" ? shown.entry.transparent
+            : shown.choice === "preview" ? root.previewTransparency
+            : shown.choice === "shared" ? root.currentTransparency : root.tPalette;
+    }
+
+    function rewriteDisplayPalettes(): void {
+        for (const id of Object.keys(root.displayPalettes)) {
+            const entry = root.displayPalettes[id];
+            if (entry.data)
+                writePalette(entry.palette, entry.data);
+        }
+    }
+
+    // Ask for a palette for every display that shows another image than the
+    // shell palette, in the shell palette's light or dark mode. A display
+    // keeps its last colours while a new palette for a new image is made.
+    function refreshDisplayPalettes(): void {
+        const wanted = root.perDisplayActive ? DisplayLogic.wanted(Wallpapers.displayPaletteImages, Wallpapers.paletteImage) : {};
+        const smart = GlobalConfig.services.smartScheme;
+        const mode = root.currentLight ? "light" : "dark";
+        const next = {};
+        let changed = false;
+        for (const id of Object.keys(root.displayPalettes)) {
+            if (id in wanted)
+                continue;
+            const old = root.displayPalettes[id];
+            SchemeGenerator.cancelDisplay(id);
+            old.transparent.destroy();
+            old.palette.destroy();
+            changed = true;
+        }
+        for (const id of Object.keys(wanted)) {
+            const image = wanted[id];
+            const key = DisplayLogic.requestKey(image, smart, mode);
+            let entry = root.displayPalettes[id];
+            if (!entry) {
+                const palette = paletteFactory.createObject(root);
+                entry = {image: image, key: "", ready: false, data: null, palette: palette,
+                    transparent: transparentFactory.createObject(root, {palette: palette})};
+                changed = true;
+            }
+            if (entry.key !== key) {
+                entry = Object.assign({}, entry, {image: image, key: key});
+                SchemeGenerator.generateDisplay(id, key, image, smart, mode);
+                changed = true;
+            }
+            next[id] = entry;
+        }
+        if (changed)
+            root.displayPalettes = next;
+    }
+
     onTintWallpaperSurfacesChanged: {
         writePalette(current, currentPaletteData);
         writePalette(preview, previewPaletteData);
+        rewriteDisplayPalettes();
     }
     onFaithfulStyleChanged: {
         writePalette(current, currentPaletteData);
         writePalette(preview, previewPaletteData);
+        rewriteDisplayPalettes();
     }
+    onPerDisplayActiveChanged: displayRefresh.restart()
+    onCurrentLightChanged: displayRefresh.restart()
     readonly property TransparentPalette tPalette: TransparentPalette {
         palette: root.palette
         light: root.light
@@ -53,6 +155,37 @@ Singleton {
     }
     readonly property M3Palette current: M3Palette {}
     readonly property M3Palette preview: M3Palette {}
+
+    Component {
+        id: paletteFactory
+        M3Palette {}
+    }
+
+    Component {
+        id: transparentFactory
+        TransparentPalette {
+            light: root.currentLight
+            wallLuminance: root.wallLuminance
+        }
+    }
+
+    // Wallpaper, display and setting changes arrive in bursts; settle first.
+    Timer {
+        id: displayRefresh
+        interval: 150
+        onTriggered: root.refreshDisplayPalettes()
+    }
+
+    Connections {
+        target: Wallpapers
+        function onDisplayPaletteImagesChanged(): void { displayRefresh.restart(); }
+        function onPaletteImageChanged(): void { displayRefresh.restart(); }
+    }
+
+    Connections {
+        target: GlobalConfig.services
+        function onSmartSchemeChanged(): void { displayRefresh.restart(); }
+    }
     readonly property TransparentPalette transparency: tPalette
 
     function getLuminance(c: color): real {
@@ -141,6 +274,11 @@ Singleton {
         GlobalConfig.windows = windows;
     }
 
+    function setPerDisplay(enabled: bool): void {
+        if (themeSettings.perDisplay !== enabled)
+            setThemeSetting("perDisplay", enabled);
+    }
+
     function setColourStyle(style: string): void {
         if (themeSettings.style !== style)
             setThemeSetting("style", style);
@@ -176,6 +314,15 @@ Singleton {
             // The worker has already saved this palette. Apply its response
             // immediately instead of waiting for a second disk read.
             root.usePalette(data, false);
+        }
+
+        function onDisplayReady(targetId: string, key: string, data): void {
+            const entry = root.displayPalettes[targetId];
+            if (!entry || entry.key !== key || !data?.colours)
+                return;
+            root.writePalette(entry.palette, data);
+            root.displayPalettes = Object.assign({}, root.displayPalettes,
+                {[targetId]: Object.assign({}, entry, {ready: true, data: data})});
         }
 
         function onPreviewReady(request: int, data): void {

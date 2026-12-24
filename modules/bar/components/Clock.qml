@@ -10,7 +10,7 @@ import qs.services
 StyledRect {
     id: root
 
-    readonly property color colour: Colours.palette.m3tertiary
+    readonly property color colour: Colours.paletteFor(Config.screen).m3tertiary
     readonly property int padding: Config.bar.clock.background ? Tokens.padding.medium : Tokens.padding.extraSmall
     readonly property var font: Tokens.font.body.builders.small.scale(1.1)
 
@@ -23,7 +23,7 @@ StyledRect {
     implicitWidth: Tokens.sizes.bar.innerWidth
     implicitHeight: layout.implicitHeight + root.padding * 2
 
-    color: Qt.alpha(Colours.tPalette.m3surfaceContainer, Config.bar.clock.background ? Colours.tPalette.m3surfaceContainer.a : 0)
+    color: Qt.alpha(Colours.tPaletteFor(Config.screen).m3surfaceContainer, Config.bar.clock.background ? Colours.tPaletteFor(Config.screen).m3surfaceContainer.a : 0)
     radius: Tokens.rounding.full
 
     ColumnLayout {
@@ -74,7 +74,7 @@ StyledRect {
                     Layout.topMargin: 4
                     Layout.bottomMargin: Tokens.padding.extraSmall / 2
                     implicitHeight: 1
-                    color: Colours.palette.m3outlineVariant
+                    color: Colours.paletteFor(Config.screen).m3outlineVariant
                 }
             }
         }

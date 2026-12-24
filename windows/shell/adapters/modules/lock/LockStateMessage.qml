@@ -58,7 +58,7 @@ Item {
         text: root.stateMsg
         scale: root.stateMsg && !root.msg ? 1 : 0.7
         opacity: root.stateMsg && !root.msg ? 1 : 0
-        color: Colours.palette.m3onSurfaceVariant
+        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
         font: Tokens.font.body.small
         horizontalAlignment: Qt.AlignHCenter
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -81,7 +81,7 @@ Item {
         anchors.right: parent.right
         scale: 0.7
         opacity: 0
-        color: root.msgIsError ? Colours.palette.m3error : Colours.palette.m3onSurfaceVariant
+        color: root.msgIsError ? Colours.paletteFor(Config.screen).m3error : Colours.paletteFor(Config.screen).m3onSurfaceVariant
         font: Tokens.font.body.small
         horizontalAlignment: Qt.AlignHCenter
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere

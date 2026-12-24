@@ -26,7 +26,7 @@ StyledRect {
     implicitWidth: row.implicitWidth + Tokens.padding.small * 2
     implicitHeight: row.implicitHeight + Tokens.padding.small * 2
     radius: Tokens.rounding.large
-    color: Colours.palette.m3surfaceContainer
+    color: Colours.paletteFor(Config.screen).m3surfaceContainer
 
     function perform(action): void {
         if (action === "pause" || action === "resume")
@@ -51,7 +51,7 @@ StyledRect {
             height: width
             anchors.verticalCenter: parent.verticalCenter
             radius: width / 2
-            color: Colours.palette.m3error
+            color: Colours.paletteFor(Config.screen).m3error
             opacity: root.recorder.state === "paused" ? 0.5 : 1
             SequentialAnimation on opacity {
                 running: root.recorder.state === "recording" && pulseOut.duration > 0

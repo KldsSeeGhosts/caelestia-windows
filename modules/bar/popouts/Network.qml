@@ -74,7 +74,7 @@ ColumnLayout {
         Layout.topMargin: visible ? Tokens.spacing.small : 0
         Layout.rightMargin: Tokens.padding.extraSmall
         text: Tr.trN("%n network available", "%n networks available", Nmcli.networks.length)
-        color: Colours.palette.m3onSurfaceVariant
+        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
         font: Tokens.font.body.small
     }
 
@@ -123,7 +123,7 @@ ColumnLayout {
 
             MaterialIcon {
                 text: Icons.getNetworkIcon(networkItem.modelData.strength)
-                color: networkItem.modelData.active ? Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
+                color: networkItem.modelData.active ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSurfaceVariant
             }
 
             MaterialIcon {
@@ -139,7 +139,7 @@ ColumnLayout {
                 text: networkItem.modelData.ssid
                 elide: Text.ElideRight
                 font: Tokens.font.body.builders.medium.weight(networkItem.modelData.active ? Font.Medium : Font.Normal).build()
-                color: networkItem.modelData.active ? Colours.palette.m3primary : Colours.palette.m3onSurface
+                color: networkItem.modelData.active ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSurface
             }
 
             StyledRect {
@@ -147,7 +147,7 @@ ColumnLayout {
                 implicitHeight: wirelessConnectIcon.implicitHeight + Tokens.padding.extraSmall
 
                 radius: Tokens.rounding.full
-                color: Qt.alpha(Colours.palette.m3primary, networkItem.modelData.active ? 1 : 0)
+                color: Qt.alpha(Colours.paletteFor(Config.screen).m3primary, networkItem.modelData.active ? 1 : 0)
 
                 CircularIndicator {
                     anchors.fill: parent
@@ -155,7 +155,7 @@ ColumnLayout {
                 }
 
                 StateLayer {
-                    color: networkItem.modelData.active ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                    color: networkItem.modelData.active ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSurface
                     disabled: networkItem.loading || !Nmcli.wifiEnabled || !root.controlsEnabled
 
                     onClicked: {
@@ -187,7 +187,7 @@ ColumnLayout {
                     anchors.centerIn: parent
                     animate: true
                     text: networkItem.modelData.active ? "link_off" : "link"
-                    color: networkItem.modelData.active ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                    color: networkItem.modelData.active ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSurface
 
                     opacity: networkItem.loading ? 0 : 1
 
@@ -209,10 +209,10 @@ ColumnLayout {
         implicitHeight: rescanBtn.implicitHeight + Tokens.padding.small
 
         radius: Tokens.rounding.full
-        color: Colours.palette.m3primaryContainer
+        color: Colours.paletteFor(Config.screen).m3primaryContainer
 
         StateLayer {
-            color: Colours.palette.m3onPrimaryContainer
+            color: Colours.paletteFor(Config.screen).m3onPrimaryContainer
             disabled: Nmcli.scanning || !Nmcli.wifiEnabled || !root.controlsEnabled
             onClicked: Nmcli.rescanWifi()
         }
@@ -230,13 +230,13 @@ ColumnLayout {
                 Layout.topMargin: Math.round(fontInfo.pointSize * 0.0575)
                 animate: true
                 text: "wifi_find"
-                color: Colours.palette.m3onPrimaryContainer
+                color: Colours.paletteFor(Config.screen).m3onPrimaryContainer
             }
 
             StyledText {
                 Layout.topMargin: -Math.round(scanIcon.fontInfo.pointSize * 0.0575)
                 text: Tr.tr("Rescan networks")
-                color: Colours.palette.m3onPrimaryContainer
+                color: Colours.paletteFor(Config.screen).m3onPrimaryContainer
             }
 
             Behavior on opacity {
@@ -271,7 +271,7 @@ ColumnLayout {
         Layout.topMargin: visible ? Tokens.spacing.small : 0
         Layout.rightMargin: Tokens.padding.extraSmall
         text: Tr.trN("%n device available", "%n devices available", Nmcli.ethernetDevices.length)
-        color: Colours.palette.m3onSurfaceVariant
+        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
         font: Tokens.font.body.small
     }
 
@@ -317,7 +317,7 @@ ColumnLayout {
 
             MaterialIcon {
                 text: "cable"
-                color: ethernetItem.modelData.connected ? Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
+                color: ethernetItem.modelData.connected ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSurfaceVariant
             }
 
             StyledText {
@@ -327,7 +327,7 @@ ColumnLayout {
                 text: ethernetItem.modelData.iface || Tr.trCtx("Unknown", "unknown network interface")
                 elide: Text.ElideRight
                 font: Tokens.font.body.builders.medium.weight(ethernetItem.modelData.connected ? Font.Medium : Font.Normal).build()
-                color: ethernetItem.modelData.connected ? Colours.palette.m3primary : Colours.palette.m3onSurface
+                color: ethernetItem.modelData.connected ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSurface
             }
 
             StyledRect {
@@ -335,7 +335,7 @@ ColumnLayout {
                 implicitHeight: connectIcon.implicitHeight + Tokens.padding.extraSmall
 
                 radius: Tokens.rounding.full
-                color: Qt.alpha(Colours.palette.m3primary, ethernetItem.modelData.connected ? 1 : 0)
+                color: Qt.alpha(Colours.paletteFor(Config.screen).m3primary, ethernetItem.modelData.connected ? 1 : 0)
 
                 CircularIndicator {
                     anchors.fill: parent
@@ -343,7 +343,7 @@ ColumnLayout {
                 }
 
                 StateLayer {
-                    color: ethernetItem.modelData.connected ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                    color: ethernetItem.modelData.connected ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSurface
                     disabled: ethernetItem.loading || !root.ethernetControlAvailable
 
                     onClicked: {
@@ -361,7 +361,7 @@ ColumnLayout {
                     anchors.centerIn: parent
                     animate: true
                     text: ethernetItem.modelData.connected ? "link_off" : "link"
-                    color: ethernetItem.modelData.connected ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                    color: ethernetItem.modelData.connected ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSurface
 
                     opacity: ethernetItem.loading ? 0 : 1
 
@@ -385,7 +385,7 @@ ColumnLayout {
         Layout.fillWidth: true
         wrapMode: Text.WordWrap
         text: root.statusText
-        color: root.statusIsError ? Colours.palette.m3error : Colours.palette.m3onSurfaceVariant
+        color: root.statusIsError ? Colours.paletteFor(Config.screen).m3error : Colours.paletteFor(Config.screen).m3onSurfaceVariant
         font: Tokens.font.body.small
     }
 
@@ -394,8 +394,8 @@ ColumnLayout {
         Layout.preferredHeight: visible ? implicitHeight : 0
         Layout.fillWidth: true
         Layout.topMargin: visible ? Tokens.spacing.medium : 0
-        inactiveColour: Colours.palette.m3primaryContainer
-        inactiveOnColour: Colours.palette.m3onPrimaryContainer
+        inactiveColour: Colours.paletteFor(Config.screen).m3primaryContainer
+        inactiveOnColour: Colours.paletteFor(Config.screen).m3onPrimaryContainer
         verticalPadding: Tokens.padding.extraSmall
         text: Tr.tr("Open settings")
         icon: "settings"

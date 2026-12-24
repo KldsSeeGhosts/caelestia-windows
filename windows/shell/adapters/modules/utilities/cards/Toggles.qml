@@ -35,7 +35,7 @@ StyledRect {
     implicitHeight: layout.implicitHeight + Tokens.padding.extraLargeIncreased
 
     radius: Tokens.rounding.large
-    color: Colours.tPalette.m3surfaceContainer
+    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
 
     ColumnLayout {
         id: layout
@@ -114,7 +114,7 @@ StyledRect {
                     roleValue: "settings"
                     delegate: Toggle {
                         icon: "settings"
-                        inactiveOnColour: Colours.palette.m3onSurfaceVariant
+                        inactiveOnColour: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         isToggle: false
                         onClicked: {
                             // Upstream opens the staged Nexus settings window.
@@ -152,7 +152,7 @@ StyledRect {
     }
 
     component Toggle: IconButton {
-        inactiveColour: Colours.layer(Colours.palette.m3surfaceContainerHighest, 2)
+        inactiveColour: Colours.layer(Colours.paletteFor(Config.screen).m3surfaceContainerHighest, 2)
         fillWidth: true
         isToggle: true
         isRound: true

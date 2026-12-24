@@ -17,8 +17,8 @@ ProgressBar {
         Stopped
     }
 
-    property color fgColour: Colours.palette.m3primary
-    property color bgColour: Colours.palette.m3secondaryContainer
+    property color fgColour: Colours.paletteFor(Config.screen).m3primary
+    property color bgColour: Colours.paletteFor(Config.screen).m3secondaryContainer
 
     property bool wavy
     property bool wavePaused

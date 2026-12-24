@@ -23,7 +23,7 @@ StyledRect {
 
     implicitHeight: brief.implicitHeight + Tokens.padding.extraLarge * 2 + (showForecast ? forecast.implicitHeight + Tokens.spacing.largeIncreased - Tokens.padding.extraLarge + Tokens.padding.large : 0)
     radius: Tokens.rounding.extraExtraLarge
-    color: Colours.tPalette.m3surfaceContainer
+    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
 
     ColumnLayout {
         id: brief
@@ -37,7 +37,7 @@ StyledRect {
             Layout.alignment: Qt.AlignHCenter
             Layout.maximumWidth: root.width - Tokens.padding.large * 2
             text: Weather.city ? `${Weather.description} • ${Weather.city}` : Weather.description
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font: Tokens.font.body.large
             elide: Text.ElideRight
         }
@@ -49,13 +49,13 @@ StyledRect {
             StyledText {
                 objectName: "lock-weather-temp"
                 text: Weather.temp
-                color: Colours.palette.m3primary
+                color: Colours.paletteFor(Config.screen).m3primary
                 font: Tokens.font.headline.builders.large.scale(1.5).weight(Font.DemiBold).width(80).build()
             }
 
             MaterialIcon {
                 text: Weather.icon
-                color: Colours.palette.m3secondary
+                color: Colours.paletteFor(Config.screen).m3secondary
                 fontStyle: Tokens.font.headline.builders.large.scale(1.5).build()
             }
         }
@@ -64,7 +64,7 @@ StyledRect {
             Layout.alignment: Qt.AlignHCenter
             visible: root.showDetails && Weather.cc?.feelsLikeC !== undefined
             text: `Feels like ${Weather.feelsLike}`
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font: Tokens.font.body.large
         }
 
@@ -72,7 +72,7 @@ StyledRect {
             Layout.alignment: Qt.AlignHCenter
             visible: root.showDetails && root.today !== null
             text: root.today ? `High ${Weather.formatTemp(root.today.maxTempC)} • Low ${Weather.formatTemp(root.today.minTempC)}` : ""
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font: Tokens.font.body.medium
         }
     }
@@ -85,7 +85,7 @@ StyledRect {
         anchors.bottom: parent.bottom
         anchors.margins: Tokens.padding.large
         visible: root.showForecast
-        color: Colours.layer(Colours.palette.m3surfaceContainerHigh, 2)
+        color: Colours.layer(Colours.paletteFor(Config.screen).m3surfaceContainerHigh, 2)
         radius: Tokens.rounding.extraLargeIncreased
         implicitHeight: header.implicitHeight + hours.implicitHeight + Tokens.padding.largeIncreased * 2 + Tokens.spacing.medium
 
@@ -134,14 +134,14 @@ StyledRect {
                         Layout.alignment: Qt.AlignHCenter
                         implicitSize: hourTemp.implicitHeight + Tokens.padding.medium * 2
                         shape: MaterialShape.Cookie4Sided
-                        color: Qt.alpha(Colours.palette.m3primary, hour.index === 0 ? 1 : 0)
+                        color: Qt.alpha(Colours.paletteFor(Config.screen).m3primary, hour.index === 0 ? 1 : 0)
 
                         StyledText {
                             id: hourTemp
 
                             anchors.centerIn: parent
                             text: Weather.formatTemp(hour.cond?.tempC, true)
-                            color: hour.index === 0 ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+                            color: hour.index === 0 ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSurface
                             font: Tokens.font.title.medium
                         }
                     }
@@ -149,7 +149,7 @@ StyledRect {
                     MaterialIcon {
                         Layout.alignment: Qt.AlignHCenter
                         text: hour.cond?.icon ?? ""
-                        color: Colours.palette.m3secondary
+                        color: Colours.paletteFor(Config.screen).m3secondary
                         fontStyle: Tokens.font.icon.large
                     }
 
@@ -157,7 +157,7 @@ StyledRect {
                         Layout.alignment: Qt.AlignHCenter
                         visible: hour.cond?.precipChance !== undefined
                         text: Strings.percent(hour.cond?.precipChance ?? 0)
-                        color: Colours.palette.m3primary
+                        color: Colours.paletteFor(Config.screen).m3primary
                     }
 
                     StyledText {
@@ -171,7 +171,7 @@ StyledRect {
                                 return "";
                             return Tr.formatDateTime(new Date(String(stamp).replace("T", " ")), Units.twelveHourClock ? "ha" : "hh:00");
                         }
-                        color: Colours.palette.m3onSurfaceVariant
+                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         font: Tokens.font.body.medium
                     }
                 }

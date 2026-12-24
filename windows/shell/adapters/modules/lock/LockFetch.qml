@@ -39,7 +39,7 @@ StyledRect {
 
     implicitHeight: layout.implicitHeight + Tokens.padding.extraLarge * 2
     radius: Tokens.rounding.medium
-    color: Colours.tPalette.m3surfaceContainer
+    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
     clip: true
 
     ColumnLayout {
@@ -58,7 +58,7 @@ StyledRect {
             StyledRect {
                 implicitWidth: prompt.implicitWidth + Tokens.padding.medium * 2
                 implicitHeight: prompt.implicitHeight + Tokens.padding.small * 2
-                color: Colours.palette.m3primary
+                color: Colours.paletteFor(Config.screen).m3primary
                 radius: Tokens.rounding.medium
 
                 StyledText {
@@ -66,7 +66,7 @@ StyledRect {
 
                     anchors.centerIn: parent
                     text: ">"
-                    color: Colours.palette.m3onPrimary
+                    color: Colours.paletteFor(Config.screen).m3onPrimary
                     font: root.monoFont
                 }
             }
@@ -75,7 +75,7 @@ StyledRect {
                 Layout.fillWidth: true
                 text: "caelestiafetch.sh"
                 elide: Text.ElideRight
-                color: Colours.palette.m3onSurface
+                color: Colours.paletteFor(Config.screen).m3onSurface
                 font: root.monoFont
             }
 
@@ -116,7 +116,7 @@ StyledRect {
                         Layout.fillWidth: true
                         text: modelData
                         elide: Text.ElideRight
-                        color: Colours.palette.m3onSurface
+                        color: Colours.paletteFor(Config.screen).m3onSurface
                         font: root.monoFont
                     }
                 }
@@ -140,7 +140,7 @@ StyledRect {
                     implicitWidth: root.boxSize
                     implicitHeight: root.boxSize
                     radius: Tokens.rounding.medium
-                    color: Colours.palette[`term${index}`] ?? [Colours.palette.m3primary, Colours.palette.m3secondary, Colours.palette.m3tertiary, Colours.palette.m3error, Colours.palette.m3primaryContainer, Colours.palette.m3secondaryContainer, Colours.palette.m3tertiaryContainer, Colours.palette.m3onSurface][index]
+                    color: Colours.paletteFor(Config.screen)[`term${index}`] ?? [Colours.paletteFor(Config.screen).m3primary, Colours.paletteFor(Config.screen).m3secondary, Colours.paletteFor(Config.screen).m3tertiary, Colours.paletteFor(Config.screen).m3error, Colours.paletteFor(Config.screen).m3primaryContainer, Colours.paletteFor(Config.screen).m3secondaryContainer, Colours.paletteFor(Config.screen).m3tertiaryContainer, Colours.paletteFor(Config.screen).m3onSurface][index]
                 }
             }
         }

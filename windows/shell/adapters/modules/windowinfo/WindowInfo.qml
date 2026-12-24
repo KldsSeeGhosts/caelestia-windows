@@ -37,7 +37,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
 
-                color: Colours.tPalette.m3surfaceContainer
+                color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
                 radius: Tokens.rounding.large
                 clip: true
 
@@ -50,7 +50,7 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: buttons.implicitHeight
 
-                color: Colours.tPalette.m3surfaceContainer
+                color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
                 radius: Tokens.rounding.large
 
                 Buttons {

@@ -14,6 +14,7 @@ var rows = [
     {"page":0,"path":[],"trail":[],"section":"","label":"Dark from","description":"","keywords":[]},
     {"page":0,"path":[],"trail":[],"section":"","label":"Colour style","description":"","keywords":["Color scheme, palette, accent colour"]},
     {"page":0,"path":[],"trail":[],"section":"","label":"Tint backgrounds","description":"More wallpaper colour in backgrounds and containers","keywords":[]},
+    {"page":0,"path":[],"trail":[],"section":"","label":"Colours for each display","description":"","keywords":[],"key":"perDisplayColoursRow"},
     {"page":0,"path":[],"trail":[],"section":"","label":"Sync lock screen wallpaper","description":"Use a still image of your wallpaper on the Windows lock screen. Turning this off keeps the last image.","keywords":[]},
     {"page":0,"path":[],"trail":[],"section":"","label":"Use Caelestia lock screen","description":"","keywords":[]},
     {"page":0,"path":[],"trail":[],"section":"Wallpaper Engine","label":"Wallpaper Engine wallpapers","description":"Needs Wallpaper Engine installed and running. Turning this on resumes its wallpapers on all displays","keywords":[],"key":"wallpaperEngineToggle"},

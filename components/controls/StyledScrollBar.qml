@@ -62,7 +62,7 @@ ScrollBar {
             return 0;
         }
         radius: Tokens.rounding.full
-        color: Colours.palette.m3secondary
+        color: Colours.paletteFor(Config.screen).m3secondary
 
         MouseArea {
             id: mouse

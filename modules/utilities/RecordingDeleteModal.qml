@@ -46,7 +46,7 @@ Loader {
                 anchors.rightMargin: -parent.width * (1 - root.deformMatrix.m11) / 2 // Additional bit to account for deform
                 anchors.bottomMargin: -parent.height * 0.1 // Additional bit to account for overshoot
                 topLeftRadius: Tokens.rounding.extraLarge
-                color: Colours.palette.m3scrim
+                color: Colours.paletteFor(Config.screen).m3scrim
             }
 
             Shape {
@@ -67,11 +67,11 @@ Loader {
 
                         GradientStop {
                             position: 0
-                            color: Qt.alpha(Colours.palette.m3scrim, 0)
+                            color: Qt.alpha(Colours.paletteFor(root.Config.screen).m3scrim, 0)
                         }
                         GradientStop {
                             position: 1
-                            color: Colours.palette.m3scrim
+                            color: Colours.paletteFor(root.Config.screen).m3scrim
                         }
                     }
 
@@ -107,11 +107,11 @@ Loader {
 
                         GradientStop {
                             position: 0
-                            color: Qt.alpha(Colours.palette.m3scrim, 0)
+                            color: Qt.alpha(Colours.paletteFor(root.Config.screen).m3scrim, 0)
                         }
                         GradientStop {
                             position: 1
-                            color: Colours.palette.m3scrim
+                            color: Colours.paletteFor(root.Config.screen).m3scrim
                         }
                     }
 
@@ -141,7 +141,7 @@ Loader {
         StyledRect {
             anchors.centerIn: parent
             radius: Tokens.rounding.extraLarge
-            color: Colours.palette.m3surfaceContainerHigh
+            color: Colours.paletteFor(Config.screen).m3surfaceContainerHigh
 
             scale: 0
             Component.onCompleted: scale = Qt.binding(() => root.props.recordingConfirmDelete ? 1 : 0)
@@ -176,7 +176,7 @@ Loader {
                 StyledText {
                     Layout.fillWidth: true
                     text: Tr.tr("Recording '%1' will be permanently deleted.").arg(deleteConfirmation.path)
-                    color: Colours.palette.m3onSurfaceVariant
+                    color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                     font: Tokens.font.body.small
                     wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                 }

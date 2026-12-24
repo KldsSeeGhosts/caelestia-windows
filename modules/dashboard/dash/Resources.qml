@@ -43,13 +43,13 @@ Item {
         Resource {
             icon: "memory_alt"
             value: Memory.percentage
-            fgColour: Colours.palette.m3tertiary
+            fgColour: Colours.paletteFor(Config.screen).m3tertiary
         }
 
         Resource {
             icon: "hard_disk"
             value: Storage.percentage
-            fgColour: Colours.palette.m3secondary
+            fgColour: Colours.paletteFor(Config.screen).m3secondary
         }
     }
     component Resource: CircularProgress {

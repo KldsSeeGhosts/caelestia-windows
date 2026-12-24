@@ -45,7 +45,7 @@ PageBase {
                 anchors.margins: Tokens.padding.large
 
                 text: Tr.tr("Only saved networks in range appear here. Manage all profiles in Windows Settings.")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

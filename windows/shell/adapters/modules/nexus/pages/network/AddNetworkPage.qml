@@ -44,7 +44,7 @@ PageBase {
                 anchors.margins: Tokens.padding.large
 
                 text: Tr.tr("Connect to saved or open networks here. Only enter Wi-Fi passwords in Windows Settings.")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

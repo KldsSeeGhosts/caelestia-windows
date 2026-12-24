@@ -48,7 +48,7 @@ StyledRect {
     }
     implicitHeight: input.implicitHeight + Tokens.padding.small
 
-    color: Colours.tPalette.m3surfaceContainer
+    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
     radius: Tokens.rounding.full
 
     Behavior on implicitWidth {
@@ -115,7 +115,7 @@ StyledRect {
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: 1
                 text: "lock"
-                color: CaelestiaLock.failedAttempts > 0 && !root.verifying ? Colours.palette.m3error : Colours.palette.m3onSurfaceVariant
+                color: CaelestiaLock.failedAttempts > 0 && !root.verifying ? Colours.paletteFor(Config.screen).m3error : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 fontStyle: Tokens.font.icon.builders.medium.scale(root.centerScale).build()
                 opacity: root.verifying ? 0 : 1
 
@@ -160,7 +160,7 @@ StyledRect {
                     return "Enter your password";
                 }
                 animate: true
-                color: root.verifying ? Colours.palette.m3secondary : Colours.palette.m3outline
+                color: root.verifying ? Colours.paletteFor(Config.screen).m3secondary : Colours.paletteFor(Config.screen).m3outline
                 font: Tokens.font.body.builders.medium.scale(root.centerScale).width(110).build()
                 opacity: root.hasText ? 0 : 1
 
@@ -229,7 +229,7 @@ StyledRect {
 
             MaterialShape {
                 anchors.fill: parent
-                color: root.hasText ? Colours.palette.m3primary : Colours.layer(Colours.palette.m3surfaceContainerHigh, 2)
+                color: root.hasText ? Colours.paletteFor(Config.screen).m3primary : Colours.layer(Colours.paletteFor(Config.screen).m3surfaceContainerHigh, 2)
                 shape: root.hasText ? MaterialShape.Arrow : MaterialShape.Circle
                 scale: !root.hasText ? 1 : mouse.pressed ? 0.6 : mouse.containsMouse ? 0.8 : 0.7
                 rotation: 90
@@ -260,7 +260,7 @@ StyledRect {
 
                 anchors.centerIn: parent
                 text: "arrow_forward"
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 fontStyle: Tokens.font.icon.builders.medium.scale(root.centerScale * 1.2).build()
                 opacity: root.hasText ? 0 : 1
 
@@ -357,7 +357,7 @@ StyledRect {
             anchors.centerIn: parent
             implicitSize: charList.implicitHeight * 1.5
             shape: root.shapeQueue[char.index % root.shapeQueue.length] ?? MaterialShape.Circle
-            color: Colours.palette.m3onSurface
+            color: Colours.paletteFor(Config.screen).m3onSurface
         }
 
         // The software scene graph cannot draw Material shapes; keep a dot.
@@ -367,7 +367,7 @@ StyledRect {
             implicitWidth: charList.implicitHeight * 2 / 3
             implicitHeight: implicitWidth
             radius: implicitWidth / 2
-            color: Colours.palette.m3onSurface
+            color: Colours.paletteFor(Config.screen).m3onSurface
         }
     }
 }

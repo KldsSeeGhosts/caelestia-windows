@@ -61,7 +61,7 @@ PageBase {
                 visible: parent.shown
 
                 text: root.controlsReason
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

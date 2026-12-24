@@ -54,7 +54,9 @@ to every display. There is no automatic retry or rollback of engine selections.
 
 ## Dynamic colours
 
-There is one shell-wide colour scheme, not one per display; per-display colours are planned separately. Applying a local
+The shell has one colour scheme, made from one display's wallpaper; see
+[Colours for each display](#colours-for-each-display) to give every display its
+own. Applying a local
 wallpaper updates dynamic colours without a shell reload, including a pick for
 just one display. Existing profiles also follow wallpaper changes made in Windows.
 At startup or when the selected display disconnects, the shell falls back to
@@ -90,6 +92,23 @@ colours. It is `windows.colours.style` in `shell.json`.
 Both styles are written to the saved palette, so switching style repaints at
 once without regenerating. Palettes saved before this change gain Faithful
 colours the next time the scheme list is read.
+
+## Colours for each display
+
+**Colours for each display** under **Wallpaper & style**
+(`windows.colours.perDisplay`, off by default) gives each display's bar, frame,
+panels and popouts the colours of the wallpaper on that display. The display
+that supplies the shell colour scheme, and any display showing the same image,
+keep the shell colours; each other display gets a palette made from its own
+wallpaper or Wallpaper Engine project preview. Every display keeps the shell
+scheme's light or dark mode, and the colour style applies to all of them.
+
+These palettes are made like a picker preview, so nothing extra is saved, and
+a display keeps its previous colours until its new palette is ready. A picker
+preview for one display recolours only that display. Colours exported to
+other apps (`theme-tokens.json`) and tiling window borders stay on the shell
+scheme. The setting needs the wallpaper (dynamic) scheme; named schemes have
+one palette.
 
 ## Light, dark and auto
 
@@ -132,3 +151,9 @@ On the owner's desktop, check:
   Launcher highlights preview colours without saving them. Fixed schemes stay
   fixed. Reconnect, handback and launcher preview do not overwrite unrelated
   display choices.
+- With **Colours for each display** on and a different image on each display,
+  each display's bar, frame and open panels take its own wallpaper's colours,
+  and the display that supplies the shell scheme keeps them. Changing one
+  display's wallpaper recolours only that display. Light, Dark and Auto change
+  every display together. A picker preview for one display recolours only it.
+  Turning the setting off returns every display to the shell colours.

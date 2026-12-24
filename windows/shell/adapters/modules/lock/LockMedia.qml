@@ -35,7 +35,7 @@ StyledRect {
 
     implicitHeight: layout.implicitHeight + Tokens.padding.extraLarge * 2
     radius: Tokens.rounding.extraLarge
-    color: Colours.tPalette.m3surfaceContainer
+    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
 
     // Position updates only while the lock is up and the track is playing.
     Timer {
@@ -68,7 +68,7 @@ StyledRect {
 
             StyledRect {
                 anchors.fill: parent
-                color: Colours.palette.m3surface
+                color: Colours.paletteFor(Config.screen).m3surface
                 opacity: 0.7
             }
 
@@ -93,7 +93,7 @@ StyledRect {
             objectName: "lock-media-title"
             Layout.fillWidth: true
             text: root.player?.trackTitle || "Unknown track"
-            color: Colours.palette.m3primary
+            color: Colours.paletteFor(Config.screen).m3primary
             horizontalAlignment: Text.AlignHCenter
             font: Tokens.font.title.medium
             elide: Text.ElideRight
@@ -103,7 +103,7 @@ StyledRect {
             objectName: "lock-media-artist"
             Layout.fillWidth: true
             text: root.player?.trackArtist || "Unknown artist"
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             horizontalAlignment: Text.AlignHCenter
             font: Tokens.font.body.small
             elide: Text.ElideRight
@@ -117,7 +117,7 @@ StyledRect {
 
             StyledText {
                 text: root.formatTime(root.player?.position)
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
             }
 
@@ -128,7 +128,7 @@ StyledRect {
                 Layout.fillWidth: true
                 implicitHeight: Tokens.padding.small
                 radius: Tokens.rounding.full
-                color: Qt.alpha(Colours.palette.m3onSurface, 0.15)
+                color: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, 0.15)
 
                 StyledRect {
                     anchors.left: parent.left
@@ -136,7 +136,7 @@ StyledRect {
                     anchors.bottom: parent.bottom
                     width: Math.max(parent.height, parent.width * root.progress)
                     radius: Tokens.rounding.full
-                    color: Colours.palette.m3primary
+                    color: Colours.paletteFor(Config.screen).m3primary
 
                     Behavior on width {
                         Anim {
@@ -148,7 +148,7 @@ StyledRect {
 
             StyledText {
                 text: root.formatTime(root.player?.length)
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
             }
         }

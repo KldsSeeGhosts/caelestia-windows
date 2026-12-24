@@ -141,7 +141,7 @@ Column {
             implicitWidth: child.implicitWidth + Tokens.padding.medium * 2
             implicitHeight: child.implicitHeight + Tokens.padding.large
 
-            color: Colours.palette.m3error
+            color: Colours.paletteFor(Config.screen).m3error
             radius: Tokens.rounding.large
 
             Column {
@@ -158,14 +158,14 @@ Column {
                         anchors.verticalCenterOffset: -font.pointSize / 10
 
                         text: "warning"
-                        color: Colours.palette.m3onError
+                        color: Colours.paletteFor(Config.screen).m3onError
                     }
 
                     StyledText {
                         anchors.verticalCenter: parent.verticalCenter
                         // TRANSLATORS: charger or thermal warning: the battery cannot draw full power
                         text: Tr.tr("Performance degraded")
-                        color: Colours.palette.m3onError
+                        color: Colours.paletteFor(Config.screen).m3onError
                         font: Tokens.font.title.small
                     }
 
@@ -174,7 +174,7 @@ Column {
                         anchors.verticalCenterOffset: -font.pointSize / 10
 
                         text: "warning"
-                        color: Colours.palette.m3onError
+                        color: Colours.paletteFor(Config.screen).m3onError
                     }
                 }
 
@@ -182,7 +182,7 @@ Column {
                     anchors.horizontalCenter: parent.horizontalCenter
 
                     text: root.perfDegradationToString(PowerProfiles.degradationReason)
-                    color: Colours.palette.m3onError
+                    color: Colours.paletteFor(Config.screen).m3onError
                 }
             }
         }
@@ -211,13 +211,13 @@ Column {
         implicitWidth: saver.implicitHeight + balance.implicitHeight + perf.implicitHeight + Tokens.padding.medium * 2 + Tokens.spacing.largeIncreased * 2
         implicitHeight: Math.max(saver.implicitHeight, balance.implicitHeight, perf.implicitHeight) + Tokens.padding.small
 
-        color: Colours.tPalette.m3surfaceContainer
+        color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
         radius: Tokens.rounding.full
 
         StyledRect {
             id: indicator
 
-            color: Colours.palette.m3primary
+            color: Colours.paletteFor(Config.screen).m3primary
             radius: Tokens.rounding.full
             state: profiles.current
 
@@ -304,7 +304,7 @@ Column {
         StateLayer {
             radius: Tokens.rounding.full
             disabled: !root.profileControlsEnabled || !root.profileWritesEnabled || !parent.available
-            color: profiles.current === parent.icon ? Colours.palette.m3onPrimary : Colours.palette.m3onSurface
+            color: profiles.current === parent.icon ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSurface
             onClicked: {
                 if (root.profileWritesEnabled && parent.available)
                     root.selectProfile(parent.profile);
@@ -318,7 +318,7 @@ Column {
 
             text: parent.icon
             fontStyle: Tokens.font.icon.large
-            color: profiles.current === text ? Colours.palette.m3onPrimary : Colours.palette.m3onSurfaceVariant
+            color: profiles.current === text ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSurfaceVariant
             fill: profiles.current === text ? 1 : 0
 
             Behavior on fill {

@@ -33,7 +33,7 @@ Column {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         text: Tr.tr("Use Add wallpaper… to copy an image into %1, or copy PNG, JPEG, BMP or WebP images there yourself.").arg(root.folderLabel)
-        color: Colours.palette.m3onSurfaceVariant
+        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
         font: Tokens.font.body.medium
     }
 }

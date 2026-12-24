@@ -153,7 +153,7 @@ StyledRect {
     implicitHeight: groupIds.length ? Math.min(groupIds.length, rows) * rowSize + padding * 2 : 0
     visible: implicitHeight > 0
     radius: Tokens.rounding.full
-    color: Services.Colours.palette.m3surfaceContainer
+    color: Services.Colours.paletteFor(Config.screen).m3surfaceContainer
     clip: true
 
     ListView {
@@ -177,7 +177,7 @@ StyledRect {
             width: apps.width
             height: root.rowSize
             radius: Tokens.rounding.full
-            color: Services.Colours.palette.m3secondaryContainer
+            color: Services.Colours.paletteFor(Config.screen).m3secondaryContainer
             visible: opacity > 0
             opacity: root.focusedIndex >= 0 ? 1 : 0
             y: Math.max(0, root.focusedIndex) * root.rowSize - apps.contentY
@@ -216,7 +216,7 @@ StyledRect {
                 anchors.centerIn: parent
                 text: "apps"
                 visible: root.iconPlaceholderVisible(appIcon.status)
-                color: Services.Colours.palette.m3onSurfaceVariant
+                color: Services.Colours.paletteFor(Config.screen).m3onSurfaceVariant
             }
 
             MaterialIcon {
@@ -229,7 +229,7 @@ StyledRect {
                     || Services.Hypr.activeToplevel?.lastIpcObject?.elevated === true)
                     && (app.group?.windowIds ?? []).indexOf(Services.Hypr.activeToplevel?.address ?? "") >= 0
                 text: "admin_panel_settings"
-                color: Services.Colours.palette.m3error
+                color: Services.Colours.paletteFor(Config.screen).m3error
                 font.pixelSize: Math.round(root.rowSize * 0.32)
             }
 

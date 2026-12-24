@@ -33,14 +33,14 @@ ColumnLayout {
         }
 
         StyledRect {
-            color: Colours.palette.m3primary
+            color: Colours.paletteFor(Config.screen).m3primary
             radius: Tokens.rounding.medium
 
             implicitWidth: moveToWsIcon.implicitWidth + Tokens.padding.small
             implicitHeight: moveToWsIcon.implicitHeight + Tokens.padding.extraSmall
 
             StateLayer {
-                color: Colours.palette.m3onPrimary
+                color: Colours.paletteFor(Config.screen).m3onPrimary
                 onClicked: root.moveToWsExpanded = !root.moveToWsExpanded
             }
 
@@ -51,7 +51,7 @@ ColumnLayout {
 
                 animate: true
                 text: root.moveToWsExpanded ? "expand_more" : "keyboard_arrow_right"
-                color: Colours.palette.m3onPrimary
+                color: Colours.paletteFor(Config.screen).m3onPrimary
                 fontStyle: Tokens.font.icon.large
             }
         }
@@ -103,8 +103,8 @@ ColumnLayout {
                     Hypr.dispatch(Hypr.usingLua ? `hl.dsp.window.move({ window = "address:0x${root.client?.address}", workspace = "${wsId}", follow = true })` : `movetoworkspace ${wsId},address:0x${root.client?.address}`);
                 }
 
-                color: isCurrent ? Colours.tPalette.m3surfaceContainerHighest : Colours.palette.m3tertiaryContainer
-                textColor: isCurrent ? Colours.palette.m3onSurface : Colours.palette.m3onTertiaryContainer
+                color: isCurrent ? Colours.tPaletteFor(Config.screen).m3surfaceContainerHighest : Colours.paletteFor(Config.screen).m3tertiaryContainer
+                textColor: isCurrent ? Colours.paletteFor(Config.screen).m3onSurface : Colours.paletteFor(Config.screen).m3onTertiaryContainer
                 text: wsId
                 disabled: isCurrent || !root.moveWorkspaceAvailable
             }
@@ -121,8 +121,8 @@ ColumnLayout {
 
         WButton {
             objectName: "windowInfoFloatTileButton"
-            color: Colours.palette.m3secondaryContainer
-            textColor: Colours.palette.m3onSecondaryContainer
+            color: Colours.paletteFor(Config.screen).m3secondaryContainer
+            textColor: Colours.paletteFor(Config.screen).m3onSecondaryContainer
             text: root.client?.lastIpcObject?.floating ? Tr.tr("Tile") : Tr.tr("Float")
             disabled: !Hypr.dispatchEnabled || !Hypr.tilingActive
             onClicked: Hypr.dispatch(Hypr.usingLua ? `hl.dsp.window.float({ window = "address:0x${root.client?.address}" })` : `togglefloating address:0x${root.client?.address}`)
@@ -137,8 +137,8 @@ ColumnLayout {
 
             sourceComponent: WButton {
                 objectName: "windowInfoPinButton"
-                color: Colours.palette.m3secondaryContainer
-                textColor: Colours.palette.m3onSecondaryContainer
+                color: Colours.paletteFor(Config.screen).m3secondaryContainer
+                textColor: Colours.paletteFor(Config.screen).m3onSecondaryContainer
                 text: root.client?.lastIpcObject?.pinned ? Tr.tr("Unpin") : Tr.tr("Pin")
                 disabled: !Hypr.dispatchEnabled || !Hypr.pinSupported
                 onClicked: Hypr.dispatch(Hypr.usingLua ? `hl.dsp.window.pin({ window = "address:0x${root.client?.address}" })` : `pin address:0x${root.client?.address}`)
@@ -147,8 +147,8 @@ ColumnLayout {
 
         WButton {
             objectName: "windowInfoKillButton"
-            color: Colours.palette.m3errorContainer
-            textColor: Colours.palette.m3onErrorContainer
+            color: Colours.paletteFor(Config.screen).m3errorContainer
+            textColor: Colours.paletteFor(Config.screen).m3onErrorContainer
             text: Tr.tr("Kill")
             disabled: !Hypr.dispatchEnabled
             onClicked: Hypr.dispatch(Hypr.usingLua ? `hl.dsp.window.kill({ window = "address:0x${root.client?.address}" })` : `killwindow address:0x${root.client?.address}`)
@@ -156,7 +156,7 @@ ColumnLayout {
     }
 
     component WButton: StyledRect {
-        property color textColor: Colours.palette.m3onSurface
+        property color textColor: Colours.paletteFor(Config.screen).m3onSurface
         property alias disabled: stateLayer.disabled
         property alias text: label.text
 

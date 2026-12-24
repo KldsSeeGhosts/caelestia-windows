@@ -34,7 +34,7 @@ Item {
     signal spendToggled()
     signal controlFocused(Item control)
 
-    readonly property color muted: Colours.palette.m3onSurfaceVariant
+    readonly property color muted: Colours.paletteFor(Config.screen).m3onSurfaceVariant
     readonly property string summaryTooltip: {
         const cols = summary?.columns ?? [];
         if (cols.length === 0)
@@ -99,7 +99,7 @@ Item {
                 radius: Tokens.rounding.small
                 color: "transparent"
                 border.width: heading.activeFocus ? 2 : 0
-                border.color: Colours.palette.m3primary
+                border.color: Colours.paletteFor(Config.screen).m3primary
             }
 
             RowLayout {
@@ -119,7 +119,7 @@ Item {
                     altSource: root.logoAlt
                     fallback: root.label
                     family: root.family
-                    textColour: Colours.palette.m3onSurface
+                    textColour: Colours.paletteFor(Config.screen).m3onSurface
                 }
 
                 StyledText {
@@ -130,7 +130,7 @@ Item {
                     Layout.alignment: Qt.AlignVCenter
                     text: root.label
                     elide: Text.ElideRight
-                    color: Colours.palette.m3onSurface
+                    color: Colours.paletteFor(Config.screen).m3onSurface
                     font.family: root.family
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
@@ -170,10 +170,10 @@ Item {
             background: Rectangle {
                 radius: height / 2
                 color: root.spendOpen
-                    ? Qt.alpha(Colours.palette.m3primary, Colours.light ? 0.12 : 0.16)
-                    : Qt.alpha(Colours.palette.m3onSurface, spendButton.down ? 0.10 : spendButton.hovered ? 0.07 : 0)
+                    ? Qt.alpha(Colours.paletteFor(Config.screen).m3primary, Colours.light ? 0.12 : 0.16)
+                    : Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, spendButton.down ? 0.10 : spendButton.hovered ? 0.07 : 0)
                 border.width: spendButton.visualFocus ? 2 : 0
-                border.color: Colours.palette.m3primary
+                border.color: Colours.paletteFor(Config.screen).m3primary
             }
 
             contentItem: Row {
@@ -183,7 +183,7 @@ Item {
                     objectName: "quotaSpendToggleLabel"
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("Spend")
-                    color: root.spendOpen ? Colours.palette.m3primary : root.muted
+                    color: root.spendOpen ? Colours.paletteFor(Config.screen).m3primary : root.muted
                     font.family: root.family
                     font.pixelSize: 12
                     font.weight: Font.Medium
@@ -193,7 +193,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     text: "chevron_right"
                     rotation: root.spendOpen ? 90 : 0
-                    color: root.spendOpen ? Colours.palette.m3primary : root.muted
+                    color: root.spendOpen ? Colours.paletteFor(Config.screen).m3primary : root.muted
                     fontStyle: Tokens.font.icon.builders.small.scale(0.8).build()
                     Accessible.ignored: true
                     Behavior on rotation {

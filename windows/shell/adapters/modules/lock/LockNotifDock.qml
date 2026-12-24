@@ -31,7 +31,7 @@ StyledRect {
     readonly property int count: Notifs.notClosed.length
 
     radius: Tokens.rounding.medium
-    color: Colours.tPalette.m3surfaceContainer
+    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
 
     ColumnLayout {
         anchors.fill: parent
@@ -42,7 +42,7 @@ StyledRect {
             objectName: "lock-notif-header"
             Layout.fillWidth: true
             text: root.count > 0 ? (root.count === 1 ? "1 notification" : `${root.count} notifications`) : "Notifications"
-            color: Colours.palette.m3outline
+            color: Colours.paletteFor(Config.screen).m3outline
             font: Tokens.font.mono.builders.small.weight(Font.Medium).build()
             elide: Text.ElideRight
         }
@@ -70,7 +70,7 @@ StyledRect {
                     sourceSize.width: body.width * 0.8
                     layer.enabled: true
                     layer.effect: Colouriser {
-                        colorizationColor: Colours.palette.m3outlineVariant
+                        colorizationColor: Colours.paletteFor(Config.screen).m3outlineVariant
                         brightness: 1
                     }
                 }
@@ -78,7 +78,7 @@ StyledRect {
                 StyledText {
                     Layout.alignment: Qt.AlignHCenter
                     text: root.hidden ? "Unlock for notifications" : "No notifications"
-                    color: Colours.palette.m3outlineVariant
+                    color: Colours.paletteFor(Config.screen).m3outlineVariant
                     font: Tokens.font.mono.builders.large.weight(Font.Medium).build()
                 }
             }
@@ -131,14 +131,14 @@ StyledRect {
         readonly property bool critical: urgency === NotificationUrgency.Critical
         readonly property bool low: urgency === NotificationUrgency.Low
         readonly property int previewNum: Math.max(1, Config.notifs.groupPreviewNum)
-        readonly property color onIconColour: critical ? Colours.palette.m3onError : low ? Colours.palette.m3onSurface : Colours.palette.m3onSecondaryContainer
+        readonly property color onIconColour: critical ? Colours.paletteFor(Config.screen).m3onError : low ? Colours.paletteFor(Config.screen).m3onSurface : Colours.paletteFor(Config.screen).m3onSecondaryContainer
         property bool expanded
 
         width: ListView.view?.width ?? 0
         implicitHeight: content.implicitHeight + Tokens.padding.medium * 2
         clip: true
         radius: Tokens.rounding.large
-        color: critical ? Colours.palette.m3secondaryContainer : Colours.layer(Colours.palette.m3surfaceContainerHigh, 2)
+        color: critical ? Colours.paletteFor(Config.screen).m3secondaryContainer : Colours.layer(Colours.paletteFor(Config.screen).m3surfaceContainerHigh, 2)
 
         RowLayout {
             id: content
@@ -156,7 +156,7 @@ StyledRect {
 
                 StyledRect {
                     anchors.fill: parent
-                    color: group.critical ? Colours.palette.m3error : group.low ? Colours.layer(Colours.palette.m3surfaceContainerHighest, 3) : Colours.palette.m3secondaryContainer
+                    color: group.critical ? Colours.paletteFor(Config.screen).m3error : group.low ? Colours.layer(Colours.paletteFor(Config.screen).m3surfaceContainerHighest, 3) : Colours.paletteFor(Config.screen).m3secondaryContainer
                     radius: Tokens.rounding.full
 
                     ColouredIcon {
@@ -199,7 +199,7 @@ StyledRect {
                     visible: group.props.img.length > 0 && group.props.icon.length > 0
                     implicitWidth: Tokens.sizes.notifs.badge
                     implicitHeight: Tokens.sizes.notifs.badge
-                    color: group.critical ? Colours.palette.m3error : group.low ? Colours.palette.m3surfaceContainerHighest : Colours.palette.m3secondaryContainer
+                    color: group.critical ? Colours.paletteFor(Config.screen).m3error : group.low ? Colours.paletteFor(Config.screen).m3surfaceContainerHighest : Colours.paletteFor(Config.screen).m3secondaryContainer
                     radius: Tokens.rounding.full
 
                     ColouredIcon {
@@ -224,14 +224,14 @@ StyledRect {
                     StyledText {
                         Layout.fillWidth: true
                         text: group.modelData
-                        color: Colours.palette.m3onSurfaceVariant
+                        color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                         font: Tokens.font.body.small
                         elide: Text.ElideRight
                     }
 
                     StyledText {
                         text: group.notifs[0]?.timeStr ?? ""
-                        color: Colours.palette.m3outline
+                        color: Colours.paletteFor(Config.screen).m3outline
                         font: Tokens.font.body.small
                     }
 
@@ -240,11 +240,11 @@ StyledRect {
                         visible: group.notifs.length > group.previewNum
                         implicitWidth: expandRow.implicitWidth + Tokens.padding.large
                         implicitHeight: groupCount.implicitHeight + Tokens.padding.extraSmall
-                        color: group.critical ? Colours.palette.m3error : Colours.layer(Colours.palette.m3surfaceContainerHighest, 2)
+                        color: group.critical ? Colours.paletteFor(Config.screen).m3error : Colours.layer(Colours.paletteFor(Config.screen).m3surfaceContainerHighest, 2)
                         radius: Tokens.rounding.full
 
                         StateLayer {
-                            color: group.critical ? Colours.palette.m3onError : Colours.palette.m3onSurface
+                            color: group.critical ? Colours.paletteFor(Config.screen).m3onError : Colours.paletteFor(Config.screen).m3onSurface
                             onClicked: group.expanded = !group.expanded
                         }
 
@@ -258,13 +258,13 @@ StyledRect {
                                 id: groupCount
 
                                 text: group.notifs.length
-                                color: group.critical ? Colours.palette.m3onError : Colours.palette.m3onSurface
+                                color: group.critical ? Colours.paletteFor(Config.screen).m3onError : Colours.paletteFor(Config.screen).m3onSurface
                                 font: Tokens.font.body.small
                             }
 
                             MaterialIcon {
                                 text: group.expanded ? "expand_less" : "expand_more"
-                                color: group.critical ? Colours.palette.m3onError : Colours.palette.m3onSurface
+                                color: group.critical ? Colours.paletteFor(Config.screen).m3onError : Colours.paletteFor(Config.screen).m3onSurface
                             }
                         }
                     }
@@ -297,9 +297,9 @@ StyledRect {
             const body = plain(modelData?.body);
             if (!body)
                 return summary;
-            return `${summary} <font color="${Colours.palette.m3outline}">${body}</font>`;
+            return `${summary} <font color="${Colours.paletteFor(Config.screen).m3outline}">${body}</font>`;
         }
-        color: Colours.palette.m3onSurface
+        color: Colours.paletteFor(Config.screen).m3onSurface
         font: Tokens.font.body.small
 
         // Keep the record alive while it is shown, as the reference does.

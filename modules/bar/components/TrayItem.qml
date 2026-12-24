@@ -57,7 +57,7 @@ MouseArea {
 
         anchors.fill: parent
         source: Icons.getTrayIcon(root.modelData.id, root.modelData.icon)
-        colour: Colours.palette.m3secondary
+        colour: Colours.paletteFor(Config.screen).m3secondary
         layer.enabled: Config.bar.tray.recolour
     }
 }

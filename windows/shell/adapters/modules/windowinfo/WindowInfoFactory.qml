@@ -93,7 +93,7 @@ Singleton {
             }
 
             title: Tr.tr("Window info")
-            color: Colours.tPalette.m3surface
+            color: Colours.tPaletteFor(contentItem.Config.screen).m3surface
             surfaceFormat.opaque: false
 
             // The content is created only after FloatingWindow has a screen.

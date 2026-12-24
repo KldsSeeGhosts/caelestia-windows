@@ -11,9 +11,9 @@ import qs.utils
 StyledRect {
     id: root
 
-    readonly property color accent: Colours.palette.m3tertiary
+    readonly property color accent: Colours.paletteFor(Config.screen).m3tertiary
 
-    color: Colours.tPalette.m3surfaceContainer
+    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
     radius: Tokens.rounding.medium
 
     implicitWidth: layout.implicitWidth + Tokens.padding.extraLargeIncreased * 2
@@ -78,7 +78,7 @@ StyledRect {
                     Layout.alignment: Qt.AlignHCenter
                     text: Tr.trCtx("Used", "memory used")
                     font: Tokens.font.body.small
-                    color: Colours.palette.m3onSurfaceVariant
+                    color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 }
             }
         }

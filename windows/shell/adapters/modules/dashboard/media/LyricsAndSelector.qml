@@ -115,7 +115,7 @@ Item {
                 objectName: "mediaSessionCount"
                 visible: root.players.length > 1
                 text: `${root.activeIndex + 1} / ${root.players.length}`
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.label.medium
             }
 
@@ -163,7 +163,7 @@ Item {
                     Layout.preferredHeight: 0
                     clip: true
                     textFormat: TextEdit.PlainText
-                    color: Colours.palette.m3onSurface
+                    color: Colours.paletteFor(Config.screen).m3onSurface
                     font: Tokens.font.body.medium
                     selectByMouse: true
                     Accessible.name: Tr.tr("Timed lyrics")
@@ -216,7 +216,7 @@ Item {
                 maximumLineCount: 3
                 elide: Text.ElideRight
                 font: Tokens.font.body.medium
-                color: ListView.isCurrentItem ? Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
+                color: ListView.isCurrentItem ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSurfaceVariant
             }
         }
 
@@ -388,13 +388,13 @@ Item {
 
         MaterialIcon {
             text: row.icon
-            color: row.highlight ? Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
+            color: row.highlight ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSurfaceVariant
             fontStyle: Tokens.font.icon.small
         }
 
         StyledText {
             text: row.label
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font: Tokens.font.label.medium
         }
 
@@ -402,7 +402,7 @@ Item {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignRight
             text: row.value
-            color: row.highlight ? Colours.palette.m3primary : Colours.palette.m3onSurface
+            color: row.highlight ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSurface
             font: Tokens.font.body.medium
             elide: Text.ElideRight
             maximumLineCount: 1

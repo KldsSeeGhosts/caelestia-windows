@@ -94,14 +94,14 @@ ConnectedRect {
         contentItem: StyledText {
             text: button.text
             font: button.font
-            color: button.down ? Colours.palette.m3onSurface : Colours.palette.m3primary
+            color: button.down ? Colours.paletteFor(Config.screen).m3onSurface : Colours.paletteFor(Config.screen).m3primary
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
             radius: Tokens.rounding.medium
-            color: button.hovered || button.down ? Colours.palette.m3secondaryContainer : Colours.palette.m3surface
-            border.color: Colours.palette.m3primary
+            color: button.hovered || button.down ? Colours.paletteFor(Config.screen).m3secondaryContainer : Colours.paletteFor(Config.screen).m3surface
+            border.color: Colours.paletteFor(Config.screen).m3primary
             border.width: button.visualFocus ? 2 : 0
         }
     }
@@ -117,12 +117,12 @@ ConnectedRect {
             Layout.fillWidth: true
             text: root.label
             font: Tokens.font.body.medium
-            color: Colours.palette.m3onSurface
+            color: Colours.paletteFor(Config.screen).m3onSurface
         }
         StyledText {
             Layout.fillWidth: true
             font: Tokens.font.body.small
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             wrapMode: Text.WordWrap
             text: root.including ? Tr.tr("Interactive tiling needs at least one included app.")
                                  : Tr.tr("Exclusions and floating rules override inclusions.")
@@ -170,7 +170,7 @@ ConnectedRect {
             text: root.writable ? Tr.tr("Custom entries in shell.json: %1").arg(root.customCount)
                                 : Tr.tr("Repair this rule list in shell.json before editing.")
             wrapMode: Text.WordWrap
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             font: Tokens.font.body.small
         }
         RowLayout {
@@ -187,8 +187,8 @@ ConnectedRect {
                 implicitHeight: 36
                 padding: Tokens.padding.small
                 font: Tokens.font.body.small
-                color: Colours.palette.m3onSurface
-                placeholderTextColor: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurface
+                placeholderTextColor: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 placeholderText: Tr.tr("App ID or exe:notepad.exe")
                 Accessible.name: root.label + " " + placeholderText
                 Accessible.description: error.visible ? error.text : ""
@@ -196,8 +196,8 @@ ConnectedRect {
                 Keys.onEscapePressed: root.resetDraft()
                 background: Rectangle {
                     radius: Tokens.rounding.small
-                    color: Colours.palette.m3surface
-                    border.color: field.activeFocus ? Colours.palette.m3primary : Colours.palette.m3outline
+                    color: Colours.paletteFor(Config.screen).m3surface
+                    border.color: field.activeFocus ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3outline
                     border.width: field.activeFocus ? 2 : 1
                 }
             }
@@ -224,7 +224,7 @@ ConnectedRect {
             text: root.duplicate ? Tr.tr("This rule already exists.")
                                  : Tr.tr("Enter one app ID or exe:filename without paths or wildcards.")
             wrapMode: Text.WordWrap
-            color: Colours.palette.m3error
+            color: Colours.paletteFor(Config.screen).m3error
             font: Tokens.font.body.small
         }
     }

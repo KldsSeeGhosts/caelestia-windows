@@ -67,10 +67,10 @@ Item {
 
             color: {
                 if (text.includes("error: ") || text.includes("warning: "))
-                    return Colours.palette.m3error;
+                    return Colours.paletteFor(Config.screen).m3error;
                 if (!root.math)
-                    return Colours.palette.m3onSurfaceVariant;
-                return Colours.palette.m3onSurface;
+                    return Colours.paletteFor(Config.screen).m3onSurfaceVariant;
+                return Colours.paletteFor(Config.screen).m3onSurface;
             }
 
             text: root.math.length > 0 ? (WindowsCalculator.result ? Tr.trMarked(WindowsCalculator.result) : Tr.tr("Calculating...")) : Tr.tr("Type an expression to calculate")
@@ -81,7 +81,7 @@ Item {
         }
 
         StyledRect {
-            color: Colours.palette.m3tertiary
+            color: Colours.paletteFor(Config.screen).m3tertiary
             radius: Tokens.rounding.large
             clip: true
 
@@ -98,7 +98,7 @@ Item {
                     root.list.screenState.launcher = false;
                 }
 
-                color: Colours.palette.m3onTertiary
+                color: Colours.paletteFor(Config.screen).m3onTertiary
             }
 
             StyledText {
@@ -109,7 +109,7 @@ Item {
                 anchors.rightMargin: Tokens.spacing.small
 
                 text: Tr.tr("Open in calculator")
-                color: Colours.palette.m3onTertiary
+                color: Colours.paletteFor(Config.screen).m3onTertiary
                 font: Tokens.font.label.medium
 
                 opacity: stateLayer.containsMouse ? 1 : 0
@@ -129,7 +129,7 @@ Item {
                 anchors.rightMargin: Tokens.padding.medium
 
                 text: "open_in_new"
-                color: Colours.palette.m3onTertiary
+                color: Colours.paletteFor(Config.screen).m3onTertiary
                 fontStyle: Tokens.font.icon.large
             }
 

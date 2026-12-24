@@ -103,7 +103,7 @@ Item {
         anchors.rightMargin: Tokens.padding.extraLargeIncreased * 2
         visible: root.previewElevated
         radius: Tokens.rounding.full
-        color: Services.Colours.palette.m3errorContainer
+        color: Services.Colours.paletteFor(Config.screen).m3errorContainer
         implicitWidth: adminLabel.implicitWidth + Tokens.padding.small * 2
         implicitHeight: adminLabel.implicitHeight + Tokens.padding.extraSmall
 
@@ -111,7 +111,7 @@ Item {
             id: adminLabel
             anchors.centerIn: parent
             text: qsTr("Admin")
-            color: Services.Colours.palette.m3onErrorContainer
+            color: Services.Colours.paletteFor(Config.screen).m3onErrorContainer
             font: Tokens.font.label.small
         }
     }
@@ -125,7 +125,7 @@ Item {
         width: Tokens.sizes.bar.windowPreviewSize
         height: width * 9 / 16
         radius: Tokens.rounding.medium
-        color: Services.Colours.palette.m3surfaceContainerHigh
+        color: Services.Colours.paletteFor(Config.screen).m3surfaceContainerHigh
         visible: root.previewUnavailable
 
         Column {
@@ -144,14 +144,14 @@ Item {
                 width: Math.min(implicitWidth, parent.parent.width - Tokens.padding.large * 2)
                 horizontalAlignment: Text.AlignHCenter
                 text: root.selectedWindow?.title ?? ""
-                color: Services.Colours.palette.m3onSurface
+                color: Services.Colours.paletteFor(Config.screen).m3onSurface
                 elide: Text.ElideRight
             }
 
             StyledText {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: root.selectedWindow?.minimized ? qsTr("Minimized") : qsTr("No preview")
-                color: Services.Colours.palette.m3onSurfaceVariant
+                color: Services.Colours.paletteFor(Config.screen).m3onSurfaceVariant
             }
         }
     }
@@ -202,7 +202,7 @@ Item {
             StyledRect {
                 anchors.fill: parent
                 radius: Tokens.rounding.medium
-                color: row.current ? Services.Colours.layer(Services.Colours.palette.m3surfaceContainerHigh, 2) : "transparent"
+                color: row.current ? Services.Colours.layer(Services.Colours.paletteFor(Config.screen).m3surfaceContainerHigh, 2) : "transparent"
             }
 
             StateLayer {
@@ -238,7 +238,7 @@ Item {
                     Layout.fillWidth: true
                     Layout.alignment: Qt.AlignVCenter
                     text: row.window?.title ?? ""
-                    color: Services.Colours.palette.m3onSurface
+                    color: Services.Colours.paletteFor(Config.screen).m3onSurface
                     elide: Text.ElideRight
                 }
 
@@ -247,7 +247,7 @@ Item {
                     Layout.alignment: Qt.AlignVCenter
                     visible: row.window?.elevated === true
                     radius: Tokens.rounding.full
-                    color: Services.Colours.palette.m3errorContainer
+                    color: Services.Colours.paletteFor(Config.screen).m3errorContainer
                     implicitWidth: rowAdminLabel.implicitWidth + Tokens.padding.small
                     implicitHeight: rowAdminLabel.implicitHeight + 2
 
@@ -255,7 +255,7 @@ Item {
                         id: rowAdminLabel
                         anchors.centerIn: parent
                         text: qsTr("Admin")
-                        color: Services.Colours.palette.m3onErrorContainer
+                        color: Services.Colours.paletteFor(Config.screen).m3onErrorContainer
                         font: Tokens.font.label.small
                     }
                 }
@@ -264,7 +264,7 @@ Item {
                     Layout.alignment: Qt.AlignVCenter
                     visible: row.window?.minimized ?? false
                     text: qsTr("Minimized")
-                    color: Services.Colours.palette.m3onSurfaceVariant
+                    color: Services.Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 }
 
                 Item {
@@ -276,7 +276,7 @@ Item {
                         id: inspectIcon
                         anchors.centerIn: parent
                         text: "info"
-                        color: Services.Colours.palette.m3onSurfaceVariant
+                        color: Services.Colours.paletteFor(Config.screen).m3onSurfaceVariant
                     }
 
                     StateLayer {
@@ -304,7 +304,7 @@ Item {
                         id: closeIcon
                         anchors.centerIn: parent
                         text: "close"
-                        color: Services.Colours.palette.m3onSurfaceVariant
+                        color: Services.Colours.paletteFor(Config.screen).m3onSurfaceVariant
                     }
 
                     StateLayer {

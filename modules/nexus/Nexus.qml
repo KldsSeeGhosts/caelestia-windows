@@ -16,7 +16,7 @@ Item {
 
         onClose: root.close()
     }
-    property color blobColour: Colours.tPalette.m3surfaceContainerLow
+    property color blobColour: Colours.tPaletteFor(Config.screen).m3surfaceContainerLow
 
     signal close
 
@@ -79,7 +79,7 @@ Item {
         icon: nState.isWindow ? "close" : "pip"
         type: IconButton.Text
         label.fill: 0
-        inactiveOnColour: hovered ? nState.isWindow ? Colours.palette.m3error : Colours.palette.m3primary : Colours.palette.m3onSurfaceVariant
+        inactiveOnColour: hovered ? nState.isWindow ? Colours.paletteFor(Config.screen).m3error : Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3onSurfaceVariant
         stateLayer.opacity: 0
         onClicked: {
             if (!nState.isWindow)

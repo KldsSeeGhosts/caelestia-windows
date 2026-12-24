@@ -76,7 +76,7 @@ PageBase {
             first: true
             last: true
             icon: "settings_ethernet"
-            iconColour: Colours.palette.m3primary
+            iconColour: Colours.paletteFor(Config.screen).m3primary
             label: Tr.trCtx("Ethernet", "wired network")
             searchKeywords: Tr.tr("Wired, LAN, cable")
             subtext: Tr.tr("Connected")
@@ -106,7 +106,7 @@ PageBase {
                 visible: parent.shown
 
                 text: Nmcli.reason
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }
@@ -151,7 +151,7 @@ PageBase {
                 text: root.actionNote
                 // Only an explicit failure is an error; an accepted request
                 // whose outcome Windows has not reported yet stays neutral.
-                color: Nmcli.resultText.length > 0 && Nmcli.resultFailed ? Colours.palette.m3error : Colours.palette.m3onSurfaceVariant
+                color: Nmcli.resultText.length > 0 && Nmcli.resultFailed ? Colours.paletteFor(Config.screen).m3error : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }

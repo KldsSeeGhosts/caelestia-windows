@@ -40,13 +40,13 @@ Item {
         implicitWidth: Math.max(screenShape.width, textColumn.implicitWidth) + Tokens.padding.medium * 2
         implicitHeight: screenShape.height + textColumn.implicitHeight + Tokens.spacing.small + Tokens.padding.medium * 2
         radius: Tokens.rounding.large
-        color: root.selected ? Colours.palette.m3secondaryContainer : Colours.tPalette.m3surfaceContainer
+        color: root.selected ? Colours.paletteFor(Config.screen).m3secondaryContainer : Colours.tPaletteFor(Config.screen).m3surfaceContainer
         border.width: root.selected ? 2 : 0
-        border.color: Colours.palette.m3primary
+        border.color: Colours.paletteFor(Config.screen).m3primary
 
         StateLayer {
             radius: card.radius
-            color: root.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+            color: root.selected ? Colours.paletteFor(Config.screen).m3onSecondaryContainer : Colours.paletteFor(Config.screen).m3onSurface
             onClicked: root.clicked()
         }
 
@@ -58,13 +58,13 @@ Item {
             height: 52
             width: root.allDisplays ? height * 16 / 9 : Math.round(height * Math.max(0.5, Math.min(root.aspect, 3.6)))
             radius: Tokens.rounding.small
-            color: Colours.tPalette.m3surfaceContainerHighest
+            color: Colours.tPaletteFor(Config.screen).m3surfaceContainerHighest
 
             MaterialIcon {
                 anchors.centerIn: parent
                 visible: root.allDisplays || (applied.status !== Image.Ready && pending.status !== Image.Ready)
                 text: root.allDisplays ? "select_all" : "monitor"
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 fontStyle: Tokens.font.icon.medium
             }
 
@@ -105,7 +105,7 @@ Item {
                 implicitWidth: previewText.implicitWidth + Tokens.padding.small * 2
                 implicitHeight: previewText.implicitHeight + Tokens.padding.extraSmall
                 radius: Tokens.rounding.extraSmall
-                color: Qt.alpha(Colours.palette.m3scrim, 0.6)
+                color: Qt.alpha(Colours.paletteFor(Config.screen).m3scrim, 0.6)
 
                 StyledText {
                     id: previewText
@@ -129,7 +129,7 @@ Item {
             StyledText {
                 anchors.horizontalCenter: parent.horizontalCenter
                 text: root.label
-                color: root.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+                color: root.selected ? Colours.paletteFor(Config.screen).m3onSecondaryContainer : Colours.paletteFor(Config.screen).m3onSurface
                 font: Tokens.font.label.large
             }
 
@@ -137,7 +137,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible: root.detail !== ""
                 text: root.detail
-                color: root.selected ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurfaceVariant
+                color: root.selected ? Colours.paletteFor(Config.screen).m3onSecondaryContainer : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.label.small
             }
         }

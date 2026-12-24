@@ -28,7 +28,7 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 text: "tune"
                 fontStyle: Tokens.font.icon.builders.extraLarge.scale(2).build()
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             }
 
             StyledText {
@@ -36,14 +36,14 @@ Item {
                 Layout.alignment: Qt.AlignHCenter
                 text: Tr.tr("No widgets enabled")
                 font: Tokens.font.title.large
-                color: Colours.palette.m3onSurface
+                color: Colours.paletteFor(Config.screen).m3onSurface
             }
 
             StyledText {
                 Layout.alignment: Qt.AlignHCenter
                 text: Tr.tr("Enable widgets in the dashboard settings")
                 font: Tokens.font.body.small
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             }
         }
     }
@@ -77,7 +77,7 @@ Item {
                         subLabel: Cpu.name
                         usage: Cpu.percentage
                         temperature: Cpu.temperature
-                        accent: Colours.palette.m3primary
+                        accent: Colours.paletteFor(Config.screen).m3primary
 
                         ServiceRef {
                             service: Cpu
@@ -98,7 +98,7 @@ Item {
                         temperature: Gpu.temperature
                         // Windows: the card adds a dedicated VRAM meter from the service.
                         memorySource: Gpu
-                        accent: Colours.palette.m3secondary
+                        accent: Colours.paletteFor(Config.screen).m3secondary
 
                         ServiceRef {
                             service: Gpu

@@ -24,7 +24,7 @@ StyledRect {
 
     implicitHeight: layout.implicitHeight + Tokens.padding.large * 2
     radius: Tokens.rounding.extraLarge
-    color: Colours.tPalette.m3surfaceContainer
+    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
 
     RowLayout {
         id: layout
@@ -41,9 +41,9 @@ StyledRect {
             objectName: "lock-resource-cpu"
             icon: "memory"
             fillValue: Cpu.percentage
-            colour: Colours.palette.m3primary
-            shapeColour: Colours.palette.m3primaryContainer
-            fillColour: Qt.alpha(Colours.palette.m3secondary, 0.3)
+            colour: Colours.paletteFor(Config.screen).m3primary
+            shapeColour: Colours.paletteFor(Config.screen).m3primaryContainer
+            fillColour: Qt.alpha(Colours.paletteFor(Config.screen).m3secondary, 0.3)
             shape: MaterialShape.Pentagon
 
             // CPU temperature badge, shown only when a sensor reports one.
@@ -54,7 +54,7 @@ StyledRect {
                 y: Math.max(cpu.mShape.pointAtAngle(45).y - implicitSize / 2, 1 - Tokens.padding.large)
                 visible: isFinite(Cpu.temperature) && Cpu.temperature > 0
                 shape: hot ? MaterialShape.SoftBurst : MaterialShape.Circle
-                color: hot ? Colours.palette.m3errorContainer : Colours.palette.m3secondaryContainer
+                color: hot ? Colours.paletteFor(Config.screen).m3errorContainer : Colours.paletteFor(Config.screen).m3secondaryContainer
                 implicitSize: {
                     const size = Math.round(tempLabel.implicitHeight * 2);
                     return size % 2 === 0 ? size : size + 1;
@@ -65,7 +65,7 @@ StyledRect {
 
                     anchors.centerIn: parent
                     text: isFinite(Cpu.temperature) ? Units.formatSensorTemp(Cpu.temperature) : ""
-                    color: parent.hot ? Colours.palette.m3onErrorContainer : Colours.palette.m3secondary
+                    color: parent.hot ? Colours.paletteFor(Config.screen).m3onErrorContainer : Colours.paletteFor(Config.screen).m3secondary
                     font: Tokens.font.title.builders.medium.scale(cpu.width / 112).width(50).build()
                 }
             }
@@ -75,9 +75,9 @@ StyledRect {
             objectName: "lock-resource-memory"
             icon: "memory_alt"
             fillValue: Memory.percentage
-            colour: Colours.palette.m3tertiary
-            shapeColour: Colours.palette.m3onTertiary
-            fillColour: Qt.alpha(Colours.palette.m3tertiary, 0.3)
+            colour: Colours.paletteFor(Config.screen).m3tertiary
+            shapeColour: Colours.paletteFor(Config.screen).m3onTertiary
+            fillColour: Qt.alpha(Colours.paletteFor(Config.screen).m3tertiary, 0.3)
             shape: MaterialShape.Slanted
         }
 
@@ -86,9 +86,9 @@ StyledRect {
             visible: root.hasGpu
             icon: "developer_board"
             fillValue: root.hasGpu ? Gpu.percentage : 0
-            colour: Colours.palette.m3primary
-            shapeColour: Colours.palette.m3secondaryContainer
-            fillColour: Qt.alpha(Colours.palette.m3primary, 0.3)
+            colour: Colours.paletteFor(Config.screen).m3primary
+            shapeColour: Colours.paletteFor(Config.screen).m3secondaryContainer
+            fillColour: Qt.alpha(Colours.paletteFor(Config.screen).m3primary, 0.3)
             shape: MaterialShape.Cookie6Sided
         }
 
@@ -96,9 +96,9 @@ StyledRect {
             objectName: "lock-resource-storage"
             icon: "hard_disk"
             fillValue: Storage.percentage
-            colour: Colours.palette.m3secondary
-            shapeColour: Colours.palette.m3secondaryContainer
-            fillColour: Qt.alpha(Colours.palette.m3secondary, 0.4)
+            colour: Colours.paletteFor(Config.screen).m3secondary
+            shapeColour: Colours.paletteFor(Config.screen).m3secondaryContainer
+            fillColour: Qt.alpha(Colours.paletteFor(Config.screen).m3secondary, 0.4)
             shape: MaterialShape.Gem
         }
     }
@@ -160,7 +160,7 @@ StyledRect {
             MaterialIcon {
                 Layout.alignment: Qt.AlignHCenter
                 text: res.icon
-                color: Colours.palette.m3secondary
+                color: Colours.paletteFor(Config.screen).m3secondary
                 fontStyle: Tokens.font.icon.builders.medium.scale(res.fontScale).build()
             }
 

@@ -17,8 +17,8 @@ Item {
     property bool ready: false
     readonly property real filled: fraction === null || fraction <= 0 ? 0
         : Math.max(height, Math.round(width * Math.min(1, fraction)))
-    readonly property color colour: severity === "critical" ? Colours.palette.m3error
-        : severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary
+    readonly property color colour: severity === "critical" ? Colours.paletteFor(Config.screen).m3error
+        : severity === "warning" ? Colours.paletteFor(Config.screen).m3tertiary : Colours.paletteFor(Config.screen).m3primary
 
     function markReady(): void {
         ready = true;
@@ -31,7 +31,7 @@ Item {
         objectName: "quotaBarTrack"
         anchors.fill: parent
         radius: height / 2
-        color: Qt.alpha(Colours.palette.m3onSurface, Colours.light ? 0.11 : 0.13)
+        color: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, Colours.light ? 0.11 : 0.13)
         opacity: root.fraction === null ? 0.5 : 1
     }
     Rectangle {

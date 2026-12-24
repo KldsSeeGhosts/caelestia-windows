@@ -38,7 +38,7 @@ StyledRect {
     implicitHeight: nonAnimHeight
 
     radius: Tokens.rounding.large
-    color: Colours.tPalette.m3surfaceContainer
+    color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
     clip: true
 
     RowLayout {
@@ -55,14 +55,14 @@ StyledRect {
             implicitHeight: icon.implicitHeight + Tokens.padding.large
 
             radius: Tokens.rounding.full
-            color: root.preventingSleep ? Colours.palette.m3secondary : Colours.palette.m3secondaryContainer
+            color: root.preventingSleep ? Colours.paletteFor(Config.screen).m3secondary : Colours.paletteFor(Config.screen).m3secondaryContainer
 
             MaterialIcon {
                 id: icon
 
                 anchors.centerIn: parent
                 text: "coffee"
-                color: root.preventingSleep ? Colours.palette.m3onSecondary : Colours.palette.m3onSecondaryContainer
+                color: root.preventingSleep ? Colours.paletteFor(Config.screen).m3onSecondary : Colours.paletteFor(Config.screen).m3onSecondaryContainer
                 fontStyle: Tokens.font.icon.large
             }
         }
@@ -81,7 +81,7 @@ StyledRect {
             StyledText {
                 Layout.fillWidth: true
                 text: root.inhibitStatus(root.permitted, Quickshell.env("CAELESTIA_SHELL_SMOKE") === "1", IdleHold.held, IdleHold.error, RuntimeState.inhibitIdle)
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 elide: Text.ElideRight
             }
@@ -114,7 +114,7 @@ StyledRect {
             implicitHeight: activeText.implicitHeight + Tokens.padding.small
 
             radius: Tokens.rounding.full
-            color: Colours.palette.m3primary
+            color: Colours.paletteFor(Config.screen).m3primary
 
             StyledText {
                 id: activeText
@@ -122,7 +122,7 @@ StyledRect {
                 anchors.centerIn: parent
                 // TRANSLATORS: %1 = a clock time, e.g. 14:30
                 text: Tr.tr("Active since %1").arg(Tr.formatDateTime(new Date(RuntimeState.inhibitingIdleSince), Units.twelveHourClock ? "hh:mm a" : "hh:mm"))
-                color: Colours.palette.m3onPrimary
+                color: Colours.paletteFor(Config.screen).m3onPrimary
                 font: Tokens.font.body.builders.small.size(Math.round(Tokens.font.body.small.pointSize * 0.9)).build()
             }
         }

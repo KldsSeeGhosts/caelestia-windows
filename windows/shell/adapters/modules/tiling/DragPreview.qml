@@ -277,17 +277,17 @@ Scope {
                             color: "transparent"
                             radius: Tokens.rounding.medium
                             border.width: 1.5
-                            border.color: Qt.alpha(Colours.palette.m3onSurfaceVariant, 0.5)
+                            border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurfaceVariant, 0.5)
                         }
 
                         Rectangle {
                             id: plate
 
                             objectName: "tilingDropPlate"
-                            color: Qt.alpha(Colours.palette.m3primary, 0.14)
+                            color: Qt.alpha(Colours.paletteFor(Config.screen).m3primary, 0.14)
                             radius: Tokens.rounding.medium
                             border.width: 2
-                            border.color: Qt.alpha(Colours.palette.m3primary, 0.9)
+                            border.color: Qt.alpha(Colours.paletteFor(Config.screen).m3primary, 0.9)
 
                             // What the release does: swap, split on a side, or move.
                             // Keep the badge centered in the on-screen intersection so
@@ -314,7 +314,7 @@ Scope {
                                 implicitHeight: implicitWidth
                                 visible: visibleWidth >= implicitWidth * 2 && visibleHeight >= implicitHeight * 2
                                 radius: Tokens.rounding.full
-                                color: Colours.palette.m3primary
+                                color: Colours.paletteFor(Config.screen).m3primary
 
                                 MaterialIcon {
                                     id: icon
@@ -323,7 +323,7 @@ Scope {
                                     anchors.centerIn: parent
                                     animate: false
                                     text: marker.glyph
-                                    color: Colours.palette.m3onPrimary
+                                    color: Colours.paletteFor(Config.screen).m3onPrimary
                                     fontStyle: Tokens.font.icon.large
                                 }
                             }

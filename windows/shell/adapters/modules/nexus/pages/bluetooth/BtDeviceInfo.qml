@@ -67,8 +67,8 @@ PageBase {
                 shapeMorph: true
                 isRound: true
 
-                inactiveColour: Colours.palette.m3errorContainer
-                inactiveOnColour: Colours.palette.m3onErrorContainer
+                inactiveColour: Colours.paletteFor(Config.screen).m3errorContainer
+                inactiveOnColour: Colours.paletteFor(Config.screen).m3onErrorContainer
 
                 implicitWidth: forgetBtnLayout.implicitWidth + Tokens.padding.extraLarge * 2
                 implicitHeight: forgetBtnLayout.implicitHeight + Tokens.padding.medium * 2
@@ -108,8 +108,8 @@ PageBase {
                 shapeMorph: true
                 isRound: true
 
-                inactiveColour: Colours.palette.m3primaryContainer
-                inactiveOnColour: Colours.palette.m3onPrimaryContainer
+                inactiveColour: Colours.paletteFor(Config.screen).m3primaryContainer
+                inactiveOnColour: Colours.paletteFor(Config.screen).m3onPrimaryContainer
                 stateLayer.disabled: root.loading || (root.connected ? !WindowsBluetooth.canDisconnect(root.device) : !WindowsBluetooth.canConnect(root.device))
 
                 implicitWidth: connectBtnContent.implicitWidth + Tokens.padding.extraLarge * 2
@@ -203,7 +203,7 @@ PageBase {
 
                     StyledText {
                         text: root.device?.batteryAvailable ? Strings.percentOne(root.device.battery) : Tr.trCtx("Unavailable", "bluetooth device state")
-                        color: Colours.palette.m3outline
+                        color: Colours.paletteFor(Config.screen).m3outline
                         font: Tokens.font.body.small
                     }
                 }
@@ -243,7 +243,7 @@ PageBase {
 
                 StyledText {
                     text: root.device?.address ?? ""
-                    color: Colours.palette.m3outline
+                    color: Colours.paletteFor(Config.screen).m3outline
                     font: Tokens.font.body.small
                 }
             }

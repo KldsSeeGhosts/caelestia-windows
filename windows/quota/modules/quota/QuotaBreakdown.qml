@@ -34,7 +34,7 @@ Item {
     readonly property var shades: [1, 0.6, 0.35, 0.2, 0.12]
 
     function shade(index: int): color {
-        return Qt.alpha(Colours.palette.m3primary, shades[Math.min(index, shades.length - 1)]);
+        return Qt.alpha(Colours.paletteFor(Config.screen).m3primary, shades[Math.min(index, shades.length - 1)]);
     }
 
     readonly property bool compact: width > 0 && width < 272
@@ -63,7 +63,7 @@ Item {
                 Layout.fillWidth: true
                 text: root.detail?.title ?? ""
                 elide: Text.ElideRight
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font.family: root.family
                 font.pixelSize: 11
                 font.weight: Font.DemiBold
@@ -74,7 +74,7 @@ Item {
                 Layout.fillWidth: true
                 text: root.figures[0] ?? ""
                 elide: Text.ElideRight
-                color: Colours.palette.m3onSurface
+                color: Colours.paletteFor(Config.screen).m3onSurface
                 font.family: root.family
                 font.pixelSize: root.compact ? 22 : 26
                 font.weight: Font.DemiBold
@@ -86,7 +86,7 @@ Item {
                 Layout.fillWidth: true
                 text: root.figures.slice(1).join(" · ")
                 elide: Text.ElideRight
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font.family: root.family
                 font.pixelSize: 12
                 font.features: ({"tnum": 1})
@@ -165,14 +165,14 @@ Item {
                                     Layout.rightMargin: 6
                                     text: part.modelData.title
                                     elide: Text.ElideRight
-                                    color: Colours.palette.m3onSurfaceVariant
+                                    color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                                     font.family: root.family
                                     font.pixelSize: 11
                                 }
                                 StyledText {
                                     objectName: "quotaTokenLegendCount"
                                     text: Logic.count(part.modelData.number)
-                                    color: Colours.palette.m3onSurface
+                                    color: Colours.paletteFor(Config.screen).m3onSurface
                                     font.family: root.family
                                     font.pixelSize: 11
                                     font.features: ({"tnum": 1})
@@ -192,7 +192,7 @@ Item {
             spacing: 6
             StyledText {
                 text: qsTr("Top Models")
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font.family: root.family
                 font.pixelSize: 11
                 font.weight: Font.DemiBold
@@ -218,14 +218,14 @@ Item {
                             Layout.minimumWidth: 0
                             text: model.modelData.name
                             elide: Text.ElideRight
-                            color: Colours.palette.m3onSurface
+                            color: Colours.paletteFor(Config.screen).m3onSurface
                             font.family: root.family
                             font.pixelSize: 12
                         }
                         StyledText {
                             objectName: "quotaTopModelValue"
                             text: model.modelData.value
-                            color: Colours.palette.m3onSurface
+                            color: Colours.paletteFor(Config.screen).m3onSurface
                             font.family: root.family
                             font.pixelSize: 12
                             font.features: ({"tnum": 1})

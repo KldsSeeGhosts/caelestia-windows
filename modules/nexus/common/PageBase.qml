@@ -79,7 +79,7 @@ ColumnLayout {
         z: 1
         opacity: 0
         visible: opacity > 0
-        color: Colours.palette.m3primary
+        color: Colours.paletteFor(Config.screen).m3primary
     }
 
     SequentialAnimation {
@@ -124,8 +124,8 @@ ColumnLayout {
                     font: Tokens.font.icon.medium
                     type: IconButton.Tonal
                     isRound: true
-                    inactiveColour: Colours.tPalette.m3surfaceContainerHigh
-                    inactiveOnColour: Colours.palette.m3onSurfaceVariant
+                    inactiveColour: Colours.tPaletteFor(Config.screen).m3surfaceContainerHigh
+                    inactiveOnColour: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                     onClicked: root.nState.closeSubPage()
                 }
             }

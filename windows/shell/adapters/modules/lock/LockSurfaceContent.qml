@@ -111,7 +111,7 @@ Item {
         id: baseLayer
 
         anchors.fill: parent
-        color: Qt.alpha(Colours.palette.m3surface, 1)
+        color: Qt.alpha(Colours.paletteFor(Config.screen).m3surface, 1)
     }
 
     Item {
@@ -142,7 +142,7 @@ Item {
         // caelestia-sddm dims the blurred wallpaper with 40% black.
         Rectangle {
             anchors.fill: parent
-            color: Qt.alpha(Colours.palette.m3scrim, 0.4)
+            color: Qt.alpha(Colours.paletteFor(Config.screen).m3scrim, 0.4)
         }
     }
 
@@ -164,14 +164,14 @@ Item {
             anchors.fill: parent
             radius: cardBackground.radius
             blur: 15
-            color: Qt.alpha(Colours.palette.m3shadow, 0.7)
+            color: Qt.alpha(Colours.paletteFor(Config.screen).m3shadow, 0.7)
         }
 
         StyledRect {
             id: cardBackground
 
             anchors.fill: parent
-            color: Colours.tPalette.m3surface
+            color: Colours.tPaletteFor(Config.screen).m3surface
             radius: Tokens.rounding.extraLarge * 1.5
         }
 
@@ -230,7 +230,7 @@ Item {
                 StyledText {
                     Layout.alignment: Qt.AlignHCenter
                     text: Time.format("dddd • d MMM").toUpperCase()
-                    color: Colours.palette.m3onSurface
+                    color: Colours.paletteFor(Config.screen).m3onSurface
                     font: Tokens.font.title.builders.medium.weight(Font.DemiBold).build()
                 }
 
@@ -290,7 +290,7 @@ Item {
     }
 
     component Card: StyledRect {
-        color: Colours.tPalette.m3surfaceContainer
+        color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
         radius: Tokens.rounding.medium
         clip: true
     }
@@ -320,8 +320,8 @@ Item {
             verticalAlignment: Text.AlignVCenter
             wrapMode: Text.WordWrap
             textFormat: Text.StyledText
-            text: greeting.phase + " <font color=\"" + Colours.palette.m3primary + "\">" + (CaelestiaLock.displayName || CaelestiaLock.userName) + "</font>"
-            color: Colours.palette.m3onSurface
+            text: greeting.phase + " <font color=\"" + Colours.paletteFor(Config.screen).m3primary + "\">" + (CaelestiaLock.displayName || CaelestiaLock.userName) + "</font>"
+            color: Colours.paletteFor(Config.screen).m3onSurface
             font: Tokens.font.headline.builders.large.scale(root.centerScale * 1.1).build()
             fontSizeMode: Text.Fit
             minimumPointSize: Tokens.font.title.medium.pointSize
@@ -341,14 +341,14 @@ Item {
             anchors.centerIn: parent
             implicitSize: pic.implicitWidth
             shape: MaterialShape.ClamShell
-            color: Colours.tPalette.m3surfaceContainerHighest
+            color: Colours.tPaletteFor(Config.screen).m3surfaceContainerHighest
             layer.enabled: true
         }
 
         MaterialIcon {
             anchors.centerIn: parent
             text: "person"
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             fontStyle: Tokens.font.icon.size(root.centerWidth / 4).build()
             visible: !accountPicture.ready
         }

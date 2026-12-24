@@ -50,7 +50,7 @@ ConnectedRect {
                 Layout.fillWidth: true
                 visible: root.subtext
                 text: root.subtext
-                color: Colours.palette.m3outline
+                color: Colours.paletteFor(Config.screen).m3outline
                 font: Tokens.font.label.small
                 wrapMode: Text.Wrap
             }
@@ -75,10 +75,10 @@ ConnectedRect {
             font: Tokens.font.body.small
             padding: Tokens.padding.small
             spacing: Tokens.spacing.small
-            palette.window: Colours.palette.m3surfaceContainerHigh
-            palette.text: Colours.palette.m3onSurface
-            palette.highlight: Colours.palette.m3tertiaryContainer
-            palette.highlightedText: Colours.palette.m3onTertiaryContainer
+            palette.window: Colours.paletteFor(Config.screen).m3surfaceContainerHigh
+            palette.text: Colours.paletteFor(Config.screen).m3onSurface
+            palette.highlight: Colours.paletteFor(Config.screen).m3tertiaryContainer
+            palette.highlightedText: Colours.paletteFor(Config.screen).m3onTertiaryContainer
             palette.mid: "transparent"
             popup.y: root.menuOnTop ? -popup.height - spacing : height + spacing
             popup.width: Math.min(Window.width, Math.max(width, 200))
@@ -87,7 +87,7 @@ ConnectedRect {
             popup.height: Math.min(popup.contentItem.implicitHeight + popup.padding * 2, Window.height - 12)
             popup.background: Rectangle {
                 radius: Tokens.rounding.medium
-                color: Colours.palette.m3surfaceContainerHigh
+                color: Colours.paletteFor(Config.screen).m3surfaceContainerHigh
             }
 
             delegate: Controls.ItemDelegate {
@@ -101,12 +101,12 @@ ConnectedRect {
                 contentItem: StyledText {
                     text: option.text
                     font: option.font
-                    color: option.highlighted ? Colours.palette.m3onTertiaryContainer : Colours.palette.m3onSurface
+                    color: option.highlighted ? Colours.paletteFor(Config.screen).m3onTertiaryContainer : Colours.paletteFor(Config.screen).m3onSurface
                     wrapMode: Text.Wrap
                 }
                 background: Rectangle {
                     radius: Tokens.rounding.small
-                    color: option.highlighted ? Colours.palette.m3tertiaryContainer : "transparent"
+                    color: option.highlighted ? Colours.paletteFor(Config.screen).m3tertiaryContainer : "transparent"
                 }
             }
 
@@ -115,13 +115,13 @@ ConnectedRect {
                 MaterialIcon {
                     text: root.active?.activeIcon ?? root.fallbackIcon
                     visible: text !== ""
-                    color: Colours.palette.m3onSecondaryContainer
+                    color: Colours.paletteFor(Config.screen).m3onSecondaryContainer
                 }
                 StyledText {
                     Layout.fillWidth: true
                     text: selector.displayText
                     font: selector.font
-                    color: Colours.palette.m3onSecondaryContainer
+                    color: Colours.paletteFor(Config.screen).m3onSecondaryContainer
                     elide: Text.ElideRight
                 }
             }
@@ -130,14 +130,14 @@ ConnectedRect {
                 x: selector.width - width - selector.padding
                 anchors.verticalCenter: parent.verticalCenter
                 text: selector.down ? "expand_less" : "expand_more"
-                color: Colours.palette.m3onSecondaryContainer
+                color: Colours.paletteFor(Config.screen).m3onSecondaryContainer
             }
 
             background: Rectangle {
                 radius: height / 2
-                color: Colours.palette.m3secondaryContainer
+                color: Colours.paletteFor(Config.screen).m3secondaryContainer
                 border.width: selector.visualFocus ? 2 : 0
-                border.color: Colours.palette.m3primary
+                border.color: Colours.paletteFor(Config.screen).m3primary
             }
         }
     }

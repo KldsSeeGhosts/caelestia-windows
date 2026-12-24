@@ -31,10 +31,10 @@ Row {
     readonly property alias textRow: textRow
     readonly property alias expandBtn: expandBtn
 
-    property color colour: type == SplitButton.Filled ? Colours.palette.m3primary : Colours.palette.m3secondaryContainer
-    property color textColour: type == SplitButton.Filled ? Colours.palette.m3onPrimary : Colours.palette.m3onSecondaryContainer
-    property color disabledColour: Qt.alpha(Colours.palette.m3onSurface, 0.1)
-    property color disabledTextColour: Qt.alpha(Colours.palette.m3onSurface, 0.38)
+    property color colour: type == SplitButton.Filled ? Colours.paletteFor(Config.screen).m3primary : Colours.paletteFor(Config.screen).m3secondaryContainer
+    property color textColour: type == SplitButton.Filled ? Colours.paletteFor(Config.screen).m3onPrimary : Colours.paletteFor(Config.screen).m3onSecondaryContainer
+    property color disabledColour: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, 0.1)
+    property color disabledTextColour: Qt.alpha(Colours.paletteFor(Config.screen).m3onSurface, 0.38)
 
     spacing: Math.floor(Tokens.spacing.extraSmall / 2)
 

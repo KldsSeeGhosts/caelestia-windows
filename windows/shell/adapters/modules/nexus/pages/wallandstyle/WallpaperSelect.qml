@@ -121,7 +121,7 @@ PageBase {
         StyledRect {
             Layout.fillWidth: true
             Layout.bottomMargin: Tokens.spacing.medium
-            color: Colours.tPalette.m3surfaceContainer
+            color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
             radius: Tokens.rounding.extraLarge
             implicitHeight: folderColumn.implicitHeight + Tokens.padding.large * 2
 
@@ -177,7 +177,7 @@ PageBase {
                 ? Tr.tr("Wallpaper Engine controls the desktop. Select a wallpaper to apply it.")
                 : Tr.tr("Hover or focus a wallpaper to preview it. Select it to apply.")
             font: Tokens.font.label.medium
-            color: Colours.palette.m3onSurfaceVariant
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
             wrapMode: Text.WordWrap
         }
 
@@ -276,7 +276,7 @@ PageBase {
             visible: active
 
             sourceComponent: StyledRect {
-                color: Colours.tPalette.m3surfaceContainer
+                color: Colours.tPaletteFor(Config.screen).m3surfaceContainer
                 radius: Tokens.rounding.extraLarge
                 implicitHeight: noWallsLayout.implicitHeight + Tokens.padding.extraExtraLarge * 2
 
@@ -289,7 +289,7 @@ PageBase {
                     MaterialIcon {
                         Layout.alignment: Qt.AlignHCenter
                         text: "hide_image"
-                        color: Colours.palette.m3outline
+                        color: Colours.paletteFor(Config.screen).m3outline
                         fontStyle: Tokens.font.icon.extraLarge
                     }
 

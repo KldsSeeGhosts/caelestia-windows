@@ -32,8 +32,8 @@ Item {
     readonly property bool usedUp: Logic.isUsedUp(remaining)
     readonly property string reset: Logic.resetShort(limit.resetsAt, nowMs)
     readonly property string severity: usedUp ? "critical" : entry.severity
-    readonly property color colour: severity === "critical" ? Colours.palette.m3error
-        : severity === "warning" ? Colours.palette.m3tertiary : Colours.palette.m3primary
+    readonly property color colour: severity === "critical" ? Colours.paletteFor(Config.screen).m3error
+        : severity === "warning" ? Colours.paletteFor(Config.screen).m3tertiary : Colours.paletteFor(Config.screen).m3primary
     readonly property string identityText: accountLabel && accountLabel !== providerLabel
         ? providerLabel + " · " + accountLabel
         : (providerLabel || accountLabel)
@@ -53,7 +53,7 @@ Item {
         anchors.leftMargin: 12
         anchors.rightMargin: 12
         height: 1
-        color: Qt.alpha(Colours.palette.m3outlineVariant, Colours.light ? 0.45 : 0.30)
+        color: Qt.alpha(Colours.paletteFor(Config.screen).m3outlineVariant, Colours.light ? 0.45 : 0.30)
     }
 
     ColumnLayout {
@@ -99,7 +99,7 @@ Item {
                 altSource: root.logoAlt
                 fallback: root.providerLabel
                 family: root.family
-                textColour: Colours.palette.m3onSurface
+                textColour: Colours.paletteFor(Config.screen).m3onSurface
             }
 
             StyledText {
@@ -110,7 +110,7 @@ Item {
                 Layout.alignment: Qt.AlignVCenter
                 text: root.identityText
                 elide: Text.ElideMiddle
-                color: Colours.palette.m3onSurface
+                color: Colours.paletteFor(Config.screen).m3onSurface
                 font.family: root.family
                 font.pixelSize: 14
                 font.weight: Font.Medium
@@ -125,7 +125,7 @@ Item {
                 Layout.maximumWidth: root.width < 270 ? 64 : 84
                 text: root.planLabel
                 elide: Text.ElideRight
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font.family: root.family
                 font.pixelSize: 12
             }
@@ -143,7 +143,7 @@ Item {
                 Layout.minimumWidth: 0
                 text: Logic.title(root.limit)
                 elide: Text.ElideRight
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font.family: root.family
                 font.pixelSize: 13
             }
@@ -162,7 +162,7 @@ Item {
                 objectName: "quotaMeterReset"
                 visible: root.reset !== ""
                 text: root.reset === "soon" ? qsTr("soon") : root.usedUp ? qsTr("back in %1").arg(root.reset) : root.reset
-                color: Colours.palette.m3onSurfaceVariant
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font.family: root.family
                 font.pixelSize: 12
                 font.features: ({"tnum": 1})

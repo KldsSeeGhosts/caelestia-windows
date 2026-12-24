@@ -251,8 +251,17 @@ QtObject {
 "@
     Write-Text 'imports/Caelestia/Config/qmldir' @"
 module Caelestia.Config
+singleton Config 1.0 Config.qml
 singleton GlobalConfig 1.0 GlobalConfig.qml
 singleton Tokens 1.0 Tokens.qml
+"@
+    # The real Config is an attached type; the pages only read its display name.
+    Write-Text 'imports/Caelestia/Config/Config.qml' @"
+pragma Singleton
+import QtQuick
+QtObject {
+    readonly property string screen: ""
+}
 "@
     Write-Text 'imports/Caelestia/Config/GlobalConfig.qml' @"
 pragma Singleton
@@ -304,6 +313,8 @@ QtObject {
     readonly property var current: ({ m3primary: "#b8c3ff", m3surface: "#1b1b24", m3onSurfaceVariant: "#c4c5d0" })
     readonly property var palette: ({ m3primary: "#b8c3ff", m3surface: "#1b1b24", m3onSurfaceVariant: "#c4c5d0", m3surfaceContainerHigh: "#23232f", m3onSurface: "#ffffff", m3tertiaryContainer: "#433444", m3onTertiaryContainer: "#ffffff", m3onSecondaryContainer: "#ffffff", m3secondaryContainer: "#313147", m3error: "#ffb4ab", m3outline: "#8e9099" })
     readonly property var tPalette: ({ m3surfaceContainer: "#23232f" })
+    function paletteFor(screenName): var { return palette; }
+    function tPaletteFor(screenName): var { return tPalette; }
 }
 "@
     Write-Text 'imports/qs/services/Hypr.qml' @"

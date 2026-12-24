@@ -41,6 +41,11 @@ Singleton {
     property double operationStartedAt: 0
     property var pending: []
     property var queuedPreview: null
+    // Per-display colours: the latest request for each display, by target id.
+    // They wait behind saved changes and the picker preview.
+    property var queuedDisplays: ({})
+    property string activeDisplayId: ""
+    property string activeDisplayKey: ""
     readonly property int helperTimeout: 30000
     // The helper handles one request at a time, so no id is needed.
     property var activeArgs: []
@@ -52,6 +57,7 @@ Singleton {
     signal schemeListChanged()
     signal schemeChanged(var data)
     signal previewReady(int request, var data)
+    signal displayReady(string targetId, string key, var data)
     signal failed(string message)
 
     readonly property string currentLabel: {
@@ -114,17 +120,30 @@ Singleton {
         worker.write(JSON.stringify({args: activeArgs}) + "\n");
     }
 
+    function nextDisplayJob(): var {
+        const ids = Object.keys(queuedDisplays);
+        if (!ids.length)
+            return null;
+        const job = queuedDisplays[ids[0]];
+        const rest = Object.assign({}, queuedDisplays);
+        delete rest[ids[0]];
+        queuedDisplays = rest;
+        return job;
+    }
+
     function pump(): void {
-        if (!available || operation !== "" || (!pending.length && !queuedPreview))
+        if (!available || operation !== "" || (!pending.length && !queuedPreview && !Object.keys(queuedDisplays).length))
             return;
         // Persisted changes take priority. At most the latest preview waits
-        // behind an in-flight request.
-        const job = pending.length ? pending.shift() : queuedPreview;
+        // behind an in-flight request, and display palettes come last.
+        const job = pending.length ? pending.shift() : queuedPreview ?? nextDisplayJob();
         if (job.kind === "preview")
             queuedPreview = null;
+        activeDisplayId = job.kind === "display" ? job.targetId : "";
+        activeDisplayKey = job.kind === "display" ? job.key : "";
         operation = job.kind;
         operationStartedAt = Date.now();
-        if (job.kind !== "preview") {
+        if (job.kind !== "preview" && job.kind !== "display") {
             console.debug("CAELESTIA_PALETTE_TIMING stage=generate_start ts=" + operationStartedAt + " kind=" + job.kind);
             status = "working";
         }
@@ -151,6 +170,8 @@ Singleton {
     function finish(text: string): void {
         const kind = operation;
         const previewId = activePreviewId;
+        const displayId = activeDisplayId;
+        const displayKey = activeDisplayKey;
         if (kind === "")
             return; // a partial line from a helper we already failed
         const elapsed = operationStartedAt > 0 ? Date.now() - operationStartedAt : 0;
@@ -168,6 +189,9 @@ Singleton {
         if (kind === "preview") {
             if (data?.ok === true)
                 previewReady(previewId, data);
+        } else if (kind === "display") {
+            if (data?.ok === true)
+                displayReady(displayId, displayKey, data);
         } else if (!data || data.ok !== true) {
             status = "error";
             lastError = String(data?.error ?? (text.trim() || "scheme generator returned no result"));
@@ -198,7 +222,7 @@ Singleton {
         operation = "";
         requestSent = false;
         activeArgs = [];
-        if (kind !== "preview") {
+        if (kind !== "preview" && kind !== "display") {
             status = "error";
             lastError = message;
             console.warn(`CAELESTIA_SCHEME_FAIL ${kind} stderr_bytes=${stderrBytes} bytes=${message.length}`);
@@ -218,7 +242,7 @@ Singleton {
         // starting a new one before that would misread its exit as a failure.
         worker.signal(9);
         worker.running = false;
-        if (kind !== "preview") {
+        if (kind !== "preview" && kind !== "display") {
             console.warn(`CAELESTIA_SCHEME_TIMEOUT ${kind}: ${message}`);
             status = "error";
             lastError = message;
@@ -248,6 +272,25 @@ Singleton {
 
     function cancelPreview(): void {
         queuedPreview = null;
+    }
+
+    // A palette for one display's wallpaper, made like a preview: no scheme
+    // state is saved. `key` comes back with the result so a stale answer can
+    // be told apart from the latest request.
+    function generateDisplay(targetId: string, key: string, path: string, smart: bool, mode: string): void {
+        if (!available || !targetId)
+            return;
+        queuedDisplays = Object.assign({}, queuedDisplays, {[targetId]: {kind: "display", targetId, key,
+            args: withMode(["preview-wallpaper", "--image", String(path), "--smart", smart ? "1" : "0"], mode ?? "")}});
+        pump();
+    }
+
+    function cancelDisplay(targetId: string): void {
+        if (!(targetId in queuedDisplays))
+            return;
+        const rest = Object.assign({}, queuedDisplays);
+        delete rest[targetId];
+        queuedDisplays = rest;
     }
 
     function wallpaperRequest(): var {
