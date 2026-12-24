@@ -20,7 +20,88 @@ ColumnLayout {
 
     default property Item contentChild
 
+    // Windows port: Nexus search opens a page at one settings row. Find the
+    // visible row by objectName or label, scroll it to the middle and fade the
+    // accent over it. Rows declare `searchKeywords` (ConnectedRect/ToggleRow),
+    // which tells them apart from other items with a `text`.
+    function findSearchRow(item: Item, target: var): Item {
+        if (!item || !item.visible)
+            return null;
+        if ("searchKeywords" in item && item.height > 0
+                && ((target.key && item.objectName === target.key) || item.text === target.label || item.label === target.label))
+            return item;
+        for (const child of item.children) {
+            const hit = root.findSearchRow(child, target);
+            if (hit)
+                return hit;
+        }
+        return null;
+    }
+
+    function revealSearchRow(target: var): bool {
+        const row = root.findSearchRow(root.contentChild, target);
+        if (!row)
+            return false;
+        const pos = row.mapToItem(flickable.contentItem, 0, 0);
+        const min = -flickable.topMargin;
+        const max = Math.max(min, flickable.contentHeight + flickable.bottomMargin - flickable.height);
+        const to = Math.max(min, Math.min(max, pos.y - (flickable.height - row.height) / 2));
+        revealAnim.stop();
+        if (to !== flickable.contentY) {
+            flickable.revealTo = flickable.contentY;
+            revealAnim.from = flickable.contentY;
+            revealAnim.to = to;
+            revealAnim.restart();
+        }
+        const shape = row.bg ?? row;
+        searchHighlight.x = pos.x;
+        searchHighlight.y = pos.y;
+        searchHighlight.width = row.width;
+        searchHighlight.height = row.height;
+        searchHighlight.topLeftRadius = shape.topLeftRadius ?? Tokens.rounding.small;
+        searchHighlight.topRightRadius = shape.topRightRadius ?? Tokens.rounding.small;
+        searchHighlight.bottomLeftRadius = shape.bottomLeftRadius ?? Tokens.rounding.small;
+        searchHighlight.bottomRightRadius = shape.bottomRightRadius ?? Tokens.rounding.small;
+        searchHighlight.target = row;
+        highlightAnim.restart();
+        return true;
+    }
+
     spacing: Tokens.spacing.extraLargeIncreased
+
+    StyledRect {
+        id: searchHighlight
+
+        property Item target
+
+        objectName: "nexusSearchHighlight"
+        parent: flickable.contentItem
+        z: 1
+        opacity: 0
+        visible: opacity > 0
+        color: Colours.paletteFor(Config.screen).m3primary
+    }
+
+    SequentialAnimation {
+        id: highlightAnim
+
+        Anim {
+            target: searchHighlight
+            property: "opacity"
+            from: 0
+            to: 0.24
+            type: Anim.DefaultEffects
+        }
+        PauseAnimation {
+            duration: Tokens.anim.durations.extraLarge
+        }
+        Anim {
+            target: searchHighlight
+            property: "opacity"
+            to: 0
+            type: Anim.SlowEffects
+        }
+    }
 
     MouseArea { // Prevent clicks from reaching flickable
         z: 1

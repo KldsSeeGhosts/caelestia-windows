@@ -47,7 +47,7 @@ The following global options are read only from the root `%LOCALAPPDATA%\caelest
 - `paths`: `lyricsDir`, `wallpaperDir`
 - `services`: `audioIncrement`, `brightnessIncrement`, `clockFormat`, `dataUnits`, `defaultPlayer`, `gpuType`, `lyricsBackend`, `maxVolume`, `playerAliases`, `sensorUnits`, `smartScheme`, `visualiserBars`, `weatherLocation`, `weatherUnits`
 - `utilities`: `toasts.*`, `vpn.*`
-- `windows`: `capture.thumbnail` (default `true`) and `capture.thumbnailSeconds` (default `6`, `0` never closes), `clipboard.*`, `focusFollowsMouse.*`, `surfaces.*`, `tiling.*` (Windows extensions). The retired `capture.ui` setting is ignored; saved profiles are not rewritten.
+- `windows`: `capture.thumbnail` (default `true`) and `capture.thumbnailSeconds` (default `6`, `0` never closes), `clipboard.*`, `fileManager.*`, `focusFollowsMouse.*`, `surfaces.*`, `tiling.*` (Windows extensions). The retired `capture.ui` setting is ignored; saved profiles are not rewritten.
 
 ---
 
@@ -80,7 +80,7 @@ Controls the left vertical bar, workspaces indicator, active window title, syste
         },
         "popouts": {
             "activeWindow": true,
-            "tray": true,
+            "tray": false,
             "statusIcons": true
         },
         "workspaces": {
@@ -113,7 +113,7 @@ Controls the left vertical bar, workspaces indicator, active window title, syste
         "tray": {
             "background": false,
             "recolour": false,
-            "compact": false,
+            "compact": true,
             "iconSubs": [],
             "hiddenIcons": []
         },
@@ -137,7 +137,7 @@ Controls the left vertical bar, workspaces indicator, active window title, syste
             { "id": "spacer", "enabled": true },
             { "id": "activeWindow", "enabled": true },
             { "id": "spacer", "enabled": true },
-            { "id": "tray", "enabled": false },
+            { "id": "tray", "enabled": true },
             { "id": "clock", "enabled": true },
             { "id": "statusIcons", "enabled": true },
             { "id": "power", "enabled": true }
@@ -151,8 +151,9 @@ Controls the left vertical bar, workspaces indicator, active window title, syste
 
 - `bar.workspaces.shown` (clamped `1..20`) also sets `Hyprland.workspaceLimit` on the Windows backend: numeric workspace switches and relative scrolling create missing virtual desktops up to this count, while any existing virtual desktops above `shown` remain addressable and are never deleted automatically.
 - `bar.workspaces.specialWorkspaceIcons` and `showWindowsOnSpecialWorkspaces` have no effect because Windows virtual desktops do not have Hyprland `special:` scratchpads.
-- `bar.entries` `tray`: disabled by default until tray icons respond to clicks reliably. Set `enabled` to `true` to show it.
-- `bar.tray`: Right-clicking a tray item opens the application's native Win32 context menu rather than an inline QML `TrayMenu`.
+- `bar.entries` `tray`: enabled in the shipped Windows defaults. Set `enabled` to `false` to hide the tray.
+- `bar.tray.compact`: `true` in the shipped Windows defaults. The compact tray shows a chevron that expands the icon list. Set it to `false` to keep the icons inline.
+- `bar.popouts.tray`: `false` in the shipped Windows defaults because Windows tray menus belong to their applications. Right-clicking asks the application to open its native Win32 menu. Caelestia does not build an inline QML `TrayMenu`, and the application decides whether and where to show its menu.
 - `bar.statusIcons`: `"audio"`, `"network"`, `"bluetooth"`, and `"battery"` are supported out of the box. `"lockStatus"`, `"microphone"`, and `"kbLayout"` default to disabled because the Windows backend does not provide Hyprland keyboard/lock state.
 
 ### `launcher` and `paths`
@@ -303,7 +304,15 @@ Controls the top dashboard drawer and platform service intervals/units.
 
 - `session.commands`: Accepts canonical action names (`["logout"]`, `["poweroff"]` / `["shutdown"]`, `["hibernate"]`, `["reboot"]`, `["lock"]`, `["suspend"]`, `["firmware"]`). Only allowlisted session actions execute; arbitrary commands are ignored for safety.
 - `general.apps` and `general.idle`: Linux terminal/explorer app arrays (`foot`, `thunar`) and Linux `dpms`/`idle` command arrays are not used on Windows.
-- `lock`: Ignored on Windows; locking always invokes the native Windows lock screen (`Win+L`).
+- `lock`: The upstream Linux lock configuration is ignored on Windows. Windows lock behavior is configured under `windows.lockScreen` instead.
+- `windows.lockScreen.syncWallpaper` in `config/shell.json` defaults to `false`. Turn on **Sync lock screen wallpaper** in **Nexus > Wallpaper & style** to copy the current wallpaper to your Windows lock screen and follow changes. Animated wallpapers use a still preview or the bundled wallpaper. Turning sync off leaves the last image in place. Choose another image or Windows Spotlight in **Windows Settings > Personalization > Lock screen**. Windows still handles sign-in and Windows Hello.
+- `windows.lockScreen.caelestiaLock` in `config/shell.json` defaults to `false`. Turn on **Use Caelestia lock screen** in **Nexus > Wallpaper & style** to route the session menu Lock action, the `lock` IPC command, and a runtime `Super+Shift+L` shortcut to a full-screen Caelestia overlay on every monitor. The shortcut exists only while the feature is available. The toggle is available only for a local Windows account. Microsoft and domain accounts show **Requires a local account**, and every explicit lock trigger uses the normal Windows lock there.
+- The Caelestia overlay verifies the typed password for the current local user with `LogonUserW` on a native worker thread. The password never enters a command line, environment variable or log. Ordinary wrong attempts keep the overlay locked and add a short exponential backoff. A correct password releases the keyboard hook and dismisses the overlay before crash-marker cleanup is retried. If verification is unavailable, reports account lockout or stalls, the overlay hands off to the real Windows lock.
+- While the overlay is active, the shell writes a small crash marker in the runtime directory, installs a low-level keyboard filter for Win keys, Alt+Tab, Alt+Esc, Ctrl+Esc, Alt+F4 and Ctrl+Shift+Esc, and keeps the overlay topmost on each monitor. Normal typing still reaches the password field. Ctrl+Alt+Del cannot be filtered by an application.
+- The lock needs no administrator rights and writes no Task Manager policy. While locked, it polls about every 250 ms for `taskmgr.exe`. If Task Manager starts, Caelestia immediately calls `LockWorkStation()`, so the real Windows lock protects the session before Task Manager can be used to kill the shell. The same handoff happens after the overlay loses the foreground to another process for about 1 second without regaining it.
+- `windows.lockScreen.idleSeconds` defaults to `0`, which means the Caelestia lock never falls back by itself. A positive value calls `LockWorkStation()` after that many seconds while the overlay remains up. The real Windows lock then protects the session beneath it.
+- If the shell exits or crashes while the overlay is active, the desktop supervisor finds the crash marker and calls `LockWorkStation()`. If Windows reports a session unlock after Win+L or Ctrl+Alt+Del -> Lock, the overlay dismisses itself so the user does not unlock twice.
+- When preparation succeeds, this protects a signed-in desktop against ordinary application switching, task switching, closing the overlay with keyboard shortcuts, and a casual attempt to use Task Manager against the shell. It is not a credential provider and does not replace LogonUI. Win+L and Ctrl+Alt+Del still reach Windows' secure lock and security options. Sign out, switch user, booting another operating system, or using administrative access outside the signed-in session are outside its boundary.
 
 Wallpaper Engine settings live in `config/windows.json` under
 `windows.wallpaperEngine`. `enabled` defaults to `false` when the key is absent,
@@ -476,17 +485,28 @@ Controls the desktop wallpaper surface, desktop clock, and desktop audio visuali
 
 The Windows extension `windows.tiling` is validated by the tiling facade and
 watched through `GlobalConfig`. Defaults are disabled, Observe mode when enabled,
-5 DIP inner gaps per window side (10 total), 10 DIP outer gaps, 20 DIP outer
-gaps for a single tiled window, and `borderColours: true`. Example:
+`dwindle` layout, 5 DIP inner gaps per window side (10 total), 10 DIP outer gaps,
+20 DIP outer gaps for a single tiled window, and `borderColours: true`. Example:
 
 ```json
-{"windows":{"tiling":{"enabled":false,"mode":"observe","gapsIn":5,"gapsOut":10,"singleWindowGapsOut":20,"borderColours":true,"include":["exe:notepad.exe"],"exclude":[],"float":["title:*Dialog*"],"monitors":{"*DISPLAY2":false}}}}
+{"windows":{"tiling":{"enabled":false,"mode":"observe","layout":"scrolling","scrollingColumnWidth":0.5,"scrollingCenter":"overflow","gapsIn":5,"gapsOut":10,"singleWindowGapsOut":20,"borderColours":true,"include":["exe:notepad.exe"],"exclude":[],"float":["title:*Dialog*"],"monitors":{"*DISPLAY2":false}}}}
 ```
 
 Rules are wildcard arrays or semicolon-separated strings. `exe:`, `class:` and
-`title:` select individual window facts. `float` and disabled-monitor patterns
+`title:` select individual window facts (`exe:` matches the executable that owns
+the window, for example `exe:WindowsTerminal.exe` rather than the `wt.exe`
+launcher alias). `float` and disabled-monitor patterns
 are exclusions and win over inclusions. Interactive requires a non-empty include
-list; live changes stop the session before applying new rules/gaps. A malformed
+list. Live changes apply incrementally without stopping an active session
+(switching `layout` rebuilds layout trees in place while preserving allowlists,
+explicit floats, and single-owner protection); only disabling tiling, switching
+to Observe, or removing all valid include rules stops the session. Omitted
+layout keys (`layout`, `masterFactor`, `masterOrientation`,
+`scrollingColumnWidth`, `scrollingCenter`) are not written to the backend, so
+saved runtime layout choices in
+`%LOCALAPPDATA%\caelestia-windows\state\tiling-layout.json` are preserved;
+removing a previously configured layout key from `shell.json` reverts that
+field live to its default. A malformed
 selector is ignored and logged by index, never by pattern text.
 `singleWindowGapsOut` replaces `gapsOut` when exactly one window is tiled on a
 monitor/workspace, excluding minimized and maximized windows. Maximized windows
@@ -495,8 +515,8 @@ and dim onSurfaceVariant borders on Windows 11 build 22000+, following focus
 and scheme changes. Colours use upstream 0xe6/0x11 alpha blended against surface.
 Disabling colouring/tiling, leaving management or normal shell exit restores
 the system default border. Older Windows skips colouring.
-See [the full schema](../services/tiling/README.md). Nexus exposes these tiling
-and focus-follows-mouse options on its **Window management** page.
+See [the full schema](../services/tiling/README.md). Nexus exposes these tiling,
+layout, gap, and focus-follows-mouse options on its **Window management** page.
 
 Explicit launcher switches override environment variables, which override profile
 values. `CAELESTIA_WINDOWS_TILING=off|observe|interactive`,
@@ -507,11 +527,11 @@ remain available. Production accepts `-TilingMode`, `-TilingIncluded` and
 The underlying `Quickshell.Windows.Tiling` singleton exposes the following layout and gap properties:
 
 - `enabled` (`bool`, default `false`)
-- `layout` (`string`, default `"dwindle"`): `"dwindle"`, `"master"`, or `"scrolling"`
-- `gapsIn` (`int`, default `5`): Inner inset per tiled window side in DIPs, 10 total between windows
-- `gapsOut` (`int`, default `10`): Outer gap to the monitor work area in DIPs
-- `singleWindowGapsOut` (`int`, default `20`): Outer gap with exactly one tiled window
-- `borderColours` (`bool`, default `true`): Enable managed-window DWM border colours
+- `layout` (`string`, default `"dwindle"`, in `windows.tiling` and Nexus): `"dwindle"`, `"master"`, or `"scrolling"`
+- `gapsIn` (`int`, default `5`, in `windows.tiling` and Nexus): Inner inset per tiled window side in DIPs, 10 total between windows
+- `gapsOut` (`int`, default `10`, in `windows.tiling` and Nexus): Outer gap to the monitor work area in DIPs
+- `singleWindowGapsOut` (`int`, default `20`, in `windows.tiling` and Nexus): Outer gap with exactly one tiled window
+- `borderColours` (`bool`, default `true`, in `windows.tiling` and Nexus): Enable managed-window DWM border colours
 - `activeBorderColour`, `inactiveBorderColour` (`color`): Supplied live by the facade from the scheme; unset native colours use the system default
 - `preserveSplit` (`bool`, default `true`)
 - `smartSplit` (`bool`, default `false`)
@@ -519,13 +539,15 @@ The underlying `Quickshell.Windows.Tiling` singleton exposes the following layou
 - `defaultSplitRatio` (`double`, default `1.0`, range `0.1`–`1.9`)
 - `masterNewStatus` (`string`, default `"slave"`): `"master"`, `"slave"`, or `"inherit"`
 - `masterNewOnTop` (`bool`, default `false`)
-- `masterOrientation` (`string`, default `"left"`): `"left"`, `"right"`, `"top"`, `"bottom"`, `"center"`
-- `masterFactor` (`double`, default `0.55`, range `0.1`–`0.9`)
-- `scrollingColumnWidth` (`double`, default `0.5`, range `0.1`–`1.0`)
-- `scrollingCenter` (`string`, default `"overflow"`): `"never"`, `"always"`, `"on-overflow"` / `"overflow"`
+- `masterOrientation` (`string`, default `"left"`, in `windows.tiling` and Nexus): `"left"`, `"right"`, `"top"`, `"bottom"`, `"center"`
+- `masterFactor` (`double`, default `0.55`, range `0.05`–`0.95`, in `windows.tiling` and Nexus)
+- `scrollingColumnWidth` (`double`, default `0.5`, range `0.1`–`1.0`, in `windows.tiling` and Nexus): default width for new columns
+- `scrollingCenter` (`string`, default `"overflow"`, in `windows.tiling` and Nexus): `"overflow"` (`"on-overflow"` alias normalized to `"overflow"`), `"always"`, `"never"`
 
 The table above lists native backend defaults, also used by the Windows facade.
-Layout selection remains a backend option outside this profile schema.
+`layout`, `masterOrientation`, `masterFactor`, `scrollingColumnWidth`, and
+`scrollingCenter` persist through `windows.tiling` and Nexus **Window
+management**; the remaining split/master options stay backend-only defaults.
 
 ### Shell-surface selectors
 
@@ -591,6 +613,44 @@ for that chord. See [KEYBINDS.md](KEYBINDS.md).
 
 ---
 
+## Preferred file manager configuration
+
+`windows.fileManager` is opt-in and defaults to Windows Explorer. When
+`preferred` is `arke`, Caelestia's own folder and reveal actions use Arke's
+`arke.exe --api -` JSON interface: recording reveal, screenshot thumbnail
+reveal, wallpaper folder opening, launcher and Nexus "open file location", and
+capture tray or thumbnail reveal. Opening a file still uses its normal application.
+
+```json
+{"windows":{"fileManager":{"preferred":"arke","arkePath":"C:\\Tools\\Arke\\arke.exe"}}}
+```
+
+`arkePath` is optional. Without it, Caelestia checks only
+`%LOCALAPPDATA%\Programs\Arke\arke.exe`,
+`%USERPROFILE%\scoop\apps\arke\current\arke.exe`, and
+`%ProgramFiles%\Arke\arke.exe`, in that order. It never searches PATH.
+
+A configured path must be an absolute local-drive file whose leaf is exactly
+`arke.exe`. An invalid or missing configured executable makes Arke unavailable;
+it does not fall through to another copy. Requests are UTF-8 JSON on stdin, the
+reply is capped at about 16 KB, and target paths never appear on the command line.
+
+Explorer fallback happens only for a clear failure: Arke is missing, the client
+cannot start, or Arke returns a documented v1 rejection (`bad_request`,
+`unknown_command`, `unsupported_version`, `not_allowed`, or `not_found`). A
+timeout, malformed reply, unrecognized reply, or other ambiguous failure logs a
+warning and does nothing, so the same folder is not opened twice. `open_settings`
+has no Explorer equivalent and reports failure instead.
+
+Caelestia does not install Arke or write registry, COM, policy, browser, or
+file-association settings. Settings > Window management > File manager shows the
+preference, optional path, detection status, and a button for Arke's own settings.
+
+Win+E remains Windows behavior by default. Set `windows.surfaces.fileManager` to
+`caelestia` to route it to the preferred manager once Arke is ready.
+That route is in memory only, yields to an explicit Win+E bind, and is separate
+from Arke's own optional Win+E hook, which Caelestia cannot detect or manage.
+
 ## Windows surfaces configuration
 
 `windows.surfaces` chooses whether Caelestia or Windows answers the shortcuts
@@ -598,7 +658,7 @@ for each native surface. Settings > Window management > Windows surfaces edits
 the same values.
 
 ```json
-{"windows":{"surfaces":{"start":"caelestia","search":"windows","notifications":"caelestia","quickSettings":"windows","widgets":"windows","powerMenu":"windows"}}}
+{"windows":{"surfaces":{"start":"caelestia","search":"windows","notifications":"caelestia","quickSettings":"windows","widgets":"windows","fileManager":"windows","powerMenu":"windows"}}}
 ```
 
 | Field | Values | Default | Shortcuts |
@@ -608,6 +668,7 @@ the same values.
 | `notifications` | `caelestia`, `windows` | `caelestia` | Win+N |
 | `quickSettings` | `caelestia`, `windows` | `windows` | Win+A |
 | `widgets` | `windows`, `off` | `windows` | Win+W |
+| `fileManager` | `caelestia`, `windows` | `windows` | Win+E |
 | `powerMenu` | `caelestia`, `windows` | `windows` | Win+X |
 
 A missing or invalid value uses the default. The shell applies the choice as an
@@ -615,7 +676,9 @@ in-memory shortcut overlay in the backend and never writes `keybinds.json`, the
 registry or Explorer settings. A Caelestia surface stays on Windows until its
 panel is ready, and Windows gets every native shortcut back when Caelestia stops.
 An explicit bind in `keybinds.json` on one of these chords wins, and Settings
-names the bind that overrides the surface. While an elevated app has the
+names the bind that overrides the surface. The `fileManager` surface also
+requires `windows.fileManager.preferred` to be `arke`, a detected or configured
+Arke executable. While an elevated app has the
 foreground, Windows handles these shortcuts; use Win+Shift+Space to open the
 Caelestia launcher there.
 
@@ -643,6 +706,29 @@ Changes reload live. The managed backend temporarily turns off Windows X-Mouse
 if it was on and restores it on disable or a clean shell exit. It does not
 change the stored Windows preference. If the runtime lacks managed hover focus,
 the option is unavailable and the shell leaves the Windows setting alone.
+
+---
+
+## Admin helper files and CLI options
+
+The opt-in admin helper does not add keys to `shell.json`. Its state lives in the scheduled task, named pipe, and per-user audit log:
+
+| Component | Location or name | Notes |
+| --- | --- | --- |
+| Scheduled task | `Caelestia-AdminHelper` | Per-user logon trigger, `RunLevel: HighestAvailable`. Managed by `Caelestia-AdminHelper.ps1` and **Nexus > Services > Admin helper**. Removed automatically by `Uninstall-Caelestia.ps1`. |
+| Elevated helper | `%ProgramData%\Caelestia\admin-helper\caelestia-admin-helper.exe` | Copied from the installation payload on enable with `SYSTEM`/`Administrators` Full Control and owner Read & Execute. Re-enabling refreshes the copy after an update. |
+| CLI | `<Prefix>\caelestia-admin.exe` | Runs commands elevated under `%ProgramFiles%\PowerShell\7\pwsh.exe` (`pwsh -NoProfile -NonInteractive`, with `PSModulePath` reset), never Windows PowerShell 5.1. |
+| Named pipe | `\\.\pipe\caelestia-admin-helper-<owner-sid>` | DACL grants Full Control to `SYSTEM` and Read/Write only (`0x12019b`) to the owner's SID, with `PIPE_REJECT_REMOTE_CLIENTS`. |
+| Audit log | `%ProgramData%\Caelestia\admin-helper\logs\admin-helper.jsonl` | Admin-owned, user-readable directory. One JSON line per request (`time`, `requester`, `clientPid`, `clientPath`, `command`, `cwd`, `decision`, `exitCode`, `durationMs`). Command output is never logged. |
+
+CLI flags:
+
+- `caelestia-admin <command>` runs `<command>` elevated under `pwsh -NoProfile -Command`, streams stdout and stderr back, and exits with the command's exit code.
+- `caelestia-admin --status` prints JSON reporting whether the helper is running and lists active grants with remaining seconds.
+- `caelestia-admin --revoke` ends the current requester's active grant (`--revoke --key <grantKey>` revokes a specific grant, used by Nexus).
+- `caelestia-admin --timeout <seconds> <command>` caps execution wait time (clamped to `1..3600`, default `300`).
+
+Security note: on Windows, a same-user process can spoof its parent using `PROC_THREAD_ATTRIBUTE_PARENT_PROCESS`, so requester scoping stops honest mistakes rather than determined same-user malware. The grant is effectively as strong as Linux `sudo`'s timestamp cache, and Microsoft does not treat UAC as a security boundary for administrator accounts.
 
 ---
 

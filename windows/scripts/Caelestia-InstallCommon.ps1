@@ -287,7 +287,13 @@ function Move-CaelestiaLogToPrevious([string]$Path) {
             $previous = Join-Path ([IO.Path]::GetDirectoryName($Path)) ([IO.Path]::GetFileNameWithoutExtension($Path) + '.prev' + [IO.Path]::GetExtension($Path))
             # Replace overwrites .prev in one step; the old .prev survives if
             # the current log is locked.
-            if ([IO.File]::Exists($previous)) { [IO.File]::Replace($Path, $previous, [System.Management.Automation.Language.NullString]::Value) }
+            if ([IO.File]::Exists($previous)) {
+                # Keep six older sessions across rapid upgrades. Use Replace's
+                # backup slot so a locked current log cannot displace .prev.
+                $slots = 2..7 | ForEach-Object { [IO.Path]::ChangeExtension($previous, "$_.log") }
+                $backup = $slots | Sort-Object { [IO.File]::GetLastWriteTimeUtc($_) } | Select-Object -First 1
+                [IO.File]::Replace($Path, $previous, $backup)
+            }
             else { [IO.File]::Move($Path, $previous) }
         }
         $rotated = $true
@@ -981,6 +987,8 @@ function Get-CaelestiaDesktopTakeoverContract {
         Properties = [ordered]@{
             'Caelestia.Takeover.Supervisor' = [ordered]@{
                 MutexName = 'System.String'
+                StoppedUnexpectedly = 'System.Boolean'
+                HadHealthyRun = 'System.Boolean'
             }
             'Caelestia.Takeover.Native' = [ordered]@{
                 ExplorerWorkDeferred = 'System.Boolean'

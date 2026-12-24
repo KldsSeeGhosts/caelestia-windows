@@ -305,6 +305,7 @@ PageBase {
             last: true
             icon: "undo"
             text: root.previousId ? Tr.tr("Roll back to %1").arg(UpdatesLogic.formatVersion(root.updateStatus.previousDisplayVersion || root.previousId)) : Tr.tr("Roll back")
+            searchKeywords: Tr.tr("Rollback, previous version, downgrade")
             subtext: root.confirming ? Tr.tr("Caelestia will restart. Your settings are kept.") : root.rollbackBlocker
             disabled: !root.canRollback
             onClicked: root.confirming = true

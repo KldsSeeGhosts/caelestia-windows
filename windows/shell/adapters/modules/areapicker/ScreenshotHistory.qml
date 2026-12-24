@@ -306,6 +306,7 @@ Scope {
             implicitWidth: 570
             implicitHeight: 540
             visible: true
+            contentItem.Config.screen: screen?.name ?? ""
             onClosed: root.viewing = false
 
             Rectangle {

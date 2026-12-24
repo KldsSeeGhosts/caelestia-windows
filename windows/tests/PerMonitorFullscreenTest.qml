@@ -8,6 +8,8 @@ ShellRoot {
     id: root
 
     property var monitor: null
+    // When set, a plain lookup that notifies nothing, like the native one.
+    property var reconnect: null
     // Run the complete production window, including the bar's visibility
     // consumer, with an injected Hypr backend and every native opt-in off.
     property ContentWindow content: ContentWindow {
@@ -71,7 +73,7 @@ ShellRoot {
         property var focusedWorkspace: normal
         property var focusedMonitor: monitorA
         property var workspaces: ({values: [special]})
-        function monitorFor(screen): var { return root.monitor; }
+        function monitorFor(screen): var { return root.reconnect ? root.reconnect.monitor : root.monitor; }
     }
     property bool toastFullscreen: Notifs.hasFullscreen()
     property int assertions: 0
@@ -152,6 +154,16 @@ ShellRoot {
             monitorB.lastIpcObject = {specialWorkspace: {name: ""}, fullscreenOccluder: false};
             monitor = monitorB;
             check(!hasFullscreen && !toastFullscreen, "occluder gone");
+            // A reconnected display's window exists before its monitor is listed.
+            window.monitor = monitorB;
+            window.lastIpcObject = {fullscreen: 2};
+            const late = {monitor: null};
+            reconnect = late;
+            check(!hasFullscreen, "reconnected display without a monitor");
+            late.monitor = monitorB;
+            hypr.monitors = {values: [monitorA, monitorB]};
+            check(hasFullscreen && !content.bar.shouldBeVisible,
+                "fullscreen on a reconnected display does not hide its bar");
             // Drop the singleton's reference before the fixture-owned backend
             // is destroyed during engine teardown.
             Hypr.enabled = false;

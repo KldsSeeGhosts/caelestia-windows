@@ -27,7 +27,7 @@ class WarningBaselineTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.build = self.root / "build"
-        self.qt = self.root / "Tools" / "Qt" / "6.11.3" / "msvc2022_64"
+        self.qt = self.root / "Tools" / "Qt" / "6.12.1" / "msvc2022_64"
         self.baseline = self.root / "baseline.json"
 
     def write_log(self, name="build.log", extra=""):
@@ -78,7 +78,7 @@ class WarningBaselineTests(unittest.TestCase):
         self.assertEqual(2, counts["flags"]["-Wdeprecated-declarations"]["uniqueDiagnostics"])
         self.assertEqual({"id": "windows-x64-v1",
                           "compiler": "clang-cl 20.1.8 (x86_64-pc-windows-msvc)",
-                          "qtVersion": "6.11.3",
+                          "qtVersion": "6.12.1",
                           "windowsSdkVersion": "10.0.26100.0",
                           "vcToolsVersion": "14.44.35207"}, report["toolchain"])
 

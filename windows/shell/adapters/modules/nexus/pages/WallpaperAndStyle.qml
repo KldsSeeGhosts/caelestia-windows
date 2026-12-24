@@ -84,17 +84,6 @@ PageBase {
                 disabled: !Config.background.wallpaperEnabled
                 onClicked: root.nState.openSubPage(1)
             }
-            IconTextButton {
-                icon: "palette"
-                text: Tr.tr("Colours")
-                font: Tokens.font.body.large
-                isRound: true
-                shapeMorph: true
-                type: IconTextButton.Tonal
-                horizontalPadding: Tokens.padding.extraLarge
-                verticalPadding: Tokens.padding.medium
-                onClicked: root.nState.openSubPage(3)
-            }
         }
 
         WallpaperDisplays {
@@ -118,12 +107,14 @@ PageBase {
             ToggleRow {
                 first: true
                 text: Tr.tr("Display wallpaper")
+                searchKeywords: Tr.tr("Background, desktop")
                 checked: Config.background.wallpaperEnabled
                 onToggled: GlobalConfig.background.wallpaperEnabled = checked
             }
             ToggleRow {
                 last: true
                 text: Tr.tr("Transparency")
+                searchKeywords: Tr.tr("Opacity, translucent, blur")
                 subtext: Tr.tr("Base %1, layers %2").arg(Colours.transparency.base).arg(Colours.transparency.layers)
                 checked: Colours.transparency.enabled
                 onToggled: GlobalConfig.appearance.transparency.enabled = checked
@@ -197,6 +188,7 @@ PageBase {
                 first: true
                 last: !theme.auto
                 label: Tr.tr("Theme")
+                searchKeywords: Tr.tr("Dark mode, light mode, appearance")
                 subtext: theme.modeSubtext()
                 menuItems: theme.modeItems
                 active: theme.modeItems[theme.modes.indexOf(theme.settings.mode)]
@@ -257,6 +249,7 @@ PageBase {
             SelectRow {
                 first: true
                 label: Tr.tr("Colour style")
+                searchKeywords: Tr.tr("Color scheme, palette, accent colour")
                 subtext: colourStyle.material
                     ? Tr.tr("Material You colours from one wallpaper colour")
                     : Tr.tr("Accents and backgrounds from the wallpaper itself")
@@ -282,6 +275,30 @@ PageBase {
                     : Tr.tr("Needs the wallpaper colour scheme")
                 checked: Colours.perDisplay
                 onToggled: Colours.setPerDisplay(checked)
+            }
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            spacing: Tokens.spacing.extraSmall / 2
+
+            ToggleRow {
+                first: true
+                text: Tr.tr("Sync lock screen wallpaper")
+                subtext: Tr.tr("Use a still image of your wallpaper on the Windows lock screen. Turning this off keeps the last image.")
+                checked: Wallpapers.syncLockScreen
+                onToggled: Wallpapers.setSyncLockScreen(checked)
+            }
+
+            ToggleRow {
+                last: true
+                disabled: !CaelestiaLock.localAccount
+                text: Tr.tr("Use Caelestia lock screen")
+                subtext: !CaelestiaLock.localAccount
+                    ? Tr.tr("Requires a local account")
+                    : Tr.tr("Cover the signed-in desktop with the Caelestia lock. Win+L still uses Windows' secure lock.")
+                checked: CaelestiaLock.settingEnabled
+                onToggled: CaelestiaLock.setEnabled(checked)
             }
         }
 

@@ -1,5 +1,6 @@
 #![windows_subsystem = "windows"]
 
+mod arke;
 mod capture;
 mod config;
 mod control;

@@ -94,6 +94,7 @@ PageBase {
         InfoRow {
             first: true
             label: Tr.tr("Hostname")
+            searchKeywords: Tr.tr("Computer name, device name, PC name")
             value: root.hostName
         }
 

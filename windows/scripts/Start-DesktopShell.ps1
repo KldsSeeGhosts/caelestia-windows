@@ -7,6 +7,10 @@ param(
     # Set only when this child directly changes work areas outside AppBar.
     [switch]$RestoreWorkAreas,
     [switch]$TriggerElevatedHelper,
+    # Tell the user when the shell stops for good. QuietStartup leaves an early
+    # failure to a caller that reports it, such as installer activation.
+    [switch]$NotifyFailure,
+    [switch]$QuietStartup,
     [string]$StdoutPath,
     [string]$StderrPath
 )
@@ -33,6 +37,7 @@ $specPath = Join-Path $StateDirectory 'launch.json'
     InstallLockKey = $(if ($InstallPrefix) { Get-CaelestiaInstallLockKey $InstallPrefix } else { $null })
     RestoreWorkAreas = $RestoreWorkAreas.IsPresent
     TriggerElevatedHelper = $TriggerElevatedHelper.IsPresent
+    NotifyFailure = $NotifyFailure.IsPresent; QuietStartup = $QuietStartup.IsPresent
     StdoutPath = $StdoutPath; StderrPath = $StderrPath
 } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $specPath -Encoding UTF8
 $watcher = Join-Path $PSScriptRoot 'Watch-DesktopShell.ps1'

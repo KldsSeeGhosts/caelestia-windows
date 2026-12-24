@@ -63,6 +63,15 @@ checksum, and dependency gitlinks must agree with the reviewed records.
 Dependency updates require a reviewed rule/data update. Keep supplier origins,
 hashes, notices and their applicability review together.
 
+The Preview 2 build guidance is historical. Use the shell's
+`windows/capture/Cargo.lock`, not the original Glazier lock. `cargoServicing`
+in `source-assets.json` replaces only the four reviewed Serde archives before
+the full lock comparison. These archives come from static.crates.io or the
+verified cache. For each replacement, check the archive length and SHA-256,
+`Cargo.toml` hash, `MIT OR Apache-2.0` expression and both license files.
+The license bytes must still match Preview 2. A changed license or notice
+layout needs a new review. The two generated summaries have separate hashes.
+
 ## Outputs and one inventory
 
 `component-inventory.json` is the authoritative mapping for preparation and,

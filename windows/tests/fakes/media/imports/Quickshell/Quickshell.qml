@@ -3,12 +3,11 @@ pragma Singleton
 import QtQuick
 
 // Records the key the production code requests from Quickshell's icon
-// provider, without loading an image provider offscreen. An unresolved key is
-// served by the fallback, as the real provider does.
+// provider, without loading an image provider offscreen. Like the real QString
+// parameters, an undefined icon arrives as the text "undefined".
 QtObject {
     function iconPath(icon, fallback) {
-        if (icon === undefined || icon === "")
-            return "image://icon/" + fallback;
-        return "image://icon/" + icon + "?fallback=" + fallback;
+        const path = "image://icon/" + String(icon);
+        return fallback === undefined ? path : path + "?fallback=" + fallback;
     }
 }

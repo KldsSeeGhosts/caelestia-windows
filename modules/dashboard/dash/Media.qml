@@ -135,6 +135,9 @@ Item {
         IconButton {
             type: IconButton.Tonal
             icon: "skip_previous"
+            Accessible.role: Accessible.Button
+            Accessible.name: Tr.tr("Previous track")
+            Accessible.onPressAction: if (!disabled) clicked()
             isRound: true
             shapeMorph: true
             disabled: !Players.active?.canGoPrevious
@@ -144,6 +147,9 @@ Item {
         IconButton {
             fillWidth: true
             icon: Players.active?.isPlaying ? "pause" : "play_arrow"
+            Accessible.role: Accessible.Button
+            Accessible.name: Players.active?.isPlaying ? Tr.tr("Pause") : Tr.tr("Play")
+            Accessible.onPressAction: if (!disabled) clicked()
             isRound: true
             shapeMorph: true
             checked: Players.active?.isPlaying ?? false
@@ -154,6 +160,9 @@ Item {
         IconButton {
             type: IconButton.Tonal
             icon: "skip_next"
+            Accessible.role: Accessible.Button
+            Accessible.name: Tr.tr("Next track")
+            Accessible.onPressAction: if (!disabled) clicked()
             isRound: true
             shapeMorph: true
             disabled: !Players.active?.canGoNext

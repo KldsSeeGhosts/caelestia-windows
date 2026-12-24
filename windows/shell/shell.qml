@@ -1,6 +1,7 @@
 //@ pragma AppId org.caelestia.windows
 //@ pragma DefaultEnv QS_NO_RELOAD_POPUP=1
 //@ pragma DefaultEnv QSG_RENDER_LOOP=threaded
+//@ pragma DefaultEnv QT_D3D_NO_VBLANK_THREAD=1
 
 pragma ComponentBehavior: Bound
 
@@ -21,6 +22,7 @@ import qs.modules.background
 import qs.modules.drawers
 import qs.modules.clipboard
 import qs.modules.launcher.services
+import qs.modules.lock
 import qs.modules.nexus as Nexus
 import qs.modules.tiling
 import qs.modules.wallpaperpicker
@@ -98,6 +100,10 @@ ShellRoot {
     AreaPicker {
         interactionEnabled: !root.smoke
     }
+
+    // The opt-in in-session lock. Its windows stay hidden until the pure
+    // service accepts a lock request; the setting defaults off.
+    LockOverlay {}
 
     // The post-capture preview of that picker. No window until a capture
     // finishes, and smoke never takes one.
@@ -182,6 +188,32 @@ ShellRoot {
         target: WindowsSurfaces
         property: "panelsReady"
         value: readiness.ready && drawers.instances.length > 0
+    }
+    Binding {
+        target: SessionManager
+        property: "lockController"
+        value: CaelestiaLock
+    }
+    Binding {
+        target: WindowsSurfaces
+        property: "lockActivation"
+        value: root.parityEnabled && CaelestiaLock.available
+    }
+
+    // Tiling shortcut preset gate: live effective state, never saved config
+    // alone. Status "tiling" already excludes off, observe, smoke-downgraded
+    // and refused sessions, and the layout must be Scrolling. Reading the
+    // Tiling service here constructs only its pure policy object; the native
+    // tiler stays unloaded while tiling is off.
+    Binding {
+        target: WindowsSurfaces
+        property: "tilingStatus"
+        value: Tiling.status
+    }
+    Binding {
+        target: WindowsSurfaces
+        property: "tilingLayout"
+        value: Tiling.layout
     }
 
     Binding {
@@ -353,6 +385,18 @@ ShellRoot {
             return root.ipcDrawerState()?.[drawer] === true ? "1" : "0";
         }
         function list(): string { return root.ipcDrawerNames().join("\n"); }
+    }
+
+    IpcHandler {
+        target: "lock"
+
+        function lock(): bool {
+            return root.parityEnabled && CaelestiaLock.lock();
+        }
+
+        function isLocked(): bool {
+            return CaelestiaLock.locked;
+        }
     }
 
     IpcHandler {
@@ -698,10 +742,11 @@ Expected: 0.1, +0.1, 0.1-, 10%, +10%, 10%-`;
         (scope.window.screenState?.dashboard ?? false)
         || (ShellState.componentsFor(scope.modelData)?.panels?.dashboard.visible ?? false))
 
+    // The lock's fetch and resource cards read the same monitor while locked.
     Binding {
         target: Native.SystemMonitor
         property: "active"
-        value: root.statisticsVisible
+        value: root.statisticsVisible || CaelestiaLock.locked
     }
     Binding {
         target: Native.SystemStats

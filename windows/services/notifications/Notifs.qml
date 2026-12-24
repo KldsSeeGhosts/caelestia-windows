@@ -95,6 +95,17 @@ Singleton {
         && root.service.pathConfined && bannerHelper !== "" && powerShellExecutable !== ""
         && root.service.bannerSuppressionAllowed
 
+    // Read-only status for Nexus. True only when the user wants banner
+    // replacement, the mirror is active with access allowed, and the helper
+    // has stopped for this session: it failed bannerFailureLimit times and the
+    // recovery pass then restored native banners. A transient failure awaiting
+    // recovery, a failed recovery (banner state unknown), an opt-out, kept apps,
+    // missing access or an inactive mirror all leave this false.
+    readonly property bool bannerReplacementFailed: bannerConfigReady && replaceSystemBanners
+        && bannerFailed && bannerRecoveryComplete && !bannerRecovery.running
+        && bannerConsecutiveFailures >= bannerFailureLimit
+        && root.service.bannerSuppressionAllowed
+
     function recoverBanners(): void {
         if (bannerHelper !== "" && powerShellExecutable !== "" && service.pathConfined
                 && !bannerRecovery.running && Quickshell.env("CAELESTIA_SHELL_SMOKE") !== "1")

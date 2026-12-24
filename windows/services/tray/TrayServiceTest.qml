@@ -48,9 +48,14 @@ QtObject {
         property var hookCapability: ({availability: "disabled", reason: "hook-disabled"})
     }
 
+    component FakeParentWindow: QtObject {}
+
     readonly property TrayService service: TrayService {}
     readonly property FakeBackend fixture: FakeBackend {}
     readonly property FakeModel model: FakeModel {}
+    readonly property FakeParentWindow parentWindow: FakeParentWindow {
+        objectName: "fixture-parent-window"
+    }
 
     readonly property FakeItem spotify: FakeItem {
         id: "spotify"
@@ -96,9 +101,9 @@ QtObject {
             "disabled observes nothing");
         check(service.lastError === "", "disabled has no error");
         check(service.interceptionEnabled === false, "interception needs backend availability");
-        check(service.menuMode === "native" && service.menuCoordinatesSupported === false
+        check(service.menuMode === "native" && service.menuCoordinatesSupported === true
             && service.scrollSupported === false && service.scrollResult === "unsupported",
-            "native-only menu and unsupported scroll policy");
+            "menu anchor support and unsupported scroll metadata are accurate");
         check(!service.semanticMenuAvailable, "disabled has no semantic menu");
         check(service.listResets === 0 && service.listGeneration === 0, "disabled has no list history");
 
@@ -150,6 +155,8 @@ QtObject {
         expectStatus("unavailable", "backend with a null item model is unavailable");
         service.backend = {items: {values: null}};
         expectStatus("unavailable", "backend with null values is unavailable");
+        service.backend = {items: {values: {}}, hookCapability: {availability: "available"}};
+        expectStatus("unavailable", "a malformed model is not an empty healthy tray");
 
         // --- Empty observation ------------------------------------------------
         service.backend = fixture;
@@ -176,6 +183,11 @@ QtObject {
         check(service.list[0] === spotify && service.list[1] === discord, "model order is preserved");
         check(service.titles[0] === "Spotify" && service.titles[1] === "Discord", "titles project in order");
         check(service.ids[0] === "spotify" && service.ids[1] === "discord", "ids project in order");
+        const retained = service.barItems[0];
+        check(retained.owner === spotify && !retained.activate(), "bar respects read-only policy");
+        spotify.title = "Updated";
+        check(retained.title === "Updated", "bar reads live owner fields");
+        spotify.title = "Spotify";
         check(service.reason.length > 0, "ready reason carries the count");
 
         for (const reason of ["elevated", "window-creation-failed"]) {
@@ -184,6 +196,7 @@ QtObject {
             check(!service.ready && service.count === 2, "seeded items do not imply hook health");
             check(service.lastError.indexOf(reason) >= 0, "hook failure reason is published");
             service.activationEnabled = true;
+            check(service.barItems.length === 0 && !retained.activate(), "failed hook hides and blocks seeded icons");
             check(!service.activate(spotify), "unavailable hook refuses activation");
             check(service.lastActivationReason.indexOf(reason) >= 0, "refusal names the hook failure");
             check(spotify.activateCalls === 0, "unavailable hook sends no activation");
@@ -244,22 +257,33 @@ QtObject {
         check(discord.secondaryCalls === 1, "secondaryActivate() reached the item once");
         check(service.activationRequests === 2, "permitted requests are counted");
 
-        check(service.openMenu(spotify, null, 40.6, -12.2), "native menu is sent under the opt-in");
+        check(service.openMenu(spotify, parentWindow, 40.6, -12.2), "native menu is sent under the opt-in");
         check(spotify.displayCalls === 1, "display() reached the item once");
-        check(spotify.lastDisplay.length === 3 && spotify.lastDisplay[0] === null
+        check(spotify.lastDisplay.length === 3 && spotify.lastDisplay[0] === parentWindow
             && spotify.lastDisplay[1] === 41 && spotify.lastDisplay[2] === -12,
-            "coordinates are rounded and a null parent window is forwarded");
+            "a valid parent keeps its identity and coordinates are rounded");
         check(service.menuSent === 1 && service.lastMenuResult === "sent",
             "menu result is recorded");
-        check(service.lastMenuReason.length > 0, "menu limitation has an explanation");
+        check(service.lastMenuReason.indexOf("screen anchor") >= 0
+            && service.lastMenuReason.indexOf("not reported") >= 0
+            && service.lastMenuReason.indexOf("ignore") < 0,
+            "menu reason distinguishes an anchor request from the unreported outcome");
         check(service.lastMenuCoordinates[0] === 41 && service.lastMenuCoordinates[1] === -12,
             "rounded coordinates are recorded");
-        check(!service.menuCoordinatesSupported, "coordinates remain unsupported");
+        check(service.menuCoordinatesSupported, "requested menu coordinates are supported");
+
+        // A missing parent is still forwarded as null. The backend, not this
+        // facade, decides whether an anchor can be derived from the parent.
+        check(service.openMenu(spotify, null, 3, 4), "a missing parent is still routed");
+        check(spotify.displayCalls === 2 && spotify.lastDisplay[0] === null
+            && spotify.lastDisplay[1] === 3 && spotify.lastDisplay[2] === 4,
+            "a null parent and integer coordinates are forwarded unchanged");
 
         // Invalid coordinate input is clamped to zero rather than forwarded as NaN.
         check(service.openMenu(spotify, null, NaN, undefined), "invalid coordinates are still routed");
-        check(spotify.lastDisplay[0] === null && spotify.lastDisplay[1] === 0
-            && spotify.lastDisplay[2] === 0, "non-finite coordinates become zero");
+        check(spotify.displayCalls === 3 && spotify.lastDisplay[0] === null
+            && spotify.lastDisplay[1] === 0 && spotify.lastDisplay[2] === 0,
+            "non-finite coordinates become zero");
 
         // Foreign and malformed items are refused.
         const foreign = {id: "foreign", hasMenu: true, activate: function () {} };
@@ -301,7 +325,7 @@ QtObject {
         check(service.staleRequests === staleRemovalBefore + 2, "removed-item requests count as stale");
         check(service.lastMenuResult === "refused",
             "stale menu refusal is explicit");
-        check(spotify.displayCalls === 2 && spotify.activateCalls === 1,
+        check(spotify.displayCalls === 3 && spotify.activateCalls === 1,
             "stale requests sent nothing new");
 
         // A replaced item instance is not the observed object even with the same
@@ -312,7 +336,8 @@ QtObject {
         setItems([replacement]);
         check(!service.isListed(spotify), "the old object instance is stale after replacement");
         check(!service.activate(spotify), "a stale instance cannot be activated");
-        check(service.activate(replacement), "the published replacement is controllable");
+        check(!retained.activate(), "retained bar callback cannot activate a replaced owner");
+        check(service.barItems[0].activate() && replacement.activateCalls === 1, "the published replacement is controllable");
 
         // --- A real handle is not hidden --------------------------------------
         const handle = {objectName: "fixture-menu"};
@@ -327,6 +352,7 @@ QtObject {
         setItems([]);
         setItems([spotify, discord]);
         setItems([bare]);
+        check(!service.openMenu(bare, null, 0, 0) && bare.displayCalls === 0, "no menu request without owner support");
         const resetsBefore = service.listResets;
         setItems([]);
         check(service.listResets === resetsBefore + 1, "an emptied item list is a reset");

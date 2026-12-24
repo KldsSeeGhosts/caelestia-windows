@@ -23,6 +23,9 @@ qml_module(caelestia-windows
         Focus/focusfollowsmouse.cpp
         Focus/windowsfocusfollowsmouse.hpp
         Focus/windowsfocusfollowsmouse.cpp
+        Lock/lockinput.hpp
+        Lock/windowslock.hpp
+        Lock/windowslock.cpp
     LIBRARIES
         Qt::Gui
         Qt::Quick
@@ -31,6 +34,10 @@ qml_module(caelestia-windows
         shell32
         dwmapi
         windowsapp
+        advapi32
+        netapi32
+        secur32
+        wtsapi32
 )
 
 # Windows.ApplicationModel.DataTransfer.Clipboard history needs C++/WinRT and
@@ -47,6 +54,7 @@ target_include_directories(caelestia-windows PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/Clipboard"
     "${CMAKE_CURRENT_SOURCE_DIR}/DisplayPower"
     "${CMAKE_CURRENT_SOURCE_DIR}/Focus"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Lock"
 )
 
 if(CAELESTIA_WINDOWS_TESTS)
@@ -75,6 +83,10 @@ if(CAELESTIA_WINDOWS_TESTS)
             -input "${focus_qml_fixture}/tst_focusfollowsmouse.qml" -import "${focus_qml_fixture}/imports")
     set_tests_properties(focus-follows-mouse-qml PROPERTIES TIMEOUT 60
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
+    add_executable(lockinput-tests Lock/test/lockinput_test.cpp)
+    target_include_directories(lockinput-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Lock")
+    target_link_libraries(lockinput-tests PRIVATE Qt::Core Qt::Test)
 
     add_executable(knownfolders-tests test/knownfolders_test.cpp knownfolders.hpp)
     target_include_directories(knownfolders-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -106,7 +118,7 @@ if(CAELESTIA_WINDOWS_TESTS)
     target_compile_definitions(dragfile-tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN CAELESTIA_DRAGFILE_HOOKS)
     target_link_libraries(dragfile-tests PRIVATE Qt::Core Qt::Test)
 
-    foreach(fixture clipboard-logic clipboard-qml displaypower focus-follows-mouse knownfolders windowsfocusguard wasapi-format imagedrag dragfile)
+    foreach(fixture clipboard-logic clipboard-qml displaypower focus-follows-mouse lockinput knownfolders windowsfocusguard wasapi-format imagedrag dragfile)
         add_test(NAME ${fixture} COMMAND ${fixture}-tests)
         set_tests_properties(${fixture} PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endforeach()

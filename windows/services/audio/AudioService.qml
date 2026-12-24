@@ -31,6 +31,11 @@ QtObject {
     readonly property bool inputAvailable: isNodeAvailable(source)
     readonly property bool outputControlsAvailable: canControl(sink)
     readonly property bool inputControlsAvailable: canControl(source)
+    // Separate finite-volume check keeps ordinary volume ticks from emitting
+    // capability notify signals while still tracking invalid native readings.
+    readonly property bool _outputVolumeFinite: outputControlsAvailable && Number.isFinite(sink.audio.volume)
+    readonly property bool outputVolumeControlsAvailable: _outputVolumeFinite
+        && Number.isFinite(audioIncrement) && audioIncrement > 0
 
     readonly property bool available: backendReady && _nodes.some(node => isNodeAvailable(node))
     readonly property bool ready: status === "ready"

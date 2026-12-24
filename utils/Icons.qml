@@ -160,6 +160,9 @@ Singleton {
         //.
         const icon = DesktopEntries.heuristicLookup(name)?.icon
             || (looksLikeExecutablePath(name) ? name : undefined);
+        // iconPath() stringifies undefined into a lookup for "undefined".
+        if (!icon)
+            return Quickshell.iconPath(fallback !== "undefined" ? fallback : "image-missing");
         if (fallback !== "undefined")
             return Quickshell.iconPath(icon, fallback);
         return Quickshell.iconPath(icon);

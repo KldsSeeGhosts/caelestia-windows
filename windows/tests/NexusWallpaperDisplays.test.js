@@ -52,9 +52,9 @@ test("Windows stages native Nexus display and engine controls with searchable ro
         assert.ok(read(main).includes(`${component} {`));
     }
     assert.doesNotMatch(read(base + "modules/nexus/pages/ServicesPage.qml"), /WallpaperEngine/);
-    const registry = read(base + "modules/nexus/PageRegistry.qml");
-    const appearance = registry.slice(registry.indexOf('label: Tr.tr("Wallpaper & style")'),
-        registry.indexOf("// Connectivity"));
-    assert.match(appearance, /label: Tr\.tr\("Wallpaper Engine"\)[^\n]*path: \[\]/);
-    assert.match(appearance, /label: Tr\.tr\("Wallpaper displays"\)[^\n]*path: \[\]/);
+    // Settings search reaches both controls on the main Wallpaper & style page.
+    const index = read(base + "modules/nexus/SearchIndex.js");
+    assert.match(index, /\{"page":0,"path":\[\],[^\n]*"label":"Wallpaper Engine wallpapers"/);
+    assert.match(index, /\{"page":0,"path":\[\],[^\n]*"label":"Apply next wallpaper to"/);
+    assert.match(read(base + "modules/nexus/PageRegistry.qml"), /keywords: Tr\.tr\("Background, Wallpaper Engine, displays/);
 });

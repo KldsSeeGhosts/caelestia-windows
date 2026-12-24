@@ -221,6 +221,20 @@ function Save-CaelestiaMaintenanceHandoff([string]$Prefix, $InstallRecord, [stri
         phase = 'stopping'; wasRunning = $running; sessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId
     } -Force
     Write-CaelestiaJsonAtomic $path $state
+    return $trackedId
+}
+
+function Write-CaelestiaHandoffTiming($Trace, [string]$Stage) {
+    if (-not $Trace.operationId) { return }
+    # Diagnostics must neither settle the operation nor block recovery on error.
+    try {
+        $Trace.events[$Stage] = [DateTime]::UtcNow.ToString('o')
+        Write-CaelestiaJsonAtomic $Trace.path @{
+            operationId = $Trace.operationId
+            workerPid = $PID
+            utc = $Trace.events
+        }
+    } catch { }
 }
 
 function Install-CaelestiaVersion([string]$Prefix, [string]$Payload, [switch]$Restart, [switch]$Autostart, [switch]$NoIntegration) {
@@ -327,13 +341,19 @@ function Install-CaelestiaVersion([string]$Prefix, [string]$Payload, [switch]$Re
             # outgoing payload still needs its own 5.1 entry, and routing
             # through the just-written router would re-enter this install path.
             $outgoingRuntime = Resolve-CaelestiaRuntimePrefix $Prefix -Running
-            Save-CaelestiaMaintenanceHandoff $Prefix $old -RecoveryRuntime $runtime
+            $trace = @{
+                operationId = Save-CaelestiaMaintenanceHandoff $Prefix $old -RecoveryRuntime $runtime
+                path = Join-Path $old.profile 'state\update-handoff.json'
+                events = [ordered]@{}
+            }
+            Write-CaelestiaHandoffTiming $trace 'quitRequested'
             $stopped = $true
             Invoke-CaelestiaPayloadCommand $outgoingRuntime @{ Command = 'Quit' } | Out-Null
         }
         if (@(Get-CaelestiaProcesses $Prefix).Count -or @(Get-CaelestiaSupervisors $newRecord.profile).Count) {
             throw 'The installation is still running; the new version was retained but not activated.'
         }
+        if ($Restart -and $old) { Write-CaelestiaHandoffTiming $trace 'outgoingStopped' }
         Stop-CaelestiaHosts $Prefix
         Copy-CaelestiaRootEntries $Prefix $runtime
         Write-CaelestiaJsonAtomic (Join-Path $Prefix 'install.json') (New-CaelestiaRootRecord $Prefix $newRecord $previous)
@@ -342,7 +362,9 @@ function Install-CaelestiaVersion([string]$Prefix, [string]$Payload, [switch]$Re
         $null = Set-CaelestiaSchemeRuntimeForRevision $newRecord.profile (Get-CaelestiaSchemeRevision $runtime) $runtime -Verified $verifiedScheme
         $activated = $true
         if ($Restart) {
+            if ($old) { Write-CaelestiaHandoffTiming $trace 'launchRequested' }
             Start-CaelestiaDetached $Prefix -TaskName $launchTask -PreparedSchemeRuntime -RuntimePrefix $runtime -ReplacingRoot
+            if ($old) { Write-CaelestiaHandoffTiming $trace 'ready' }
             Write-Host ('Caelestia ready; version activation {0:N2}s.' -f $clock.Elapsed.TotalSeconds)
         }
         return $runtime
@@ -442,7 +464,7 @@ function Switch-CaelestiaVersion([string]$Prefix, [string]$Id, [switch]$Restart,
                 $launchTask = ''
             }
             $outgoingRuntime = Resolve-CaelestiaRuntimePrefix $Prefix -Running
-            Save-CaelestiaMaintenanceHandoff $Prefix $old
+            $null = Save-CaelestiaMaintenanceHandoff $Prefix $old
             $stopped = $true
             Invoke-CaelestiaPayloadCommand $outgoingRuntime @{ Command = 'Quit' } | Out-Null
         }
@@ -675,13 +697,13 @@ function Set-CaelestiaAutostart([string]$Prefix, [bool]$Enabled) {
 # user32 path needs Add-Type compilation; if that is denied, the Windows Forms
 # path needs none. Fully Constrained Language Mode blocks both, and then only
 # the caller's Write-Warning and nonzero exit remain.
-function Show-CaelestiaHandoffDialog([string]$Message) {
+function Show-CaelestiaHandoffDialog([string]$Message, [string]$Title = 'Caelestia autostart') {
     try {
-        Show-CaelestiaTopmostNativeBox $Message
+        Show-CaelestiaTopmostNativeBox $Message $Title
         return
     } catch { }
     try {
-        Show-CaelestiaTopmostFormsBox $Message
+        Show-CaelestiaTopmostFormsBox $Message $Title
     } catch {
         # Presentation must never change the caller's exit status or recovery.
     }
@@ -689,24 +711,24 @@ function Show-CaelestiaHandoffDialog([string]$Message) {
 
 # MB_OK | MB_ICONWARNING | MB_SETFOREGROUND | MB_TOPMOST. Throws if Add-Type is
 # blocked so the caller can fall back.
-function Show-CaelestiaTopmostNativeBox([string]$Message) {
+function Show-CaelestiaTopmostNativeBox([string]$Message, [string]$Title) {
     if (-not ('Caelestia.HandoffDialog' -as [type])) {
         Add-Type -Namespace Caelestia -Name HandoffDialog -ErrorAction Stop -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
 public static extern int MessageBoxW(System.IntPtr owner, string text, string caption, uint type);
 '@
     }
-    $null = [Caelestia.HandoffDialog]::MessageBoxW([IntPtr]::Zero, $Message, 'Caelestia autostart', [uint32]0x00050030)
+    $null = [Caelestia.HandoffDialog]::MessageBoxW([IntPtr]::Zero, $Message, $Title, [uint32]0x00050030)
 }
 
 # Compiler-free fallback: a hidden topmost owner keeps the owned box topmost.
-function Show-CaelestiaTopmostFormsBox([string]$Message) {
+function Show-CaelestiaTopmostFormsBox([string]$Message, [string]$Title) {
     Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
     $owner = New-Object System.Windows.Forms.Form
     try {
         $owner.TopMost = $true
         $owner.ShowInTaskbar = $false
-        $null = [System.Windows.Forms.MessageBox]::Show($owner, $Message, 'Caelestia autostart',
+        $null = [System.Windows.Forms.MessageBox]::Show($owner, $Message, $Title,
             [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Warning)
     } finally {
         $owner.Dispose()

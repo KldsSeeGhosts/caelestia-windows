@@ -1,0 +1,4 @@
+module qs.services
+singleton FileManager 1.0 FileManager.qml
+singleton WindowsSurfaces 1.0 WindowsSurfaces.qml
+singleton WindowsTilingShortcuts 1.0 WindowsTilingShortcuts.qml

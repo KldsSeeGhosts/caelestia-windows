@@ -27,6 +27,23 @@ MouseArea {
     property int thisSideY: Menu.Top
     property real marginX
     property real marginY
+    // Opt-in: draw the menu at attachTo's scale in the menu's parent. A menu
+    // inside scaled content (the drawer dashboard shrinks on narrow screens)
+    // otherwise stays full size, and its unscaled size is subtracted in the
+    // anchor's scaled coordinates, which puts it over the anchor. Off by
+    // default so every other menu keeps its existing geometry.
+    property bool followAttachScale
+    readonly property real attachScale: {
+        if (!followAttachScale || !attachTo || !parent)
+            return 1;
+        CUtils.dependency(watcher.transform); // mapToItem is not reactive so this forces updates
+        // TransformWatcher misses ancestor transform lists, so remeasure on open.
+        CUtils.dependency(expanded);
+        const a = attachTo.mapToItem(parent, 0, 0);
+        const b = attachTo.mapToItem(parent, 1, 0);
+        const s = Math.hypot(b.x - a.x, b.y - a.y);
+        return s > 0 ? s : 1;
+    }
 
     property list<MenuItem> items
     property MenuItem active: items[0] ?? null
@@ -70,6 +87,12 @@ MouseArea {
             CUtils.dependency(watcher.transform); // mapToItem is not reactive so this forces updates
             const item = root.attachTo;
             let off = root.attachSideX === Menu.Left ? 0 : item.width;
+            if (root.followAttachScale) {
+                // Map the anchor edge, then offset by the drawn size in parent units.
+                CUtils.dependency(root.expanded);
+                const s = root.attachScale;
+                return item.mapToItem(root.parent, off, 0).x - (root.thisSideX === Menu.Right ? width * s : 0) + root.marginX * s;
+            }
             if (root.thisSideX === Menu.Right)
                 off -= width;
             return item.mapToItem(root.parent, off, 0).x + root.marginX;
@@ -78,6 +101,11 @@ MouseArea {
             CUtils.dependency(watcher.transform); // mapToItem is not reactive so this forces updates
             const item = root.attachTo;
             let off = root.attachSideY === Menu.Top ? 0 : item.height;
+            if (root.followAttachScale) {
+                CUtils.dependency(root.expanded);
+                const s = root.attachScale;
+                return item.mapToItem(root.parent, 0, off).y - (root.thisSideY === Menu.Bottom ? height * s : 0) + root.marginY * s;
+            }
             if (root.thisSideY === Menu.Bottom)
                 off -= height;
             return item.mapToItem(root.parent, 0, off).y + root.marginY;
@@ -88,6 +116,11 @@ MouseArea {
 
         implicitWidth: Math.max(200, column.implicitWidth + column.anchors.margins * 2)
         implicitHeight: column.implicitHeight + column.anchors.margins * 2
+
+        // Uniform attach scale about the top-left corner; x and y above
+        // already account for it. Exactly 1 unless followAttachScale is set.
+        scale: root.attachScale
+        transformOrigin: Item.TopLeft
 
         transform: Scale {
             yScale: root.expanded ? 1 : 0.1

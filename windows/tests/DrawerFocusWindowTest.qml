@@ -1163,6 +1163,9 @@ ShellRoot {
             check(session.usesFocusWindow, "session: companion stays requested during exit");
             check(focusWindow.surface === "session", "session: companion surface survives close request");
             check(focusWindow.visible, "session: companion stays visible during exit");
+            check(focusWindow.acceptsInput, "session: companion acceptsInput stays true during exit");
+            check(focusWindow.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand,
+                "session: companion keyboardFocus stays OnDemand during exit");
             check(logout.Window.window === focusWindow.contentHost.Window.window,
                 "session: controls stay parented to the companion during exit");
             step = 10;
@@ -1173,6 +1176,9 @@ ShellRoot {
                 check(session.usesFocusWindow, "session exiting: companion remains requested");
                 check(focusWindow.surface === "session", "session exiting: companion surface is retained");
                 check(focusWindow.visible, "session exiting: companion remains visible");
+                check(focusWindow.acceptsInput, "session exiting: companion acceptsInput remains true");
+                check(focusWindow.WlrLayershell.keyboardFocus === WlrKeyboardFocus.OnDemand,
+                    "session exiting: companion keyboardFocus remains OnDemand");
                 checkNativeGeometryStable("session exiting");
                 check(focusWindow.contentX > sessionOpenLeft,
                     "session exiting: content follows the slide offset");

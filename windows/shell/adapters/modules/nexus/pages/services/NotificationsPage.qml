@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Layouts
 import Caelestia.Config
 import Caelestia.I18n
+import qs.components
 import qs.components.controls
+import qs.services
 import qs.modules.nexus.common
 
 // Windows adaptation of modules/nexus/pages/services/NotificationsPage.qml.
@@ -13,6 +15,10 @@ import qs.modules.nexus.common
 // services (there is no battery/audio/keyboard-layout/VPN/now-playing event
 // path, and the Windows Notifs facade never reads dndChanged). Leaving the
 // toggles visible would present saved values as live controls.
+//
+// The banner note reads Notifs.bannerReplacementFailed, a derived facade
+// property. Notifs is already constructed at shell startup, so opening this
+// page starts no service, helper or access request.
 PageBase {
     id: root
 
@@ -60,10 +66,24 @@ PageBase {
             text: Tr.tr("Notifications")
         }
 
+        StyledText {
+            objectName: "notificationBannerFailureNote"
+            Layout.fillWidth: true
+            Layout.leftMargin: Tokens.padding.small
+            Layout.rightMargin: Tokens.padding.small
+            Layout.bottomMargin: Tokens.spacing.extraSmall
+            visible: Notifs.bannerReplacementFailed === true
+            text: Tr.tr("Windows may also show banners because Caelestia couldn't replace them.")
+            font: Tokens.font.body.small
+            color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
+            wrapMode: Text.WordWrap
+            Accessible.role: Accessible.StaticText
+            Accessible.name: text
+        }
+
         SelectRow {
             first: true
             label: Tr.tr("Show in fullscreen")
-            subtext: Tr.tr("Whether notifications appear over fullscreen apps")
             menuItems: root.notifFullscreenItems
             active: root.notifFullscreenItems[GlobalConfig.notifs.fullscreen]
             onSelected: item => GlobalConfig.notifs.fullscreen = root.notifFullscreenItems.indexOf(item)
@@ -78,7 +98,6 @@ PageBase {
 
         ToggleRow {
             text: Tr.tr("Open expanded")
-            subtext: Tr.tr("Show notifications expanded by default")
             checked: GlobalConfig.notifs.openExpanded
             onToggled: GlobalConfig.notifs.openExpanded = checked
         }
@@ -86,7 +105,7 @@ PageBase {
         StepperRow {
             label: Tr.tr("Default timeout")
             // TRANSLATORS: ms is the millisecond unit, leave it untranslated
-            subtext: Tr.tr("Time before a notification dismisses (ms)")
+            subtext: Tr.tr("Milliseconds")
             value: GlobalConfig.notifs.defaultExpireTimeout
             from: 1000
             to: 60000
@@ -97,7 +116,7 @@ PageBase {
         StepperRow {
             last: true
             label: Tr.tr("Group preview count")
-            subtext: Tr.tr("Notifications shown per group before collapsing")
+            subtext: Tr.tr("Per group before collapse")
             value: GlobalConfig.notifs.groupPreviewNum
             from: 1
             to: 10
@@ -113,7 +132,6 @@ PageBase {
         SelectRow {
             first: true
             label: Tr.tr("Show in fullscreen")
-            subtext: Tr.tr("Whether toasts appear over fullscreen apps")
             menuItems: root.toastFullscreenItems
             active: root.toastFullscreenItems[Math.max(0, root.toastFullscreenValues.indexOf(GlobalConfig.utilities.toasts.fullscreen))]
             onSelected: item => GlobalConfig.utilities.toasts.fullscreen = root.toastFullscreenValues[root.toastFullscreenItems.indexOf(item)]
@@ -122,7 +140,6 @@ PageBase {
         StepperRow {
             last: true
             label: Tr.tr("Visible toasts")
-            subtext: Tr.tr("Maximum number of toasts shown at once")
             value: GlobalConfig.utilities.maxToasts
             from: 1
             to: 10

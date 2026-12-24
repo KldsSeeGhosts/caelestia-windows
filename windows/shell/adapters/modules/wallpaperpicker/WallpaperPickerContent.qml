@@ -494,7 +494,10 @@ FocusScope {
 
                             anchors.fill: parent
                             visible: Logic.isAnimated(previewFrame.image)
-                            source: visible ? Paths.absolutePath(previewFrame.image) : ""
+                            // The picker outlives its window, so do not keep every
+                            // decoded frame of the last preview in memory.
+                            cache: false
+                            source: visible && (root.picker.opened || root.picker.openAnimProg > 0.001) ? Paths.absolutePath(previewFrame.image) : ""
                             asynchronous: true
                             playing: visible && root.picker.opened
                             fillMode: Image.PreserveAspectCrop

@@ -54,6 +54,7 @@ PageBase {
         ToggleRow {
             first: true
             text: Tr.tr("Bluetooth")
+            searchKeywords: Tr.tr("Wireless devices, headphones")
             font: Tokens.font.body.medium
             horizontalPadding: Tokens.padding.largeIncreased
             checked: root.radioOn

@@ -30,7 +30,7 @@ Item {
     BlobGroup {
         id: blobGroup
 
-        color: Colours.paletteFor(Config.screen).m3surfaceContainerHighest
+        color: Colours.paletteFor(root.Config.screen).m3surfaceContainerHighest
         smoothing: root.Tokens.rounding.medium
         cornerFill: false
 

@@ -19,20 +19,28 @@ Defaults are staged from `defaults/windows/keybinds.json`. Production seeds `con
 
 ## Extending vs replacing defaults
 
-If you want to keep the default bindings and only override or add a few keys, set `"extends": "defaults"` at the top of your user `keybinds.json`:
+First launch copies the complete `keybinds.json` into your profile. Updates leave that file alone. How Caelestia handles the shortcuts depends on the file it loads:
+
+- **Matching copy.** Without `"extends"`, a complete copy of the current defaults keeps the default identity of every binding. Formatting and JSON object field order do not matter. All top-level fields, the order of the `"binds"` array and every binding field must match.
+- **Different standalone file.** Adding even one shortcut, changing a description or reordering the array makes every entry in the file explicit, including unchanged ones. The same applies to an untouched older copy if the shipped defaults have changed. Your list replaces the defaults. The backend can still add global shortcuts and named `exec` commands introduced with `"since"` if neither the chord nor the name is taken in the same submap. Those additions keep their default identities.
+- **Extended file.** With `"extends": "defaults"`, the backend loads the current defaults on each reload, then applies your overrides and additions. Untouched defaults follow updates and keep their default identities. Your additions and overrides are explicit.
+
+Default identities let Caelestia release shortcuts to Windows and reclaim them as needed. For example, the Start and Notifications settings can return `Super` and `Super+N` to Windows, and Windows can handle them while the launcher or sidebar is unavailable. Explicit bindings take priority over these settings and [hardware media key fallback](#hardware-media-key-fallback).
+
+To add shortcuts and keep fallback, back up `config/keybinds.json` first. If you have an untouched current copy, replace it with a file like this one. If you already extend defaults, add only the entries you want to your existing `"binds"` array.
 
 ```json
 {
     "extends": "defaults",
     "binds": [
         {
-            "keys": "Super+Space",
+            "keys": "Ctrl+Alt+F9",
             "action": "global",
             "name": "caelestia:launcher",
             "description": "Toggle launcher"
         },
         {
-            "keys": "Super+Q",
+            "keys": "Ctrl+Alt+F10",
             "action": "dispatch",
             "dispatch": "closewindow",
             "description": "Close focused window"
@@ -41,7 +49,13 @@ If you want to keep the default bindings and only override or add a few keys, se
 }
 ```
 
-If you omit `"extends": "defaults"`, your `"binds"` array replaces the default table (except newly introduced default `"global"` binds marked with `"since"` whose key combo and shortcut name are not yet taken in your file).
+To convert an edited or older standalone file, compare your backup with the current [shipped defaults](../../defaults/windows/keybinds.json). Start with `{"extends":"defaults","binds":[]}` and carry over your changes:
+
+- Keep your custom entries. Entries without `"base"` append, so copying the full list duplicates defaults. Check for conflicts with newer defaults, since two actions on the same chord can both run.
+- For a remap, use the current default's identity and the new key, for example `{"base":"global:caelestia:mediaToggle@XF86AudioPlay","keys":"Ctrl+Alt+F11"}`. For a `global` bind, use `global:<appid>:<name>`; for `exec`, use `exec:<command>`. If several defaults share that identity, append `@` and the exact shipped `"keys"` string.
+- To keep a default off, use `"disabled": true` with its `"base"`, for example `{"base":"global:caelestia:sidebar","disabled":true}`. To change the action or other fields, disable the default and add your custom entry separately. A `"base"` override only changes the keys or disables the binding. The backend ignores unknown identities.
+
+Even an override that repeats the original chord blocks policy control of that binding. Omit the override to restore fallback. A disabled default also prevents surface policy from taking over that chord.
 
 ---
 
@@ -107,11 +121,22 @@ Available Caelestia global shortcut names:
 | `caelestia:mediaToggle` | Play/pause active GSMTC media player | `services/Players.qml` |
 | `caelestia:mediaPrev` | Previous track | `services/Players.qml` |
 | `caelestia:mediaNext` | Next track | `services/Players.qml` |
-| `caelestia:mediaStop` | Stop playback (note: GSMTC has no native stop command) | `services/Players.qml` |
+| `caelestia:mediaStop` | Registered for compatibility. The Windows player adapter does not support Stop. | `services/Players.qml` |
+| `caelestia:volumeUp` | Raise the default output volume | `services/Audio.qml` |
+| `caelestia:volumeDown` | Lower the default output volume | `services/Audio.qml` |
+| `caelestia:volumeMute` | Toggle mute on the default output | `services/Audio.qml` |
 | `caelestia:brightnessUp` | Increase monitor brightness | `services/Brightness.qml` |
 | `caelestia:brightnessDown` | Decrease monitor brightness | `services/Brightness.qml` |
 
-All handlers in the table are staged in production, plus `caelestia:volumeUp`, `caelestia:volumeDown`, and `caelestia:volumeMute` from the audio adapter. Service actions retain their control gates. Production targets the focused monitor; bounded previews target their selected screen.
+Service actions require their controls to be enabled. Production targets the focused monitor; bounded previews target their selected screen.
+
+### Hardware media key fallback
+
+On backends with shortcut policy support, Caelestia releases only the seven inherited `XF86Audio*` defaults in the [default keys table](#shipped-default-keys) when it cannot perform the corresponding action. Windows or another application can then handle that key. This does not guarantee that anything will respond.
+
+Play/pause, Next and Previous depend on the active player's controls. Stop stays released. Mute requires a controllable default output. Volume Up and Down also require a finite volume reading and a positive, finite volume step. Caelestia reclaims each inherited key when its action becomes available.
+
+Fallback works with a complete matching first-launch copy and with untouched hardware defaults under [`"extends": "defaults"`](#extending-vs-replacing-defaults). Explicit bindings and combinations such as `Ctrl+Super+Space` and `Super+Shift+M` can still consume a key when the action is unavailable. On older backends that do not recognize matching copies, use `"extends": "defaults"` for inherited bindings.
 
 ### Screenshots and recording
 
@@ -131,8 +156,8 @@ The shell binds the same chords Glazier used:
 
 These binds deliberately do not set `"register": true`: the shell's keyboard
 hook owns them and Glazier's own hotkeys are disabled. To use a different
-chord, replace the `PrintScreen` / `Win+Shift+S` / `Win+Shift+R` entries in your
-`keybinds.json`; do not add the same chord twice. The three entries carry
+chord and keep fallback for other keys, [remap the default with `"base"`](#extending-vs-replacing-defaults)
+in `keybinds.json`. The three entries carry
 `since`, so a legacy profile that replaces the defaults without
 `"extends": "defaults"` receives them unless that chord or the
 `caelestia:screenshot`, `caelestia:screenshotFreeze` or `caelestia:record`
@@ -339,7 +364,14 @@ A hook-backed Win chord also swallows the Windows key release and replays a mask
 | Mute or unmute the default output | `Super+Shift+M` | `caelestia:volumeMute` |
 | Raise the active display brightness | `Ctrl+Alt+Page_Up` | `caelestia:brightnessUp` |
 | Lower the active display brightness | `Ctrl+Alt+Page_Down` | `caelestia:brightnessDown` |
-| Lock Windows | `Super+L` | `rundll32.exe user32.dll,LockWorkStation` |
+
+
+When `windows.lockScreen.caelestiaLock` is on for a local account, the shell
+adds `Super+Shift+L` at runtime as a registered policy bind for
+`caelestia:lock`. When the feature is off or unavailable, the shell adds no
+global lock shortcut. With the opt-in on, the shortcut shows the in-session
+Caelestia lock. Windows keeps Win+L for its own secure lock; the shell does
+not rebind or intercept it.
 
 The launcher uses `Super+Shift+Space` rather than `Super+Space` because Windows
 reserves Win+Space for keyboard layout switching. The elevated terminal uses
@@ -357,7 +389,7 @@ preference use `RegisterHotKey`.
 > Explorer's taskbar shortcuts Win+T, Win+Shift+T, Win+B, Win+digit,
 > Win+Shift+digit, Win+Ctrl+digit, Win+Alt+digit and Win+Alt+Enter with a
 > low-level hook so they cannot reveal the hidden taskbar. A lone Super tap and
-> Super+L are unchanged. Injected or remapped versions of these chords are
+> Win+L are unchanged. Injected or remapped versions of these chords are
 > consumed too, unless they carry the shell's mask signature. The filter needs
 > no keybind entry, but a bind on one of these chords still wins over it.
 
@@ -375,7 +407,9 @@ Sends a Hyprland-style dispatcher string to the Windows backend:
 }
 ```
 
-Hotkey `dispatch` actions invoke the backend `Hyprland.dispatch` directly, bypassing the QML HyprService allowlist. No dispatch bindings are shipped by default. Add them only after configuring the intended workspace/tiling behavior. The following backend dispatchers exist:
+Hotkey `dispatch` actions invoke the backend `Hyprland.dispatch` directly, bypassing the QML HyprService allowlist. No dispatch bindings ship by default. Configure your workspaces or tiling first. For [Scrolling navigation](USER-GUIDE.md#switching-to-scrolling-navigating-and-reverting), [extend defaults](#extending-vs-replacing-defaults) and add only the dispatch entries you want alongside your custom bindings. Appending to the full first-launch copy instead turns every copied binding into an explicit one and stops surface and hardware fallback for those keys. Avoid reserved and shipped chords such as `Super+L`, `Super+H`, and `Super+K`.
+
+Every `dispatch` bind is captured globally across all applications while the shell runs, even when tiling is disabled, the focused window is floating or excluded, or a `layoutmsg` does not apply to the active layout. Captured chords are consumed by the shell with no automatic passthrough to the focused application. The following backend dispatchers exist:
 
 | Dispatcher | Description |
 | --- | --- |
@@ -392,13 +426,28 @@ Hotkey `dispatch` actions invoke the backend `Hyprland.dispatch` directly, bypas
 | `resizeactive exact <width> <height>` | Set the size, using the monitor size for `%` values; a `0` axis keeps its current size |
 | `closewindow` / `killactive` | Close active window (`WM_CLOSE`) |
 | `togglefloating` | Float or retile the active window |
-| `fullscreen` | Toggle fullscreen (`0`) or maximize (`1`) |
-| `movefocus l` / `r` / `u` / `d` | Move focus to the tiled neighbor on the left, right, top, or bottom |
-| `movewindow l` / `r` / `u` / `d` | Move or swap the active tiled window in the given direction |
-| `swapwindow l` / `r` / `u` / `d` | Swap the active tiled window with its neighbor |
+| `fullscreen` | Toggle fullscreen (`0`) or maximize (`1`); on a tiled `scrolling` window, `fullscreen 1` toggles full column width instead, and otherwise (in `dwindle`/`master`, on floating or excluded windows, or with tiling off) toggles Win32 maximize |
+| `movefocus l` / `r` / `u` / `d` | Move focus to the tiled neighbor on the left, right, top, or bottom; in `scrolling`, moves across columns/rows without wrapping and falls through to adjacent monitors at strip edges (falls back to directional focus across visible windows when tiling is inactive or no tiled neighbor exists) |
+| `movewindow l` / `r` / `u` / `d` | Move or swap the active tiled window in the given direction; in `scrolling`, swaps rows (`u`/`d`), pops a stacked window into a new column (`l`/`r`), or swaps single-window columns (moving across monitors at strip edges; falls back to Windows Snap when tiling is inactive) |
+| `swapwindow l` / `r` / `u` / `d` | Swap the active tiled window with its neighbor (keeps column positions/widths in `scrolling`) |
 | `togglesplit` | Toggle split direction (`dwindle` layout) |
-| `splitratio +0.1` / `-0.1` | Adjust split ratio or master factor; `layoutmsg splitratio ...` is equivalent |
+| `splitratio +0.1` / `-0.1` | Adjust split ratio, master factor, or scrolling column width; `layoutmsg splitratio [exact] <value>` is equivalent |
+| `layoutmsg swapsplit` / `togglesplit` | Swap or toggle split axes (`dwindle`) |
+| `layoutmsg mfact [exact] <value>`, `swapwithmaster`, `focusmaster` | Adjust master ratio, swap active window with master, or focus master (`master`) |
+| `layoutmsg move +col` / `-col` / `<px>` | Scroll the strip by one column right/left (no wrap) or pan by logical pixels (`scrolling`) |
+| `layoutmsg focus l` / `r` / `u` / `d` | Move focus across columns or rows with wrapping at strip/column ends (`scrolling`) |
+| `layoutmsg swapcol l` / `r` | Swap the active column with the adjacent column, wrapping at strip ends (`scrolling`) |
+| `layoutmsg movewindowto l` / `r` / `u` / `d` | In `scrolling`, stack the active window into the adjacent column (`l`/`r`, or split a stacked window out at the strip edge) and swap rows (`u`/`d`); outside `scrolling`, falls back to `movewindow <dir>` |
+| `layoutmsg promote` | Move a stacked window out into its own new column to the right (`scrolling`) |
+| `layoutmsg center` / `centercolumn` | Center the active column in the viewport (`scrolling`) |
+| `layoutmsg colresize +conf` / `-conf` / `<value>` / `all <value>` | Cycle column width presets (`1/3`, `1/2`, `2/3`, `1.0`), resize the active column by fraction/percent (relative with `+`/`-`), or resize all columns (`scrolling`) |
+| `layoutmsg fit active` / `visible` / `all` / `toend` / `tobeg` | Fit the chosen columns to the viewport width (`scrolling`) |
+| `layoutmsg togglefit` | Toggle scrolling centering between `always` and the configured `scrollingCenter` mode (or `overflow` when `always` is configured) (`scrolling`) |
 | `togglespecialworkspace <name>`, `togglegroup`, `changegroupactive` | Refused with a named warning; see the mapping note below |
+
+There is no dispatcher to switch layouts (`dwindle`, `master`, `scrolling`);
+switch layouts in Nexus (**Window management**) or through `windows.tiling.layout`
+in `config/shell.json`.
 
 #### Hyprland bind mapping
 
@@ -435,6 +484,81 @@ fullscreen/maximize, split and layout messages; `exec`, `global` and `no_op`.
   virtual-desktop model is global across monitors.
 - *`swapnext` / `cyclenext`.* Use `swapwindow <direction>` for a directional
   swap and the native task switcher for cycling.
+
+#### Tiling shortcut preset (Nexus)
+
+**Nexus > Window management > Tiling shortcuts** offers the scrolling
+navigation chords from the [user guide](USER-GUIDE.md#switching-to-scrolling-navigating-and-reverting)
+as an opt-in preset. The toggle saves your choice as
+`windows.tilingShortcuts.activate` in `config/shell.json`. Only an explicit
+`true` counts. The older copy-preview choice at
+`windows.tilingShortcuts.enabled` never activates the preset, and writing
+the activation choice removes that legacy key.
+
+On a backend that reports `Hotkeys.supportsTilingShortcutPreset === true`,
+the toggle applies the free preset chords in memory through the same
+`Hotkeys.setPolicyBinds` overlay as the Windows surfaces. Nothing is written
+to `keybinds.json`, and no dispatcher is called from settings. The preset
+applies only while all of these hold: the shell is running and ready,
+interactive tiling is actually running (not Observe, not refused, not off,
+and never during smoke), and the layout is Scrolling. Saved tiling config
+alone never activates it, and the preset has no fallback in Dwindle, Master
+or with tiling off. Turning the toggle off, leaving interactive Scrolling,
+or quitting Caelestia removes the overlay entries at once. If Caelestia
+temporarily cannot read its binds, it releases the overlay entries it owns
+instead of leaving them applied, and reapplies the wanted preset when
+reads recover. If the backend
+refuses the combined overlay, Caelestia keeps the valid surface-only policy
+and the preset chords stay unapplied; the page says so. On a backend without
+tiling preset support, the page previews chord ownership only and applies
+nothing.
+
+Each row reports who owns the chord now:
+
+- **Active.** The backend reports this preset entry among its routed policy
+  binds in the global submap. That is Caelestia ownership while the shell
+  runs, not a claim that Windows or the focused app cannot also handle the
+  chord. A policy row the backend lists but cannot route (the keyboard hook
+  is down, or the row is inactive) is not Active, and neither is a bind you
+  wrote in `keybinds.json` yourself.
+- **Not applied.** The chord is free and the preset wants it, but the backend
+  has not routed it, for example after a refusal or while the keyboard hook
+  is unavailable.
+- **In keybinds.json.** The preset entry is already there with the same
+  dispatch. The preset does not duplicate it.
+- **Your bind wins.** Another bind in your file uses the chord. The preset
+  leaves it alone. This includes a bind that repeats a shipped chord, which
+  counts as yours.
+- **Shipped default.** An untouched inherited default uses the chord. Remap
+  or disable that default with `"base"` in `keybinds.json` first, as in
+  [Extending vs replacing defaults](#extending-vs-replacing-defaults), before
+  the preset can apply this chord.
+- **Not bound in Caelestia.** No Caelestia bind uses the chord. Windows or the
+  focused app may still handle it; the page does not claim otherwise.
+- **Not checked.** The backend cannot report the active binds, so ownership
+  is unknown and nothing is applied from settings.
+
+Binds in a named submap do not block a preset chord, because submap binds
+only fire while that submap is active. Reserved Windows chords (see
+`SurfacePolicy.js`) are never preset chords.
+
+You can still bind the same chords by hand in `keybinds.json` (see the
+[user guide example](USER-GUIDE.md#switching-to-scrolling-navigating-and-reverting)).
+Hand-written entries stay in the file until you remove them. Follow the same
+[extends guidance](#extending-vs-replacing-defaults) as for manual entries:
+append to an `"extends": "defaults"` file, or replace a matching first-launch
+copy, instead of appending to the full copied defaults.
+
+Applied preset binds capture their chords globally while the shell runs and
+the preset is active. Hand-written `dispatch` binds capture their chords
+globally even with tiling off, in Observe mode, or on floating and excluded
+windows. That is backend behavior for every file `dispatch` bind. Promote,
+Center and Column width apply in Scrolling only. The other entries keep the
+fallback behavior listed in the [dispatcher table](#2-dispatch--run-a-window-or-workspace-dispatcher).
+Like every hook-backed Super chord, preset chords do not reach the shell
+while an elevated window has the foreground, unless
+[elevated window support](INSTALL-RELEASE.md#elevated-window-support) is
+connected and relays the chord.
 
 ### 3. `"ipc"` — call a Caelestia `IpcHandler`
 

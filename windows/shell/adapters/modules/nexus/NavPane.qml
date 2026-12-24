@@ -31,7 +31,16 @@ ColumnLayout {
         searchIcon.anchors.leftMargin: Tokens.padding.largeIncreased
         clearIcon.font: Tokens.font.icon.medium
         clearIcon.padding: Tokens.padding.extraSmall
-        onAccepted: locations.openFirstMatch()
+        // Windows: Up/Down pick a result, Enter opens it, Escape clears the
+        // query first and only closes Nexus once the field is empty.
+        onAccepted: locations.openSelected()
+        Keys.onUpPressed: locations.moveSelection(-1)
+        Keys.onDownPressed: locations.moveSelection(1)
+        Keys.onEscapePressed: event => {
+            event.accepted = searchField.text.length > 0;
+            if (event.accepted)
+                searchField.clear();
+        }
 
         Behavior on bg.border.color {
             CAnim {}
@@ -52,5 +61,6 @@ ColumnLayout {
         Layout.bottomMargin: -bottomMargin
         nState: root.nState
         query: searchField.text
+        keyboardActive: searchField.activeFocus
     }
 }

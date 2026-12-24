@@ -37,7 +37,7 @@ ColumnLayout {
 
     // Opening is injected so offscreen fixtures can record the call instead of
     // launching Explorer.
-    property var openFolder: path => Qt.openUrlExternally(Paths.absolutePath(String(path)))
+    property var openFolder: path => Paths.openFolderWithOpener(String(path), url => Qt.openUrlExternally(url))
 
     // A picker opening rescans the folder, so images copied in through Explorer
     // while it was closed appear without a restart.

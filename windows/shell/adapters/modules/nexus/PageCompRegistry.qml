@@ -178,6 +178,9 @@ QtObject {
                 Component {
                     NotificationsPage {}
                 }
+                Component {
+                    AdminHelperPage {}
+                }
             }
         },
         Component {

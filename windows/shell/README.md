@@ -233,6 +233,17 @@ potentially slow replay. Repeated quick crashes use bounded backoff and give up
 after three failures. Readiness is latched per child process, so soft QML reloads
 do not flash Explorer while new QML scopes wait for first frames.
 
+If the supervisor itself fails, it stops the shell and restores the desktop. When
+the shell had been up for at least five minutes, the same process then starts one
+new supervisor and shell. It keeps session ownership in between, so Quit still
+works. A second failure is final, and `restartOnCrash: false` disables this
+restart too.
+
+When the shell stops for good without a Quit or sign-out, a message box says so.
+Installer activation reports its own failures, so a shell it started stays silent
+until it has been up for five minutes. `runtime\incidents.jsonl` keeps the reason,
+exit code, uptime and action for each shell exit and supervisor failure.
+
 After readiness, the watchdog sends a nonce through GUI-thread IPC once a
 minute, allowing 5 s for a reply. After a missed reply it probes every 15 s.
 Detection arms only after the first exact reply. At least six consecutive
@@ -243,6 +254,22 @@ Sleep/resume, session lock/disconnect, shutdown, QML reload and supervisor
 scheduling gaps over 5 s clear the window too. A held install/update lock
 cancels a freeze at the moment it would be declared. Older shells that never
 answer remain unarmed.
+
+On supporting backends each authenticated ping also requests a frame on an
+exposed Qt Quick window. If `renderFrame` stays unchanged for 120 seconds
+despite GUI replies, the watchdog reports `renderFrozen: true` and
+`lastUnhealthyReason: render-stalled`. A missing frame sample clears the
+timer. The watchdog only counts samples when Windows reports `displayOn:
+true` for this session. Hidden windows, an off or dimmed display, and unknown
+display state do not count toward a render freeze.
+
+While the session is unlocked and the display is on, `renderUnsampledMinutes`
+counts consecutive minute probes that explicitly report no eligible window.
+`renderUnsampledReason` records `no-windows`, `hidden`, `minimized`, `zero-size`
+or `not-exposed`. The watchdog logs reason changes and the fourth consecutive
+unsampled minute in `watchdog-error.log`. These reports never trigger a restart.
+If Windows refuses display notifications, `displayNotificationError` contains
+the Win32 error code. GUI probes continue with render checks disabled.
 
 Set `windows.restartFrozenShell` to `false` in `config/shell.json` before the
 next launch to keep detection/status without automatic termination. The default

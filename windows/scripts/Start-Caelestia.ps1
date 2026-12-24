@@ -304,7 +304,7 @@ $info.EnvironmentVariables['CAELESTIA_ACCOUNT_PICTURE'] = $(if ($Command -eq 'St
 } else { '' })
 $info.EnvironmentVariables['QS_WINDOWS_BLUR'] = '0'
 $info.EnvironmentVariables['QSG_RHI_BACKEND'] = 'd3d11'
-$info.EnvironmentVariables['QT_LOGGING_RULES'] = 'quickshell.windows.tracker.debug=false;quickshell.windows.inputmask.debug=false'
+$info.EnvironmentVariables['QT_LOGGING_RULES'] = 'quickshell.windows.tracker.debug=false;quickshell.windows.inputmask.debug=false;quickshell.hyprland.ipc.events.debug=false'
 $info.EnvironmentVariables['CAELESTIA_SHELL_LIVE'] = '1'
 $info.EnvironmentVariables['CAELESTIA_COMBINED_LIVE'] = $(if ($Smoke) { '0' } else { '1' })
 $info.EnvironmentVariables['CAELESTIA_SHELL_SMOKE'] = $(if ($Smoke) { '1' } else { '0' })
@@ -462,7 +462,8 @@ if ($Smoke) {
     $supervised = & (Join-Path $PSScriptRoot 'Start-DesktopShell.ps1') -StartInfo $info `
         -StateDirectory (Join-Path $profile ('runtime\supervisor-' + [guid]::NewGuid().ToString('N'))) `
         -ConfigPath $supervisorConfig -InstallPrefix $Prefix -StdoutPath $stdoutPath -StderrPath $stderrPath `
-        -TriggerElevatedHelper:$protectedDeployment
+        -TriggerElevatedHelper:$protectedDeployment `
+        -NotifyFailure -QuietStartup:($PreparedSchemeRuntime -or $ReadinessRecordPath)
     $process = $supervised.Watchdog
     # Takeover readiness can include fullscreen-occluded panels without frames.
     # Preserve the pre-takeover launcher contract: strict IPC readiness failure

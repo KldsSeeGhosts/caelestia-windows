@@ -1,0 +1,3 @@
+module Caelestia.Windows.Audio
+CavaProvider 1.0 CavaProvider.qml
+BeatTracker 1.0 BeatTracker.qml

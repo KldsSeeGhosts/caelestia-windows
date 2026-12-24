@@ -33,6 +33,11 @@ QtObject {
     // hibernate() and rebootToFirmware().
     property var backend: null
 
+    // Optional opt-in in-session lock facade. It exposes `available` and
+    // requestOverlay(). A false or failed request falls through to the
+    // backend's real Windows lock, so unsupported configurations fail closed.
+    property var lockController: null
+
     // Observation opt-in. With this false, no native backend is resolved and
     // every request is consumed as disabled.
     property bool enabled: false
@@ -330,6 +335,23 @@ QtObject {
     }
 
     function dispatch(action, command): var {
+        if (action === "lock" && lockController && lockController.available === true
+            && typeof lockController.requestOverlay === "function") {
+            let overlayAccepted = false;
+            try {
+                overlayAccepted = lockController.requestOverlay() === true;
+            } catch (error) {
+                overlayAccepted = false;
+            }
+            if (overlayAccepted) {
+                return recordResult(command, action, "requested", true,
+                    "Requested the Caelestia lock overlay. Its native preparation succeeded; this is not a password result.");
+            }
+            // A supported overlay that cannot prepare its registry, keyboard or
+            // session observation must never stay half-locked. Fall through to
+            // LockWorkStation through the ordinary backend below.
+        }
+
         const definition = actionDefinitions[action];
         const method = definition ? definition.method : "";
         if (!method || !backend || typeof backend[method] !== "function") {

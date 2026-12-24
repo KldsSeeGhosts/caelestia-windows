@@ -17,8 +17,9 @@ if (-not $result.passed) { throw "Service fixture failed. See $($result.stdout) 
 $identity = Invoke-QmlFixture -QtPrefix $QtPrefix -Name network-identity `
     -FakeDirectories @('windows/tests/fakes/network-identity') `
     -Sources @('windows/services/network/NativeNetworkBackend.qml',
+        'windows/services/network/NetworkService.qml',
         'windows/services/network/NativeNetworkIdentityTest.qml') `
     -FixtureFile 'windows/services/network/NativeNetworkIdentityTest.qml' `
-    -Marker CAELESTIA_NETWORK_IDENTITY -MinimumAssertions 12
+    -Marker CAELESTIA_NETWORK_IDENTITY -MinimumAssertions 18
 $identity | ConvertTo-Json -Depth 8
 if (-not $identity.passed) { throw "Native identity projection fixture failed. See $($identity.stderr)." }

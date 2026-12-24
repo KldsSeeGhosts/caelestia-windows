@@ -9,6 +9,7 @@ StyledSwitch {
     id: root
 
     property string subtext
+    property string searchKeywords // Windows port: Nexus settings search, see ConnectedRect
     property alias first: bg.first
     property alias last: bg.last
     readonly property alias bg: bg

@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import QtQuick.Layouts
+import Caelestia
 import Caelestia.Components
 import Caelestia.Config
 import Caelestia.I18n
@@ -73,10 +74,22 @@ StyledRect {
                 DelegateChoice {
                     roleValue: "wifi"
                     delegate: Toggle {
+                        id: wifiToggle
+
                         icon: "wifi"
                         checked: Nmcli.wifiEnabled
                         enabled: Nmcli.controlsEnabled && Nmcli.adapterPresent
-                        onClicked: Nmcli.enableWifi(!Nmcli.wifiEnabled)
+                        onClicked: {
+                            const result = Nmcli.enableWifi(!Nmcli.wifiEnabled);
+                            // The button shows the observed radio, not the
+                            // click; Windows' report moves it when it changes.
+                            wifiToggle.internalChecked = wifiToggle.checked;
+                            // This card has no feedback line, so it alone
+                            // toasts a failed request, once per click. Accepted
+                            // requests stay quiet until Windows reports.
+                            if (result?.kind === "radio" && result.success === false)
+                                Toaster.toast(Tr.tr("Wi-Fi unchanged"), result.text, "wifi_off", Toast.Error);
+                        }
                     }
                 }
                 DelegateChoice {

@@ -128,6 +128,7 @@ PageBase {
 
         ToggleRow {
             text: Tr.tr("Do not disturb")
+            searchKeywords: Tr.tr("Focus assist, quiet, silence")
             subtext: Tr.tr("Silence notifications")
             disabled: !Config.utilities.cards.quickToggles
             checked: root.isToggleOn("dnd")

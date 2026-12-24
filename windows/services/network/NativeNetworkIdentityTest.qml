@@ -4,6 +4,7 @@ import Quickshell.Windows
 QtObject {
     id: test
     readonly property NativeNetworkBackend facade: NativeNetworkBackend {}
+    readonly property NetworkService service: NetworkService {}
     property int assertions: 0
     property var results: []
     property bool reenter: false
@@ -54,6 +55,26 @@ QtObject {
         Network.wifiConnectResult("Legacy single name", true, "");
         check(results.length === 4 && results[3].id === "" && results[3].ssid === "Legacy single name",
             "legacy compatibility result preserved");
+
+        // Radio: the facade reports the native method and forwards one call;
+        // the service never falls back to the setter or Windows Settings.
+        check(facade.supportsWifiRadioRequest(), "native radio request detected");
+        service.backend = facade;
+        service.enabled = true;
+        service.controlsEnabled = true;
+        check(service.status === "disconnected", "service observes the fake facade: " + service.status);
+        service.requestRadio(false);
+        check(Network.radioRequests === 1 && Network.radioSetterCalls === 0 && Network.wifiSettingsCalls === 0,
+            "denied radio request made one native call and no fallback");
+        check(service.resultFailed && service.lastResult.reason === "access-denied" && service.radioRecoveryAvailable,
+            "native denial is a failure with explicit recovery");
+        Network.radioAnswer = { status: "accepted", reason: "" };
+        service.requestRadio(false);
+        check(Network.radioRequests === 2 && Network.radioSetterCalls === 0 && !service.resultFailed
+            && service.lastResult.success === null && service.radioOn,
+            "accepted native request is unverified and leaves the observed radio");
+        service.requestWifiSettings();
+        check(Network.wifiSettingsCalls === 1, "Windows Settings opens only on the explicit request");
         console.log("CAELESTIA_NETWORK_IDENTITY_PASS " + JSON.stringify({ assertions }));
         Qt.quit();
     }

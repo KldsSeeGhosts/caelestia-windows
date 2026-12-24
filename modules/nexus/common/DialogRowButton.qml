@@ -45,7 +45,7 @@ Item {
     BlobGroup {
         id: blobGroup
 
-        color: root.open ? Colours.paletteFor(Config.screen).m3surfaceContainerHighest : Colours.tPaletteFor(Config.screen).m3surfaceContainer
+        color: root.open ? Colours.paletteFor(root.Config.screen).m3surfaceContainerHighest : Colours.tPaletteFor(root.Config.screen).m3surfaceContainer
 
         Behavior on color {
             CAnim {}

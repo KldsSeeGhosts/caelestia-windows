@@ -18,11 +18,12 @@ import qs.modules.windowinfo as WindowInfoModule
 // so ContentWindow never dims the shell for an empty detached overlay.
 // close() still restores the attached state.
 //
-// The two other detach targets in the staged UI (the audio and Bluetooth
-// popouts) used to be dropped here. Since modules/nexus is staged, they now use
-// the upstream equivalent on Windows: the standalone Nexus FloatingWindow,
-// opened on the page the popout asked for (upstream's inline overlay did the
-// same through NexusState.currentPageIdx). The keyboard-focus binding for the
+// The other detach targets in the staged UI (the audio, Bluetooth and, on
+// Windows, network popouts' Open settings buttons) used to be dropped here.
+// Since modules/nexus is staged, they now use the upstream equivalent on
+// Windows: the standalone Nexus FloatingWindow, opened on the page the popout
+// asked for (upstream's inline overlay did the same through
+// NexusState.currentPageIdx). The keyboard-focus binding for the
 // wireless password dialog stays out for the same reason it was inert before:
 // the Windows network facade collects no credentials.
 Item {

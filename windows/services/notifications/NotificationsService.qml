@@ -805,6 +805,7 @@ QtObject {
             service: root,
             recordId: root.nextRecordId++ + "-" + Date.now(),
             notification: notification,
+            sourceBackend: root.backend,
             popup: root.shouldShowPopup(),
             local: !mirrored,
             hasFullscreen: root.currentHasFullscreen(),
@@ -843,18 +844,29 @@ QtObject {
     // App-open on a mirrored record activates or launches another application.
     // It needs the separate opt-in, so the action object reports itself disabled
     // and invokeAction refuses even if a caller bypasses the button.
-    function isActionDisabled(record, identifier): bool {
-        return !!record && record.mirrored === true
-            && String(identifier) === "default" && !root.appOpenPermitted;
+    function currentSource(record): bool {
+        return !!record?.notification && record.sourceBackend === root.backend
+            && root.deliveryAllowed() && String(record.notification.id) === record.notificationId
+            && (!record.mirrored || (root.ownership === "owner" && root.mirrorStaged
+                && root.accessState === "Allowed" && root.mirroringRequested && root.systemMirrorActive));
+    }
+
+    function isActionDisabled(record, action): bool {
+        if (!action || record?.closed || !root.currentSource(record) || !root.list.includes(record)
+                || !Array.prototype.includes.call(record.notification.actions ?? [], action))
+            return true;
+        if (!record.mirrored)
+            return typeof action.invoke !== "function";
+        return action.identifier !== "default" || !root.appOpenPermitted
+            || root.backend.supportsMirroredActivation === false
+            || typeof root.backend.activateMirrored !== "function";
     }
 
     function invokeAction(record, action): bool {
-        if (!record || !action || typeof action.invoke !== "function")
+        if (root.isActionDisabled(record, action)) {
+            if (record?.mirrored && action?.identifier === "default")
+                root.appOpenRefusals++;
             return false;
-
-        if (String(action.identifier) !== "default") {
-            action.invoke();
-            return true;
         }
 
         if (record.mirrored !== true) {
@@ -868,15 +880,6 @@ QtObject {
         // only honored through the backend's mirrored-activation member; when
         // the backend (at the pinned revision) does not expose it, app-open is
         // refused instead of bypassing the separate dismissal opt-in.
-        if (!root.appOpenPermitted) {
-            root.appOpenRefusals++;
-            return false;
-        }
-        if (typeof root.backend?.activateMirrored !== "function") {
-            root.appOpenRefusals++;
-            return false;
-        }
-
         root.appOpenInvocations++;
         return root.backend.activateMirrored(record.notificationId) === true;
     }
@@ -932,16 +935,18 @@ QtObject {
 
         root.list = root.list.filter(item => item !== record);
 
-        if (dismiss && record.notification && !record.mirrored && record.local) {
+        const canDismiss = dismiss && root.currentSource(record)
+            && typeof record.notification.dismiss === "function";
+        if (canDismiss && !record.mirrored && record.local) {
             // Local-only removal. The local path never reaches a Windows toast.
             root.localDismissals++;
             record.notification.dismiss();
-        } else if (dismiss && record.notification) {
+        } else if (dismiss && record.notification && record.mirrored) {
             // A mirrored record. The backend's Notification.dismiss() removes
             // the real Windows toast (server.cpp deleteNotification), so it is
             // gated by the separate dismiss opt-in. Without it the record is
             // hidden locally and the Windows toast is left untouched.
-            if (root.windowsDismissPermitted) {
+            if (canDismiss && root.windowsDismissPermitted) {
                 root.windowsDismissals++;
                 record.notification.dismiss();
             } else {
@@ -1905,10 +1910,4 @@ QtObject {
         return candidate.length > base.length && candidate.startsWith(base + "/");
     }
 
-    function invokeHistoricalAction(record, identifier): void {
-        // Restored history has no backend notification to invoke. Keep the
-        // original object shape and consume the action without a process call.
-        if (record && record.service)
-            console.log("Caelestia notifications: historical action consumed");
-    }
 }

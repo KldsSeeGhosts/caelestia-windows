@@ -6,6 +6,9 @@ $shellSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '..\shell\shell.q
 if ($shellSource -notmatch 'Quickshell\.reload\(false\)' -or $shellSource -match 'Quickshell\.reload\(true\)') {
     throw 'Normal restart must use soft reload to transfer existing native windows.'
 }
+if ($shellSource -notmatch '(?m)^//@ pragma DefaultEnv QT_D3D_NO_VBLANK_THREAD=1\r?$') {
+    throw 'Windows shell entry must disable Qt DXGI VBlank thread by default to prevent QDxgiVSyncService refcount freeze.'
+}
 $root = Resolve-CaelestiaDirectory (Join-Path ([IO.Path]::GetTempPath()) ('caelestia-lifecycle-' + [guid]::NewGuid().ToString('N')))
 [IO.Directory]::CreateDirectory($root) | Out-Null
 try {
@@ -36,6 +39,15 @@ try {
     try { Move-CaelestiaLogToPrevious $stdoutPath } finally { $lockedPrevious.Dispose() }
     if ([IO.File]::ReadAllText($stdoutPath) -ne 'rotation-target' -or [IO.File]::ReadAllText($stdoutPrevious) -ne 'newer-session') {
         throw 'A locked previous log truncated the current log or damaged the previous log.'
+    }
+    foreach ($session in 1..9) {
+        [IO.File]::WriteAllText($stdoutPath, "session-$session")
+        [IO.File]::SetLastWriteTimeUtc($stdoutPath, [DateTime]::UtcNow.AddSeconds($session))
+        Move-CaelestiaLogToPrevious $stdoutPath
+    }
+    $history = @(Get-ChildItem $logs -Filter 'shell.stdout.prev*.log' | Sort-Object LastWriteTimeUtc | Get-Content)
+    if (($history -join ',') -ne ((3..9 | ForEach-Object { "session-$_" }) -join ',')) {
+        throw "Unexpected retained shell sessions: $history"
     }
     Write-Output 'PASS logs: previous session retained, .prev replaced, locked file is non-fatal and keeps the newest log.'
 
@@ -287,7 +299,7 @@ if ((Get-Content -LiteralPath (Join-Path $PSScriptRoot 'helper-phase') -Raw).Tri
     # supervisor, IPC client, desktop operation or installed profile is used.
     $watchSource = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Watch-DesktopShell.ps1'))
     $configStart = $watchSource.IndexOf('$spec = Get-Content')
-    $configEnd = $watchSource.IndexOf('exit [Caelestia.Takeover.Supervisor]::Run(')
+    $configEnd = $watchSource.IndexOf('$exitCode = 1')
     if ($configStart -lt 0 -or $configEnd -le $configStart) { throw 'Watchdog config-only fixture boundary changed.' }
     $readConfig = [scriptblock]::Create('$LaunchSpec = $args[0]' + "`n" +
         $watchSource.Substring($configStart, $configEnd - $configStart) + "`n" + '$restartFrozenShell')

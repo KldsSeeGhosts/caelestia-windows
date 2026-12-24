@@ -16,11 +16,16 @@ class CiShardsAndTiming(unittest.TestCase):
         source = (ROOT / "windows/scripts/Test-Validation.ps1").read_text()
         shell = source.split("@('Test-AccessibilityLauncher'", 1)[1].split("\n        }", 1)[0]
         self.assertIn("'Test-IdleWork'", shell)
+        self.assertIn("'Test-MediaKeysWiring'", shell)
         self.assertIn("'Test-NexusWindow'", shell)
         self.assertIn("'Test-ShellReadiness'", shell)
+        self.assertIn("'Test-TilingLayoutControls'", shell)
+        self.assertIn("'Test-TilingShortcutPreset'", shell)
         self.assertIn("'Test-ToasterIpc'", shell)
         self.assertIn("'Test-WallpaperPicker'", shell)
-        self.assertEqual(35, 1 + len(re.findall(r"'Test-[A-Za-z0-9]+'", shell)))
+        self.assertIn("'Test-DashboardMedia'", shell)
+        self.assertIn("'Test-NotificationBannerNote'", shell)
+        self.assertEqual(43, 1 + len(re.findall(r"'Test-[A-Za-z0-9]+'", shell)))
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="ci-diagnostics-",
@@ -64,12 +69,12 @@ class CiShardsAndTiming(unittest.TestCase):
             return json.loads(result.stdout)
         full, first, second, third = (names(), names("-Shard", "1/3"),
                                       names("-Shard", "2/3"), names("-Shard", "3/3"))
-        self.assertEqual(24, len(full))
+        self.assertEqual(26, len(full))
         self.assertIn("Test-DesktopSupervisorStop", third)
         self.assertIn("history-version", third)
         self.assertIn("public-release-metadata", third)
         self.assertIn("scheme-archive", third)
-        # Timed 9/7/8 split. Shard 3 keeps every check that needs full git
+        # Timed 9/9/8 split. Shard 3 keeps every check that needs full git
         # history or Node so fetch-depth: 1 and setup-node stay conditional.
         self.assertCountEqual(
             ["Test-CIAcceleration", "Test-CaptureIntegration", "Test-CIChanges",
@@ -78,7 +83,7 @@ class CiShardsAndTiming(unittest.TestCase):
         self.assertCountEqual(
             ["toolchain-modules", "Test-Toolchain", "Test-NexusPipeline",
              "llvm-extraction", "Test-PublicDocs", "Test-RepositoryPolicy",
-             "Test-ShellLifecycle"], second)
+             "Test-ShellLifecycle", "Test-AdminHelper", "wallpaper-engine-bridge"], second)
         self.assertIn("javascript", third)
         self.assertCountEqual(full, first + second + third)
         self.assertEqual(len(full), len(set(first + second + third)))

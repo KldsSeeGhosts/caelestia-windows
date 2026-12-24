@@ -43,13 +43,17 @@ PageBase {
     // A refused/failed command has no row to land on (for example a read-only
     // run or an unavailable adapter), and a successful connect is useful
     // feedback too. The facade's lastResult is the single source of truth.
+    // Radio and Windows Settings results also show while the list is hidden:
+    // a refused "turn Wi-Fi on" leaves the radio off, and that is exactly when
+    // the user needs to see why.
+    readonly property bool radioResult: Nmcli.resultKind === "radio" || Nmcli.resultKind === "settings"
     readonly property string actionNote: {
-        if (!Nmcli.enabled || !Nmcli.listAvailable)
+        if (!Nmcli.enabled)
             return "";
         const lines = [];
-        if (!Nmcli.controlsEnabled)
+        if (Nmcli.listAvailable && !Nmcli.controlsEnabled)
             lines.push(Tr.tr("Wi-Fi actions are disabled for read-only observation."));
-        if (Nmcli.resultText.length > 0)
+        if (Nmcli.resultText.length > 0 && (Nmcli.listAvailable || root.radioResult))
             lines.push(Nmcli.resultText);
         return lines.join("\n");
     }
@@ -74,6 +78,7 @@ PageBase {
             icon: "settings_ethernet"
             iconColour: Colours.paletteFor(Config.screen).m3primary
             label: Tr.trCtx("Ethernet", "wired network")
+            searchKeywords: Tr.tr("Wired, LAN, cable")
             subtext: Tr.tr("Connected")
             value: ""
         }
@@ -111,11 +116,17 @@ PageBase {
             Layout.topMargin: Nmcli.hasAvailableEthernet ? Tokens.spacing.large : 0
             first: true
             text: Tr.tr("Wi-Fi")
+            searchKeywords: Tr.tr("Wireless, WLAN, internet")
             font: Tokens.font.body.medium
             horizontalPadding: Tokens.padding.largeIncreased
             checked: Nmcli.wifiEnabled
             enabled: Nmcli.controlsEnabled && Nmcli.adapterPresent
-            onToggled: Nmcli.enableWifi(checked)
+            // The switch shows what Windows reports, not the click: a denied or
+            // still-unconfirmed request returns it to the observed state.
+            onToggled: {
+                Nmcli.enableWifi(checked);
+                checked = Qt.binding(() => Nmcli.wifiEnabled);
+            }
         }
 
         ConnectedRect {
@@ -126,7 +137,7 @@ PageBase {
             visible: shown
             implicitHeight: shown ? resultNoteText.implicitHeight + Tokens.padding.large * 2 : 0
             first: true
-            last: true
+            last: !wifiRecovery.visible
 
             StyledText {
                 id: resultNoteText
@@ -138,10 +149,26 @@ PageBase {
                 visible: parent.shown
 
                 text: root.actionNote
-                color: Nmcli.resultText.length > 0 && Nmcli.resultSucceeded === false ? Colours.paletteFor(Config.screen).m3error : Colours.paletteFor(Config.screen).m3onSurfaceVariant
+                // Only an explicit failure is an error; an accepted request
+                // whose outcome Windows has not reported yet stays neutral.
+                color: Nmcli.resultText.length > 0 && Nmcli.resultFailed ? Colours.paletteFor(Config.screen).m3error : Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }
+        }
+
+        // Explicit recovery for a failed Wi-Fi switch. Nothing opens Windows on
+        // its own; this row calls the facade's Wi-Fi settings request once and
+        // that result replaces the failure, so the row then hides.
+        RowButton {
+            id: wifiRecovery
+
+            visible: root.actionNote.length > 0 && Nmcli.radioRecoveryAvailable
+            last: true
+            icon: "open_in_new"
+            text: Tr.tr("Open Windows Wi-Fi settings")
+            subtext: Tr.tr("Change the Wi-Fi radio in Windows")
+            onClicked: Nmcli.requestWifiSettings()
         }
 
         NetworkList {

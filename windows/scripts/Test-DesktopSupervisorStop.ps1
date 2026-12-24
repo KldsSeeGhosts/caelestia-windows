@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([int]$LaneCount = 0, [switch]$HeadlessOnly)
+param([int]$LaneCount = 0, [switch]$HeadlessOnly, [switch]$LivenessOnly)
 # Each lane pumps a watchdog and a GUI, and can launch IPC clients on a tick.
 # Leave two cores for their child processes and the runner on small machines.
 if ($LaneCount -le 0) { $LaneCount = [Math]::Min(7, [Math]::Max(2, [Environment]::ProcessorCount - 2)) }
@@ -22,7 +22,7 @@ function Replace-Exactly([string]$Text, [string]$Old, [string]$New) {
 function Add-ExplorerCallRegression([string]$Source) {
     # Pause the region caller after its successful wait, before it reads the
     # outcome. A reentrant Boolean call must finish before the caller resumes.
-    $boundary = [regex]::Match($Source, 'if \(!\w+\.Wait(?:One)?\(100\)\) return false;').Value
+    $boundary = [regex]::Match($Source, 'if \(!\w+\.Wait(?:One)?\(milliseconds\)\) return false;').Value
     Assert $boundary 'Explorer call lost its 100 ms wait or changed the fixture injection point.'
     $Source = Replace-Exactly $Source $boundary ($boundary + "`n            ExplorerCallFixture.AfterWait<T>(this);")
     return $Source + @'
@@ -152,6 +152,7 @@ function New-PatchedSupervisorSource([string]$Token, [string]$CaseRoot) {
     $source = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'DesktopTakeover.cs')).Replace("`r`n", "`n")
     Assert ($source.Contains('public const int ReadyTimeoutMs = 20000;')) 'Production first-frame budget changed.'
     $source = Replace-Exactly $source 'public const int ReadyTimeoutMs = 20000;' 'public const int ReadyTimeoutMs = 2500;'
+    Assert ($source.Contains('HelloTimeoutMs = 30000;')) 'Production supervisor control pipe hello budget changed.'
     # Assert production thresholds before shortening only time in the fixture.
     foreach ($pair in @(
         @('ProbeIntervalMs = 60000', 'ProbeIntervalMs = 300'),
@@ -159,10 +160,24 @@ function New-PatchedSupervisorSource([string]$Token, [string]$CaseRoot) {
         @('ProbeTimeoutMs = 5000', 'ProbeTimeoutMs = 400'),
         @('FreezeWindowMs = 120000', 'FreezeWindowMs = 2000'),
         @('public const int ChildExitGraceMs = 5000;', 'public const int ChildExitGraceMs = 1200;'),
-        @('public const int RestartTakeoverGraceMs = 2000;', 'public const int RestartTakeoverGraceMs = 1200;')
+        @('public const int RestartTakeoverGraceMs = 2000;', 'public const int RestartTakeoverGraceMs = 1200;'),
+        @('public const int HealthyRunMs = 300000;', 'public const int HealthyRunMs = 400;')
     )) {
         $source = Replace-Exactly $source $pair[0] $pair[1]
     }
+    $source = Replace-Exactly $source 'public bool Try<T>(Func<T> action, out T result) {' @'
+        public bool Try<T>(Func<T> action, out T result) {
+            return Try(action, 100, out result);
+        }
+        public bool Try<T>(Func<T> action, int milliseconds, out T result) {
+'@
+    $source = Replace-Exactly $source 'if (!call.Wait(100)) return false;' 'if (!call.Wait(milliseconds)) return false;'
+    # Fail the supervisor itself on demand, from its own tick.
+    $source = Replace-Exactly $source 'if (!recovering && recovery.WaitOne(0)) {' @'
+string fault = Path.Combine(launch.WorkingDirectory, "fail-supervisor");
+                if (File.Exists(fault)) { File.Delete(fault); throw new InvalidOperationException("Injected supervisor failure."); }
+                if (!recovering && recovery.WaitOne(0)) {
+'@
     Assert ($source.Contains('RequiredMisses = 6') -and $source.Contains('MaxTickGapMs = 5000')) 'Production freeze safeguards changed.'
     $source = Replace-Exactly $source 'void MaintainLiveness() {' @'
         long fixtureLivenessOffset;
@@ -246,10 +261,11 @@ foreach (var path in Directory.GetFiles(Environment.CurrentDirectory, "slow-read
                 File.WriteAllText(flags, value);
                 File.AppendAllText("fixture-taskbar-writes", value + "\n");
                 return 1UL;
-            }, out result);
+            }, 2000, out result);
 '@
     # The fake AppBar state also works without a fixture HWND, as in manual
-    # recovery after a hard kill. Keep the real bounded call and bit handling.
+    # recovery after a hard kill. Keep the real bounded worker and bit handling;
+    # local file I/O only needs more worker scheduling slack than Explorer's 100 ms budget.
     $source = Replace-Exactly $source 'data = AppBar(ExplorerTaskbar());' 'data = AppBar(new IntPtr(1));'
     $source = Replace-Exactly $source @'
             using (var key = Registry.CurrentUser.OpenSubKey(TaskbarAutoHideKey))
@@ -465,6 +481,58 @@ namespace Caelestia.Takeover {
             if (policy.Frozen) throw new Exception("Fewer than six misses froze a child.");
             nonce = policy.Issue(now);
             if (!policy.Accept(nonce) || policy.Misses != 0 || policy.Frozen) throw new Exception("Recovering shell did not reset misses.");
+
+            long window = ShellLiveness.FreezeWindowMs;
+            policy.Accept(policy.Issue(now), 0, now, true);
+            now += window - 1;
+            policy.Accept(policy.Issue(now), 0, now, true);
+            if (policy.Frozen) throw new Exception("Render freeze declared early.");
+            now++;
+            nonce = policy.Issue(now);
+            if (policy.Accept("stale", 1, now, true)) throw new Exception("Stale frame accepted.");
+            policy.Accept(nonce, 0, now, true);
+            if (!policy.Frozen || !policy.RenderFrozen || policy.Misses != 0)
+                throw new Exception("Healthy GUI pongs masked a stalled renderer.");
+            policy.Accept(policy.Issue(now), 1, now, true);
+            if (policy.Frozen || policy.RenderFrozen) throw new Exception("Swap did not clear freeze.");
+            now += window;
+            policy.Accept(policy.Issue(now), null, now, true);
+            if (policy.Frozen || policy.Frame.HasValue) throw new Exception("Missing frame retained a deadline.");
+            policy.Accept(policy.Issue(now), 1, now, true);
+            if (policy.Frozen) throw new Exception("Hidden time counted against renderer.");
+            now += window;
+            policy.Accept(policy.Issue(now), 1, now, false);
+            if (policy.Frozen || policy.Frame.HasValue) throw new Exception("Display-off armed detection.");
+            policy.Accept(policy.Issue(now), 1, now, true);
+            policy.Advance(++now, false);
+            now += window;
+            policy.Accept(policy.Issue(now), 1, now, true);
+            if (policy.Frozen) throw new Exception("Locked time counted against renderer.");
+
+            var diagnostics = new System.Collections.Generic.List<string>();
+            policy.Diagnostic = diagnostics.Add;
+            for (int minute = 1; minute <= 6; minute++) {
+                now += ShellLiveness.ProbeIntervalMs;
+                nonce = policy.Issue(now);
+                policy.Accept("stale", null, now, true, "minimized");
+                policy.Accept(nonce, null, now, true, minute < 3 ? "hidden" : "not-exposed");
+                if (policy.Frozen || policy.RenderUnsampledMinutes != minute || policy.Frame.HasValue)
+                    throw new Exception("Unsampled pongs must be diagnostic only.");
+            }
+            if (diagnostics.Count != 3 || !diagnostics[0].Contains("hidden") ||
+                !diagnostics[1].Contains("not-exposed") || !diagnostics[2].Contains("minutes=4"))
+                throw new Exception("Expected reason transitions and one threshold message.");
+            policy.Accept(policy.Issue(now), 2, now, true);
+            if (policy.RenderUnsampledMinutes != 0 || policy.RenderUnsampledReason != null)
+                throw new Exception("Frame did not clear unsampled streak.");
+            policy.Accept(policy.Issue(now), null, now, false, "hidden");
+            policy.Accept(policy.Issue(now), null, now, true);
+            if (policy.RenderUnsampledMinutes != 0 || diagnostics.Count != 3)
+                throw new Exception("Display-off or legacy pong counted as unsampled.");
+            policy.Accept(policy.Issue(now), null, now, true, "not-exposed");
+            policy.Advance(++now, false);
+            if (policy.RenderUnsampledMinutes != 0 || diagnostics.Count != 4)
+                throw new Exception("Session pause did not end a fresh unsampled streak.");
         }
         public static void VerifyNotification() {
             var notification = new BoundedNotification();
@@ -637,6 +705,9 @@ function Write-FixtureScripts([string]$Directory, [string]$Token, [string]$CaseR
     $watch = Replace-Exactly $watch `
         '[Caelestia.Takeover.Supervisor]::Run([IO.Path]::GetFullPath($LaunchSpec), $hideTaskbar, $restartOnCrash, ($suppression -ceq ''invisible''), $restartFrozenShell)' `
         ('[Caelestia.Takeover.Supervisor]::RunIsolatedTest([IO.Path]::GetFullPath($LaunchSpec), "' + $Token + '")')
+    # Record the notice instead of opening a message box.
+    $watch = Replace-Exactly $watch 'Start-CaelestiaFailureNotice $spec.StateDirectory' `
+        '[IO.File]::AppendAllText((Join-Path $spec.StateDirectory "notice.txt"), "shown`n")'
     [IO.File]::WriteAllText((Join-Path $Directory 'Watch-DesktopShell.ps1'), $watch)
     $restore = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'Restore-Desktop.ps1'))
     $restore = Replace-Exactly $restore '[Caelestia.Takeover.Native]::Restore($snapshot, 0)' `
@@ -1101,6 +1172,7 @@ if (Test-Path -LiteralPath $order) {
             StateDirectory = $state; Environment = @{ CAELESTIA_STATE_DIR = $state }; TestWindowOwners = @($witness.Id)
             RestartFrozenShell = ($mode -ne 'liveness-disabled')
             InstallLockKey = $token
+            NotifyFailure = $true; QuietStartup = ($mode -like 'supervisor-failure*')
             StdoutPath = (Join-Path $state 'shell.out'); StderrPath = (Join-Path $state 'shell.err')
         } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $spec -Encoding UTF8
         $statusPath = Join-Path $state 'watchdog.json'
@@ -1120,6 +1192,61 @@ if (Test-Path -LiteralPath $order) {
             Assert ($status.phase -eq 'crash-give-up' -and $status.quickCrashes -eq 3 -and $watchdog.ExitCode -eq 7) 'Crash restart policy changed.'
             Assert (@(Get-Content -LiteralPath (Join-Path $prefix 'child-starts.txt')).Count -eq 3) 'Crash path did not restart its child twice.'
             Assert (-not $status.forcedChildTermination) 'An unrequested exit was force-terminated.'
+            $incidents = @(Get-Content -LiteralPath (Join-Path (Split-Path -Parent $state) 'incidents.jsonl') | ConvertFrom-Json)
+            Assert ($incidents.Count -eq 3 -and -not ($incidents | Where-Object { $_.reason -ne 'crash' -or $_.exitCode -ne '0x00000007' })) `
+                'Incident history lost a crash or its exit code.'
+            Assert (($incidents.action -join ',') -eq 'restart-in-0s,restart-in-1s,give-up') 'Incident history recorded the wrong recovery actions.'
+        } elseif ($mode -like 'supervisor-failure*') {
+            $healthyRun = $mode -ne 'supervisor-failure-early'
+            Wait-Until {
+                try {
+                    $s = Read-CaelestiaSupervisorStatus $statusPath
+                    $s.phase -eq $(if ($healthyRun) { 'running' } else { 'starting' }) -and $s.shellPid -gt 0
+                } catch { $false }
+            } 'Supervisor did not launch its fake child.'
+            $first = Read-CaelestiaSupervisorStatus $statusPath
+            $owned = [Diagnostics.Process]::GetProcessById($first.shellPid)
+            $null = $owned.Handle
+            $children.Add($owned)
+            # The fake helper never consumes its journal, unlike the real one.
+            Remove-Item -LiteralPath (Join-Path $state 'banner-suppression.json')
+            if ($healthyRun) { Start-Sleep -Milliseconds 1000 }
+            $history = Join-Path (Split-Path -Parent $state) 'incidents.jsonl'
+            [IO.File]::WriteAllText((Join-Path $case 'fail-supervisor'), 'fail')
+            Wait-Until { Test-Path -LiteralPath $history } 'Supervisor failure was not recorded.'
+            Assert ($owned.WaitForExit(2000)) 'A failed supervisor left its shell unsupervised.'
+            if ($mode -eq 'supervisor-failure-quit') {
+                # Between the two supervisors only the held event can see Quit.
+                Assert (@(Get-CaelestiaSupervisors $profile).Count -eq 1) 'A relaunching supervisor is invisible to Quit.'
+                [Caelestia.Takeover.Supervisor]::RecoverActive()
+            } elseif ($healthyRun) {
+                Wait-Until {
+                    $s = Read-CaelestiaSupervisorStatus $statusPath
+                    $s.phase -eq 'running' -and $s.shellPid -ne $first.shellPid
+                } 'Supervisor did not restart after a healthy run.'
+                $second = Read-CaelestiaSupervisorStatus $statusPath
+                Assert ($second.watchdogPid -eq $first.watchdogPid) 'The restarted supervisor changed process identity.'
+                $replacementChild = [Diagnostics.Process]::GetProcessById($second.shellPid)
+                $null = $replacementChild.Handle
+                $children.Add($replacementChild)
+                Assert (-not (Test-Path -LiteralPath (Join-Path $state 'notice.txt'))) 'A recovered failure still alarmed the user.'
+                Start-Sleep -Milliseconds 1000
+                [IO.File]::WriteAllText((Join-Path $case 'fail-supervisor'), 'fail')
+            }
+            Assert ($watchdog.WaitForExit(10000)) 'Failed supervisor did not stop.'
+            if ($mode -eq 'supervisor-failure') { Assert ($replacementChild.WaitForExit(2000)) 'The second failure left its shell running.' }
+            $status = Read-CaelestiaSupervisorStatus $statusPath
+            $expected = switch ($mode) {
+                'supervisor-failure' { 'watchdog-error', 2, 'restart-supervisor,give-up' }
+                'supervisor-failure-quit' { 'recovered', 1, 'restart-supervisor' }
+                'supervisor-failure-early' { 'watchdog-error', 1, 'give-up' }
+            }
+            Assert ($status.phase -eq $expected[0] -and ($watchdog.ExitCode -eq 0) -eq ($expected[0] -eq 'recovered')) `
+                "Supervisor failure ended as $($status.phase), exit $($watchdog.ExitCode)."
+            Assert (@(Get-Content -LiteralPath (Join-Path $prefix 'child-starts.txt')).Count -eq $expected[1]) 'Supervisor failure started the wrong number of shells.'
+            $incidents = @(Get-Content -LiteralPath $history | ConvertFrom-Json)
+            Assert (($incidents.action -join ',') -eq $expected[2] -and -not ($incidents | Where-Object reason -ne 'supervisor-error')) `
+                'Incident history recorded the wrong supervisor failures.'
         } else {
             Wait-Until {
                 try { (Read-CaelestiaSupervisorStatus $statusPath).phase -eq 'running' } catch { $false }
@@ -1378,7 +1505,12 @@ if (Test-Path -LiteralPath $order) {
         Assert (Test-CaelestiaSamePath (Get-Content -LiteralPath (Join-Path $state 'banner-recovered.txt') -Raw) $case) 'Banner recovery did not find the helper beside qs.exe or use the launch cwd.'
         Assert (-not (Test-Path -LiteralPath (Join-Path $state 'banner-recovery.log'))) 'Banner recovery failed with cwd outside the payload.'
         $order = @(Get-Content -LiteralPath (Join-Path $state 'restore-order.txt'))
-        Assert (($order -join ',') -match '^(appbars,banner,)*desktop,rescue,banner$') 'Desktop, parked-window and banner recovery order changed.'
+        $expectedOrder = if ($mode -eq 'supervisor-failure-early') { '^desktop,rescue$' }
+            elseif ($mode -like 'supervisor-failure*') { '^desktop,rescue,desktop,rescue$' }
+            else { '^(appbars,banner,)*desktop,rescue,banner$' }
+        Assert (($order -join ',') -match $expectedOrder) 'Desktop, parked-window and banner recovery order changed.'
+        Assert ((Test-Path -LiteralPath (Join-Path $state 'notice.txt')) -eq ($mode -in @('crash', 'supervisor-failure'))) `
+            'The failure notice did not match an unexpected, unreported stop.'
         Assert (@(Get-CaelestiaSupervisors $profile).Count -eq 0) 'Exited supervisor still owns the disposable profile.'
         $mutex = [Threading.Mutex]::new($false, $mutexName)
         try {
@@ -2000,7 +2132,7 @@ public static class SupervisorStopFixture {
             if (mode.StartsWith("pipe-")) return PipeChild(mode);
             int attempt = File.ReadAllLines(Path.Combine(prefix, "child-starts.txt")).Length;
             bool reported = false;
-            if (mode != "controlled" && mode != "never-ready" && mode != "early-clean") {
+            if (mode != "controlled" && mode != "never-ready" && mode != "early-clean" && mode != "supervisor-failure-early") {
                 Console.WriteLine("  INFO qml: CAELESTIA_SHELL_READY");
                 Console.Out.Flush();
                 reported = true;
@@ -2067,6 +2199,13 @@ public static class SupervisorStopFixture {
 }
 '@
 }
+if ($LivenessOnly) {
+    Add-Type -TypeDefinition (New-PatchedSupervisorSource $token $PSScriptRoot) `
+        -ReferencedAssemblies (Get-CaelestiaDesktopTakeoverReferences) -ErrorAction Stop
+    [Caelestia.Takeover.TaskbarEventFixture]::VerifyLiveness()
+    Write-Output 'PASS GUI and render liveness policy.'
+    return
+}
 if ($HeadlessOnly) {
     # Compile and check the fixture without starting a supervisor or fake windows.
     Add-Type -TypeDefinition (New-PatchedSupervisorSource $token $PSScriptRoot) `
@@ -2125,7 +2264,8 @@ try {
         foreach ($mode in @('hung', 'normal', 'ipc-failure', 'clean', 'crash', 'explorer-hung', 'explorer-retry',
             'notification-quit', 'notification-recovery', 'liveness-frozen', 'liveness-stall', 'liveness-legacy',
             'liveness-suspend', 'liveness-quit', 'liveness-disabled', 'liveness-pause', 'liveness-update',
-            'stuck-quit', 'stuck-start')) { Invoke-ModeCase $mode }
+            'stuck-quit', 'stuck-start', 'supervisor-failure', 'supervisor-failure-quit',
+            'supervisor-failure-early')) { Invoke-ModeCase $mode }
     } else {
         # Lane roots, tokens and scripts copies are disjoint, so the cases keep
         # their in-lane order while supervisor lifetimes overlap across lanes.
@@ -2140,6 +2280,7 @@ try {
             'modes-3'   = @('mode:liveness-legacy', 'mode:liveness-frozen', 'mode:liveness-stall', 'mode:liveness-suspend')
             'modes-4'   = @('mode:liveness-quit', 'mode:liveness-disabled', 'mode:liveness-pause', 'mode:liveness-update')
             'modes-5'   = @('mode:stuck-quit', 'mode:stuck-start')
+            'modes-6'   = @('mode:supervisor-failure', 'mode:supervisor-failure-quit', 'mode:supervisor-failure-early')
         }
         foreach ($name in $laneCases.Keys) {
             while (@($lanes | Where-Object { -not $_.Process.HasExited }).Count -ge $LaneCount) {

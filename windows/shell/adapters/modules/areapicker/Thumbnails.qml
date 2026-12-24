@@ -802,8 +802,7 @@ Scope {
     function reveal(entry: var): void {
         if (!saveEntry(entry, showExportPath))
             return;
-        const folder = entry.path.replace(/\\/g, "/").replace(/\/[^\/]*$/, "");
-        if (!openUrl(FileUrls.fromLocalPath(folder)))
+        if (!Paths.revealFileWithOpener(entry.path, openUrl))
             Toaster.toast(Tr.tr("Screenshot failed"), Tr.tr("The folder could not be opened."), "screenshot_region", Toast.Error);
     }
 

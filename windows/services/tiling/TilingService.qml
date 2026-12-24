@@ -20,10 +20,17 @@ import QtQuick
 //   dragActive, dragMode, dragScreen, dragLanding, dragDisplaced
 //                        optional drop plan of a dragged tiled window, for the
 //                        drop preview; inactive and empty when unsupported
-//   applyOptions(excluded, included, gapsIn, gapsOut, singleWindowGapsOut, borderColours)
-//                        applies pattern lists and integer DIP gaps
+//   supportsLayoutOptions
+//                        bool, feature-detected layout/master/scrolling options
+//   layout, masterFactor, masterOrientation, scrollingColumnWidth, scrollingCenter
+//                        optional projected layout options from the backend
+//   applyOptions(excluded, included, gapsIn, gapsOut, singleWindowGapsOut, borderColours, layoutOptions)
+//                        applies pattern lists, integer DIP gaps, and any
+//                        explicitly configured layout options
 //   setExcluded(list), setIncluded(list), setGapsIn(int), setGapsOut(int),
-//   setSingleWindowGapsOut(int), setBorderColours(bool)
+//   setSingleWindowGapsOut(int), setBorderColours(bool),
+//   setLayout(string), setMasterFactor(real), setMasterOrientation(string),
+//   setScrollingColumnWidth(real), setScrollingCenter(string)
 //                        optional per-field setters; a running session applies
 //                        only the fields that changed instead of being stopped
 //                        and rebuilt
@@ -92,6 +99,28 @@ QtObject {
     readonly property int gapsOut: root._gapsOut
     readonly property int singleWindowGapsOut: root._singleWindowGapsOut
     readonly property bool borderColours: root._borderColours
+    readonly property bool backendLayoutSupported: root.backend !== null
+        && root.backend.supportsLayoutOptions === true
+    readonly property string layout: root._layout !== undefined
+        ? root._layout
+        : (root.backendLayoutSupported && typeof root.backend.layout === "string"
+            ? root.normalizedLayout(root.backend.layout, "dwindle", true) : "dwindle")
+    readonly property real masterFactor: root._masterFactor !== undefined
+        ? root._masterFactor
+        : (root.backendLayoutSupported && typeof root.backend.masterFactor === "number"
+            ? root.normalizedMasterFactor(root.backend.masterFactor, 0.55) : 0.55)
+    readonly property string masterOrientation: root._masterOrientation !== undefined
+        ? root._masterOrientation
+        : (root.backendLayoutSupported && typeof root.backend.masterOrientation === "string"
+            ? root.normalizedMasterOrientation(root.backend.masterOrientation, "left", true) : "left")
+    readonly property real scrollingColumnWidth: root._scrollingColumnWidth !== undefined
+        ? root._scrollingColumnWidth
+        : (root.backendLayoutSupported && typeof root.backend.scrollingColumnWidth === "number"
+            ? root.normalizedScrollingColumnWidth(root.backend.scrollingColumnWidth, 0.5) : 0.5)
+    readonly property string scrollingCenter: root._scrollingCenter !== undefined
+        ? root._scrollingCenter
+        : (root.backendLayoutSupported && typeof root.backend.scrollingCenter === "string"
+            ? root.normalizedScrollingCenter(root.backend.scrollingCenter, "overflow", true) : "overflow")
 
     // The facade binds its native Loader to this flag: `off` never loads the
     // wrapper file, so the Tiling singleton is never imported or constructed.
@@ -194,6 +223,13 @@ QtObject {
     property int _gapsOut: 10
     property int _singleWindowGapsOut: 20
     property bool _borderColours: true
+    // Layout options stay undefined when unspecified in profile config so an
+    // existing profile never overwrites saved layout choices in tiling-layout.json.
+    property var _layout: undefined
+    property var _masterFactor: undefined
+    property var _masterOrientation: undefined
+    property var _scrollingColumnWidth: undefined
+    property var _scrollingCenter: undefined
     property bool _configuring: false
     property string _backendRefusal: ""
     // Options the attached backend last accepted, so a live reconfigure can
@@ -259,6 +295,52 @@ QtObject {
             ? Math.round(Math.max(0, Math.min(100, value))) : fallback;
     }
 
+    function normalizedLayout(value, fallback, silent): string {
+        if (typeof value === "string") {
+            const normalized = value.trim().toLowerCase();
+            if (normalized === "dwindle" || normalized === "master" || normalized === "scrolling")
+                return normalized;
+        }
+        if (!silent && value !== undefined)
+            console.warn("Caelestia: unknown tiling layout; falling back to " + fallback + ".");
+        return fallback;
+    }
+
+    function normalizedMasterFactor(value, fallback): real {
+        return typeof value === "number" && Number.isFinite(value)
+            ? Math.max(0.05, Math.min(0.95, value)) : fallback;
+    }
+
+    function normalizedMasterOrientation(value, fallback, silent): string {
+        if (typeof value === "string") {
+            const normalized = value.trim().toLowerCase();
+            if (normalized === "left" || normalized === "right" || normalized === "top"
+                    || normalized === "bottom" || normalized === "center")
+                return normalized;
+        }
+        if (!silent && value !== undefined)
+            console.warn("Caelestia: unknown master orientation; falling back to " + fallback + ".");
+        return fallback;
+    }
+
+    function normalizedScrollingColumnWidth(value, fallback): real {
+        return typeof value === "number" && Number.isFinite(value)
+            ? Math.max(0.1, Math.min(1.0, value)) : fallback;
+    }
+
+    function normalizedScrollingCenter(value, fallback, silent): string {
+        if (typeof value === "string") {
+            const normalized = value.trim().toLowerCase();
+            if (normalized === "overflow" || normalized === "on-overflow")
+                return "overflow";
+            if (normalized === "always" || normalized === "never")
+                return normalized;
+        }
+        if (!silent && value !== undefined)
+            console.warn("Caelestia: unknown scrolling center mode; falling back to " + fallback + ".");
+        return fallback;
+    }
+
     // Profile config is read by the facade so the existing portable Config
     // plugin can be reused. Environment entries that are present override
     // their corresponding profile fields, including deliberately empty lists.
@@ -278,8 +360,14 @@ QtObject {
                     excluded.push("screen:" + name);
             }
         }
+        const layoutConfig = {};
+        for (const field of root._layoutFields) {
+            if (Object.prototype.hasOwnProperty.call(settings, field) && settings[field] !== undefined)
+                layoutConfig[field] = settings[field];
+        }
         root.configure(mode, included, excluded, smoke,
-            settings.gapsIn, settings.gapsOut, settings.singleWindowGapsOut, settings.borderColours);
+            settings.gapsIn, settings.gapsOut, settings.singleWindowGapsOut, settings.borderColours,
+            layoutConfig);
     }
 
     // Also used for live reload. A running session keeps tiling: the effective
@@ -289,7 +377,7 @@ QtObject {
     // which a stop/enable cycle would discard. The session stops only for a real
     // transition to off or observe, or when the new config can no longer keep it
     // enabled; every enable still goes through the native mutex gate.
-    function configure(modeText, includedText, excludedText, smoke, innerGap, outerGap, singleOuterGap, borderColours): void {
+    function configure(modeText, includedText, excludedText, smoke, innerGap, outerGap, singleOuterGap, borderColours, layoutConfig): void {
         let requested = "off";
         if (modeText === "observe" || modeText === "interactive") {
             requested = modeText;
@@ -299,13 +387,26 @@ QtObject {
         }
         const smokePolicy = smoke === true;
         const effective = requested === "interactive" && smokePolicy ? "observe" : requested;
+        const rawLayout = layoutConfig && typeof layoutConfig === "object" && !Array.isArray(layoutConfig)
+            ? layoutConfig : ({});
+        const hasLayoutField = field => Object.prototype.hasOwnProperty.call(rawLayout, field)
+            && rawLayout[field] !== undefined;
         const options = {
             excluded: root.parsePatternList(excludedText),
             included: root.parsePatternList(includedText),
             gapsIn: root.normalizedGap(innerGap, 5),
             gapsOut: root.normalizedGap(outerGap, 10),
             singleWindowGapsOut: root.normalizedGap(singleOuterGap, 20),
-            borderColours: typeof borderColours === "boolean" ? borderColours : true
+            borderColours: typeof borderColours === "boolean" ? borderColours : true,
+            layout: hasLayoutField("layout") ? root.normalizedLayout(rawLayout.layout, "dwindle", false) : undefined,
+            masterFactor: hasLayoutField("masterFactor")
+                ? root.normalizedMasterFactor(rawLayout.masterFactor, 0.55) : undefined,
+            masterOrientation: hasLayoutField("masterOrientation")
+                ? root.normalizedMasterOrientation(rawLayout.masterOrientation, "left", false) : undefined,
+            scrollingColumnWidth: hasLayoutField("scrollingColumnWidth")
+                ? root.normalizedScrollingColumnWidth(rawLayout.scrollingColumnWidth, 0.5) : undefined,
+            scrollingCenter: hasLayoutField("scrollingCenter")
+                ? root.normalizedScrollingCenter(rawLayout.scrollingCenter, "overflow", false) : undefined
         };
         const backend = root.backend;
         // The new config must still be admissible before an option update may
@@ -322,9 +423,9 @@ QtObject {
                     && root._requestedMode === requested && root._smoke === smokePolicy)
                 return;   // Identical config: no backend call at all.
             root._backendRefusal = "";
-            root._commitOptions(requested, smokePolicy, options);
             if (!root._applyIncremental(options))
                 return;
+            root._commitOptions(requested, smokePolicy, options);
             // The backend validated the new allowlist and kept no entry: an
             // empty compiled list matches every window, so this config cannot
             // keep the session. That is an enable failure, not a live update.
@@ -359,10 +460,22 @@ QtObject {
 
     // --- Backend lifecycle -------------------------------------------------------
 
+    readonly property var _layoutFields: ["layout", "masterFactor", "masterOrientation",
+        "scrollingColumnWidth", "scrollingCenter"]
+
+    readonly property var _layoutDefaults: ({
+        layout: "dwindle",
+        masterFactor: 0.55,
+        masterOrientation: "left",
+        scrollingColumnWidth: 0.5,
+        scrollingCenter: "overflow"
+    })
+
     // Field names of the option set, in the order an apply writes them:
-    // admission rules first, then geometry and border presentation.
+    // admission rules first, then geometry, border presentation, and layout.
     readonly property var _optionFields: ["excluded", "included", "gapsIn", "gapsOut",
-        "singleWindowGapsOut", "borderColours"]
+        "singleWindowGapsOut", "borderColours", "layout", "masterFactor",
+        "masterOrientation", "scrollingColumnWidth", "scrollingCenter"]
 
     // Service field -> the backend method that writes exactly that field. The
     // pinned `Tiling` object already exposes each of these as a settable
@@ -373,7 +486,12 @@ QtObject {
         gapsIn: "setGapsIn",
         gapsOut: "setGapsOut",
         singleWindowGapsOut: "setSingleWindowGapsOut",
-        borderColours: "setBorderColours"
+        borderColours: "setBorderColours",
+        layout: "setLayout",
+        masterFactor: "setMasterFactor",
+        masterOrientation: "setMasterOrientation",
+        scrollingColumnWidth: "setScrollingColumnWidth",
+        scrollingCenter: "setScrollingCenter"
     })
 
     function _effectiveOptions(): var {
@@ -383,7 +501,12 @@ QtObject {
             gapsIn: root._gapsIn,
             gapsOut: root._gapsOut,
             singleWindowGapsOut: root._singleWindowGapsOut,
-            borderColours: root._borderColours
+            borderColours: root._borderColours,
+            layout: root._layout,
+            masterFactor: root._masterFactor,
+            masterOrientation: root._masterOrientation,
+            scrollingColumnWidth: root._scrollingColumnWidth,
+            scrollingCenter: root._scrollingCenter
         };
     }
 
@@ -396,11 +519,22 @@ QtObject {
         root._gapsOut = options.gapsOut;
         root._singleWindowGapsOut = options.singleWindowGapsOut;
         root._borderColours = options.borderColours;
+        root._layout = options.layout;
+        root._masterFactor = options.masterFactor;
+        root._masterOrientation = options.masterOrientation;
+        root._scrollingColumnWidth = options.scrollingColumnWidth;
+        root._scrollingCenter = options.scrollingCenter;
+    }
+
+    function _isLayoutField(field): bool {
+        return root._layoutFields.indexOf(field) >= 0;
     }
 
     function _sameOptionValue(field, a, b): bool {
         if (field === "excluded" || field === "included")
             return JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+        if (typeof a === "number" && typeof b === "number")
+            return Math.abs(a - b) < 1e-9;
         return a === b;
     }
 
@@ -409,6 +543,21 @@ QtObject {
             return false;
         return !root._optionFields.some(field =>
             !root._sameOptionValue(field, a[field], b[field]));
+    }
+
+    function _layoutPayload(options, previous): var {
+        const payload = {};
+        let hasAny = false;
+        for (const field of root._layoutFields) {
+            if (options[field] !== undefined) {
+                payload[field] = options[field];
+                hasAny = true;
+            } else if (previous !== null && previous !== undefined && previous[field] !== undefined) {
+                payload[field] = root._layoutDefaults[field];
+                hasAny = true;
+            }
+        }
+        return hasAny ? payload : undefined;
     }
 
     // Writes only the fields that differ from the last applied configuration.
@@ -424,7 +573,8 @@ QtObject {
             !root._sameOptionValue(field, applied[field], options[field]));
         for (const field of changed) {
             const setter = root._incrementalSetters[field];
-            if (typeof backend[setter] !== "function") {
+            if (typeof backend[setter] !== "function"
+                    || (root._isLayoutField(field) && backend.supportsLayoutOptions !== true)) {
                 root._incrementalError = field;
                 console.warn("CAELESTIA_TILING_INCREMENTAL_UNSUPPORTED field=" + field
                     + "; the running session was left unchanged.");
@@ -432,8 +582,10 @@ QtObject {
             }
         }
         root._incrementalError = "";
-        for (const field of changed)
-            backend[root._incrementalSetters[field]](options[field]);
+        for (const field of changed) {
+            const value = options[field] !== undefined ? options[field] : root._layoutDefaults[field];
+            backend[root._incrementalSetters[field]](value);
+        }
         root._appliedOptions = options;
         return true;
     }
@@ -453,9 +605,15 @@ QtObject {
         if (backend === null || root._mode === "off")
             return;
         const options = root._effectiveOptions();
+        const layoutPayload = root._layoutPayload(options, root._appliedOptions);
         if (typeof backend.applyOptions === "function") {
-            backend.applyOptions(options.excluded, options.included, options.gapsIn,
-                options.gapsOut, options.singleWindowGapsOut, options.borderColours);
+            if (layoutPayload !== undefined) {
+                backend.applyOptions(options.excluded, options.included, options.gapsIn,
+                    options.gapsOut, options.singleWindowGapsOut, options.borderColours, layoutPayload);
+            } else {
+                backend.applyOptions(options.excluded, options.included, options.gapsIn,
+                    options.gapsOut, options.singleWindowGapsOut, options.borderColours);
+            }
             root._appliedOptions = options;
             root._incrementalError = "";
         }

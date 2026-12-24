@@ -77,6 +77,32 @@ namespace Caelestia.Takeover {
             persist(snapshot);
         }
     }
+    // Recovery for the opt-in in-session lock. The shell leaves a small
+    // marker in the runtime directory only while locked. If the shell dies,
+    // that marker hands the session off to Windows' real lock. The marker has
+    // no registry payload; presence alone is the fail-closed signal.
+    public static class LockRecovery {
+        [DllImport("user32.dll")] static extern bool LockWorkStation();
+
+        public static void RecoverForStateDirectory(string stateDirectory) {
+            if (String.IsNullOrEmpty(stateDirectory)) return;
+            var parent = Directory.GetParent(stateDirectory);
+            if (parent == null) return;
+            var path = Path.Combine(parent.FullName, "caelestia-lock-recovery.json");
+            if (!File.Exists(path)) return;
+
+            bool lockCalled = false;
+            try { lockCalled = LockWorkStation(); } catch (EntryPointNotFoundException) {} catch (DllNotFoundException) {}
+            bool markerRemoved = false;
+            try { File.Delete(path); markerRemoved = true; } catch (IOException) {} catch (UnauthorizedAccessException) {}
+            SupervisorSafety.Log(delegate {
+                File.AppendAllText(Path.Combine(stateDirectory, "lock-recovery.log"),
+                    DateTime.UtcNow.ToString("o") + " lockWorkstation=" + lockCalled
+                    + " markerRemoved=" + markerRemoved + Environment.NewLine);
+            });
+        }
+    }
+
     public static class SupervisorSafety {
         // A diagnostic write must never prevent cleanup. Snapshot persistence
         // is deliberately not routed through this helper.
@@ -198,6 +224,18 @@ namespace Caelestia.Takeover {
         // gives up, so a bad build cannot spin in an unbounded restart loop.
         public static int DelaySeconds(int quickCrashes) {
             return quickCrashes <= 1 ? 0 : Math.Min(30, 1 << Math.Min(5, quickCrashes - 2));
+        }
+    }
+    public static class IncidentLog {
+        public const int MaxBytes = 256 * 1024;
+        public static void Append(string directory, string line) {
+            string path = Path.Combine(directory, "incidents.jsonl");
+            var file = new FileInfo(path);
+            if (file.Exists && file.Length >= MaxBytes) {
+                File.Delete(path + ".1");
+                File.Move(path, path + ".1");
+            }
+            File.AppendAllText(path, line + Environment.NewLine);
         }
     }
     public static class TransientIo {
@@ -1753,11 +1791,23 @@ namespace Caelestia.Takeover {
         public const int RequiredMisses = 6;
         public const int MaxTickGapMs = 5000;
         long lastTick, nextProbe, deadline, firstMiss;
+        long frameSince;
+        public int? Frame { get; private set; }
+        public bool RenderFrozen { get; private set; }
+        public int RenderUnsampledMinutes { get; private set; }
+        public string RenderUnsampledReason { get; private set; }
+        public Action<string> Diagnostic;
+        void ClearUnsampled() {
+            RenderUnsampledMinutes = 0;
+            RenderUnsampledReason = null;
+        }
         public string Nonce { get; private set; }
         public bool Armed { get; private set; }
         public bool Frozen { get; private set; }
         public int Misses { get; private set; }
         public void Reset(long now) {
+            Frame = null; RenderFrozen = false;
+            ClearUnsampled();
             Nonce = null; Misses = 0; Frozen = false;
             firstMiss = 0; nextProbe = now + ProbeIntervalMs; lastTick = now;
         }
@@ -1775,22 +1825,41 @@ namespace Caelestia.Takeover {
             deadline = now + ProbeTimeoutMs; nextProbe = now + ProbeIntervalMs;
             return Nonce;
         }
-        public bool Accept(string reply) {
+        public bool Accept(string reply) { return Accept(reply, null, 0, false); }
+        public bool Accept(string reply, int? frame, long now, bool displayOn, string reason = null) {
             if (Nonce == null || reply != Nonce) return false;
-            Armed = true; Frozen = false; Misses = 0; firstMiss = 0; Nonce = null;
+            // Only explicit no-window replies count. Legacy pongs also omit frame.
+            if (displayOn && !frame.HasValue && (reason == "no-windows" || reason == "hidden" ||
+                reason == "not-exposed" || reason == "minimized" || reason == "zero-size")) {
+                RenderUnsampledMinutes++;
+                if (Diagnostic != null && (reason != RenderUnsampledReason || RenderUnsampledMinutes == 4))
+                    Diagnostic("Render probe unsampled: " + reason + ", minutes=" + RenderUnsampledMinutes);
+                RenderUnsampledReason = reason;
+            } else ClearUnsampled();
+            if (!displayOn) frame = null;
+            // Missing on legacy pongs and when no window can render.
+            if (!frame.HasValue || Frame != frame) frameSince = now;
+            Frame = frame;
+            RenderFrozen = frame.HasValue && now - frameSince >= FreezeWindowMs;
+            Armed = true; Frozen = RenderFrozen; Misses = 0; firstMiss = 0; Nonce = null;
             return true;
         }
         public void Expire(long now) {
             if (Nonce == null || now < deadline) return;
+            ClearUnsampled();
             Nonce = null;
             if (!Armed) return;
             if (Misses++ == 0) firstMiss = now;
             nextProbe = Math.Min(nextProbe, deadline - ProbeTimeoutMs + RetryIntervalMs);
-            Frozen = Misses >= RequiredMisses && now - firstMiss >= FreezeWindowMs;
+            Frozen = RenderFrozen || (Misses >= RequiredMisses && now - firstMiss >= FreezeWindowMs);
         }
     }
 
     static class SupervisorSession {
+        public static readonly Guid DisplayStatus = new Guid("2b84c20e-ad23-4ddf-93db-05ffbd7efca5");
+        [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr RegisterPowerSettingNotification(
+            IntPtr window, ref Guid setting, uint flags);
+        [DllImport("user32.dll")] public static extern bool UnregisterPowerSettingNotification(IntPtr handle);
         [DllImport("wtsapi32.dll")] public static extern bool WTSRegisterSessionNotification(IntPtr window, uint flags);
         [DllImport("wtsapi32.dll")] public static extern bool WTSUnRegisterSessionNotification(IntPtr window);
         [DllImport("wtsapi32.dll")] static extern bool WTSQuerySessionInformation(
@@ -1875,7 +1944,8 @@ namespace Caelestia.Takeover {
     sealed class SupervisorControl : IDisposable {
         const string PipeVariable = "CAELESTIA_SUPERVISOR_PIPE";
         const string TokenVariable = "CAELESTIA_SUPERVISOR_TOKEN";
-        const int MaxFrame = 16 * 1024, MaxQueue = 64, HelloTimeoutMs = 5000;
+        // Must cover slow cold starts and crash restarts until the backend plugin connects.
+        const int MaxFrame = 16 * 1024, MaxQueue = 64, HelloTimeoutMs = 30000;
         const int IoPending = 997, PipeConnected = 535;
         const uint PipeAccessDuplex = 3, FileFlagOverlapped = 0x40000000, FirstPipeInstance = 0x00080000;
         const uint PipeTypeByte = 0, PipeReadModeByte = 0, PipeRejectRemoteClients = 8;
@@ -1943,6 +2013,9 @@ namespace Caelestia.Takeover {
             environment.Remove(TokenVariable);
         }
         internal static SupervisorControl Create(int watchdogPid, System.Collections.Specialized.StringDictionary environment) {
+            return Create(watchdogPid, environment, null);
+        }
+        internal static SupervisorControl Create(int watchdogPid, System.Collections.Specialized.StringDictionary environment, Action<string> diagnostic) {
             var sid = CurrentUserSid();
             var suffix = RandomHex(8);
             var secret = RandomHex(16);
@@ -1960,11 +2033,13 @@ namespace Caelestia.Takeover {
             if (pipe == invalid) return null;
             environment[PipeVariable] = name;
             environment[TokenVariable] = secret;
-            return new SupervisorControl(pipe, secret);
+            return new SupervisorControl(pipe, secret, diagnostic);
         }
 
         internal sealed class Message {
             internal string Type, Value;
+            internal string UnsampledReason;
+            internal int? Frame;
             internal long Hwnd;
             internal List<object> Capabilities;
         }
@@ -1975,10 +2050,15 @@ namespace Caelestia.Takeover {
         readonly AutoResetEvent wake = new AutoResetEvent(false);
         readonly Queue<Message> inbound = new Queue<Message>();
         readonly Queue<byte[]> outbound = new Queue<byte[]>();
+        readonly Action<string> diagnostic;
         volatile bool online;
         Thread worker;
 
-        SupervisorControl(IntPtr pipe, string secret) { this.pipe = pipe; this.secret = secret; }
+        SupervisorControl(IntPtr pipe, string secret, Action<string> diagnostic) {
+            this.pipe = pipe;
+            this.secret = secret;
+            this.diagnostic = diagnostic;
+        }
         internal bool Online { get { return online; } }
         internal void Start(int expectedPid) {
             worker = new Thread(delegate() { Run(expectedPid); }) { IsBackground = true, Name = "Supervisor control pipe" };
@@ -2040,7 +2120,11 @@ namespace Caelestia.Takeover {
             }
             if (type == "pong") {
                 var nonce = Field(fields, "nonce") as string;
-                return String.IsNullOrEmpty(nonce) ? null : new Message { Type = type, Value = nonce };
+                var sequence = Field(fields, "frame") as int?;
+                return String.IsNullOrEmpty(nonce) ? null : new Message {
+                    Type = type, Value = nonce, Frame = sequence >= 0 ? sequence : null,
+                    UnsampledReason = Field(fields, "unsampledReason") as string
+                };
             }
             if (type == "lifecycle") {
                 var state = Field(fields, "state") as string;
@@ -2111,7 +2195,12 @@ namespace Caelestia.Takeover {
                 int error = Marshal.GetLastWin32Error();
                 if (error == IoPending) {
                     read.Pending = true;
-                    if (WaitHandle.WaitAny(new WaitHandle[] { stop, read.Event }, HelloTimeoutMs) != 1) return;
+                    int connected = WaitHandle.WaitAny(new WaitHandle[] { stop, read.Event }, HelloTimeoutMs);
+                    if (connected != 1) {
+                        if (connected == WaitHandle.WaitTimeout && diagnostic != null)
+                            diagnostic("Supervisor control pipe timed out waiting for client connect after " + HelloTimeoutMs + " ms (pid=" + expectedPid + ").");
+                        return;
+                    }
                     int ignored;
                     if (!read.Complete(pipe, out ignored, false)) return;
                 } else if (error != PipeConnected) return;
@@ -2139,7 +2228,11 @@ namespace Caelestia.Takeover {
             var events = new WaitHandle[] { stop, read.Event, wake };
             while (!stop.WaitOne(0)) {
                 int remaining = HelloTimeoutMs - (int)Math.Min(clock.ElapsedMilliseconds, HelloTimeoutMs);
-                if (!authenticated && remaining <= 0) return;
+                if (!authenticated && remaining <= 0) {
+                    if (diagnostic != null)
+                        diagnostic("Supervisor control pipe timed out waiting for hello after " + HelloTimeoutMs + " ms (pid=" + expectedPid + ").");
+                    return;
+                }
                 bool immediate = false;
                 int count;
                 if (!read.Pending) {
@@ -2172,6 +2265,11 @@ namespace Caelestia.Takeover {
                 events[2] = write.Pending ? (WaitHandle)write.Event : wake;
                 int signaled = WaitHandle.WaitAny(events, immediate ? 0 : authenticated ? Timeout.Infinite : remaining);
                 if (signaled == 0) return;
+                if (signaled == WaitHandle.WaitTimeout && !authenticated) {
+                    if (diagnostic != null)
+                        diagnostic("Supervisor control pipe timed out waiting for hello after " + HelloTimeoutMs + " ms (pid=" + expectedPid + ").");
+                    return;
+                }
                 if (signaled == 1 && (!read.Complete(pipe, out count, false) || !receive(count))) return;
                 if (signaled == 2 && write.Pending) {
                     if (!write.Complete(pipe, out count, false) || count == 0) return;
@@ -2215,7 +2313,10 @@ namespace Caelestia.Takeover {
         SupervisorControl control;
         bool controlAuthenticated, controlLiveness, controlLifecycle, controlExplorer, controlAppBars;
         bool lastPipeProbe, lastPipePause;
-        string pendingPong;
+        SupervisorControl.Message pendingPong;
+        IntPtr displayNotification;
+        int? displayNotificationError;
+        bool displayOn;
         uint explorerPid;
         long explorerHwnd;
         int explorerEpoch, settledExplorerEpoch = -1, autoHideExplorerEpoch = -1;
@@ -2248,7 +2349,18 @@ namespace Caelestia.Takeover {
         string statusPhase;
         int statusPid;
         bool done;
+        bool healthy, relaunch;
+        readonly bool relaunched;
         public int ExitCode;
+        // A shell that stayed up this long proves that the build works, so a
+        // later supervisor failure is worth one restart. It exceeds the two
+        // 75 s activation attempts, so installer rollback never waits for it.
+        public const int HealthyRunMs = 300000;
+        // Explorer is often restarting when the supervisor fails.
+        const int RelaunchDelayMs = 2000;
+        // Outcome of the last Run in this process, read by its host script.
+        public static bool StoppedUnexpectedly { get; private set; }
+        public static bool HadHealthyRun { get; private set; }
 
         public static string MutexName { get { return @"Local\CaelestiaDesktopTakeover-" + Process.GetCurrentProcess().SessionId; } }
         public static string EventName { get { return MutexName + "-Recovery"; } }
@@ -2305,21 +2417,48 @@ namespace Caelestia.Takeover {
                 try { acquired = mutex.WaitOne(0); }
                 catch (System.Threading.AbandonedMutexException) { acquired = true; }
                 if (!acquired) throw new InvalidOperationException("A desktop supervisor already owns this Windows session.");
+                StoppedUnexpectedly = HadHealthyRun = false;
+                bool relaunched = false;
+                Launch owned = null;
                 try {
                     var launch = TakeoverJson.Deserialize<Launch>(File.ReadAllText(specPath));
                     if (restartFrozenShell.HasValue) launch.RestartFrozenShell = restartFrozenShell.Value;
                     // An isolated supervisor must not be blocked by the live
                     // shell's tiler guard, so it uses its own unheld name.
                     string tilerMutex = isolatedTest ? mutexName + "-Tiling" : Native.TilingMutex;
-                    using (var supervisor = new Supervisor(launch, hide, restart, invisible, eventName, tilerMutex, isolatedTest, testLogDelayMs)) {
-                        Application.Run();
-                        return supervisor.ExitCode;
+                    owned = launch;
+                    // Keep the event and the session mutex across a relaunch, so
+                    // a Quit in between is still seen and no other supervisor
+                    // can start.
+                    using (new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.ManualReset, eventName)) {
+                        while (true) {
+                            using (var supervisor = new Supervisor(launch, hide, restart, invisible, eventName, tilerMutex, isolatedTest, testLogDelayMs, relaunched)) {
+                                Application.Run();
+                                if (!supervisor.relaunch) return supervisor.ExitCode;
+                            }
+                            relaunched = true;
+                            Thread.Sleep(RelaunchDelayMs);
+                        }
                     }
+                } catch {
+                    StoppedUnexpectedly = true;
+                    // The failed supervisor already restored the desktop, but it
+                    // left a live phase for a replacement that never started.
+                    if (relaunched) PublishFailedRelaunch(owned.StateDirectory);
+                    throw;
                 } finally { mutex.ReleaseMutex(); }
             }
         }
+        static void PublishFailedRelaunch(string directory) {
+            SupervisorSafety.Log(delegate {
+                File.WriteAllText(Path.Combine(directory, "watchdog.json"), TakeoverJson.Serialize(new {
+                    phase = "watchdog-error", shellPid = 0, watchdogPid = Process.GetCurrentProcess().Id,
+                    exitCode = 1, heartbeat = true, utc = DateTime.UtcNow.ToString("o") }));
+            });
+        }
         Supervisor(Launch launch, bool hide, bool restart, bool invisible, string eventName,
-            string tilerMutex, bool isolatedTest, int testLogDelayMs) {
+            string tilerMutex, bool isolatedTest, int testLogDelayMs, bool relaunched) {
+            this.relaunched = relaunched;
             this.launch = launch; this.hide = hide; this.restart = restart; this.invisible = invisible && hide;
             this.isolatedTest = isolatedTest;
             this.tilerMutex = tilerMutex;
@@ -2332,8 +2471,9 @@ namespace Caelestia.Takeover {
             Directory.CreateDirectory(launch.StateDirectory);
             // Create and reset the recovery event before publishing "starting" so
             // any RecoverActive() signal during banner recovery is preserved.
+            // A relaunch must also keep a signal sent to its predecessor.
             recovery = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.ManualReset, eventName);
-            recovery.Reset();
+            if (!relaunched) recovery.Reset();
             Status("starting", 0);
             RestoreBanners();
             showCallback = OnTaskbarShow; // Root the delegate for the entire hook lifetime.
@@ -2362,7 +2502,16 @@ namespace Caelestia.Takeover {
             // A hidden top-level window receives Explorer's broadcast. A
             // message-only HWND would not receive TaskbarCreated.
             CreateHandle(new CreateParams { Caption = "Caelestia desktop watchdog", Style = unchecked((int)0x80000000) });
-            if (!isolatedTest) SupervisorSession.WTSRegisterSessionNotification(Handle, 0);
+            if (!isolatedTest) {
+                SupervisorSession.WTSRegisterSessionNotification(Handle, 0);
+                var setting = SupervisorSession.DisplayStatus;
+                displayNotification = SupervisorSession.RegisterPowerSettingNotification(Handle, ref setting, 0);
+                if (displayNotification == IntPtr.Zero) {
+                    displayNotificationError = Marshal.GetLastWin32Error();
+                    LogRender("RegisterPowerSettingNotification failed, Win32 error " + displayNotificationError +
+                        ". Render checks disabled.");
+                }
+            }
             timer.Interval = 250;
             timer.Tick += Tick;
             timer.Start();
@@ -2523,7 +2672,10 @@ namespace Caelestia.Takeover {
         void Reconcile(Bar bar) {
             try { regions.Reconcile(bar); }
             catch (Exception error) {
-                if (!(error is IOException || error is UnauthorizedAccessException)) throw;
+                // Explorer can also destroy a bar between the check and a region
+                // call. One failed cosmetic pass must not end the session.
+                if (!(error is IOException || error is UnauthorizedAccessException
+                    || error is System.ComponentModel.Win32Exception)) throw;
                 LogPersistFailure(error);
             }
         }
@@ -2532,7 +2684,7 @@ namespace Caelestia.Takeover {
             nextPersistLog = DateTime.UtcNow.AddMinutes(1);
             SupervisorSafety.Log(delegate {
                 File.AppendAllText(Path.Combine(launch.StateDirectory, "watchdog-error.log"),
-                    "snapshot persist failed, will retry: " + error + Environment.NewLine);
+                    "taskbar suppression pass failed, will retry: " + error + Environment.NewLine);
             });
         }
         void SuppressRegions() {
@@ -2607,7 +2759,7 @@ namespace Caelestia.Takeover {
                     break;
                 case "pong":
                     if (controlLiveness && lastPipeProbe && message.Value == liveness.Nonce)
-                        pendingPong = message.Value;
+                        pendingPong = message;
                     break;
                 }
             }
@@ -2658,8 +2810,14 @@ namespace Caelestia.Takeover {
                 liveness.Reset(MonotonicMilliseconds());
                 CancelProbe();
             }
-            if (message.Msg == 0x0218) { // WM_POWERBROADCAST
+            if (message.Msg == 0x0218 && message.WParam.ToInt32() != 0x000A) { // Ignore PBT_APMPOWERSTATUSCHANGE
                 int reason = message.WParam.ToInt32();
+                // PBT_POWERSETTINGCHANGE, POWERBROADCAST_SETTING: GUID, DWORD length, data.
+                if (reason == 0x8013 && message.LParam != IntPtr.Zero &&
+                    (Guid)Marshal.PtrToStructure(message.LParam, typeof(Guid)) == SupervisorSession.DisplayStatus) {
+                    displayOn = !displayNotificationError.HasValue && Marshal.ReadInt32(message.LParam, 16) == 4 &&
+                        Marshal.ReadInt32(message.LParam, 20) == 1;
+                }
                 if (reason == 4) powerPaused = true; // suspend
                 if (reason == 7 || reason == 18) powerPaused = false; // resume
                 liveness.Reset(MonotonicMilliseconds());
@@ -2747,6 +2905,23 @@ namespace Caelestia.Takeover {
                     prefix + error + Environment.NewLine);
             }, delegate { Finish("watchdog-error", 1); });
         }
+        void LogRender(string message) {
+            SupervisorSafety.Log(delegate {
+                File.AppendAllText(Path.Combine(launch.StateDirectory, "watchdog-error.log"),
+                    DateTime.UtcNow.ToString("o") + " " + message + Environment.NewLine);
+            });
+        }
+        // watchdog.json only holds the latest state. Keep one bounded history of
+        // every shell exit across supervisor sessions, next to their directories.
+        void LogIncident(string reason, int code, double lifetime, string action) {
+            SupervisorSafety.Log(delegate {
+                IncidentLog.Append(Path.GetDirectoryName(launch.StateDirectory.TrimEnd('\\', '/')),
+                    TakeoverJson.Serialize(new { utc = DateTime.UtcNow.ToString("o"), reason = reason,
+                        exitCode = "0x" + code.ToString("X8"), uptimeSeconds = (long)lifetime,
+                        quickCrashes = quickCrashes, action = action, shellPid = ownedPid,
+                        version = Path.GetFileName(Path.GetDirectoryName(launch.Executable)) }));
+            });
+        }
         void Status(string phase, int pid) {
             statusPhase = phase;
             statusPid = pid;
@@ -2757,6 +2932,10 @@ namespace Caelestia.Takeover {
                     forcedChildTermination = forcedChildTermination,
                     shellReady = childBecameReady, taskbarTakenOver = takeover,
                     livenessSupported = liveness.Armed, shellFrozen = liveness.Frozen,
+                    renderFrame = liveness.Frame, renderFrozen = liveness.RenderFrozen, displayOn = displayOn,
+                    renderUnsampledMinutes = liveness.RenderUnsampledMinutes,
+                    renderUnsampledReason = liveness.RenderUnsampledReason,
+                    displayNotificationError = displayNotificationError,
                     livenessMisses = liveness.Misses, restartFrozenShell = launch.RestartFrozenShell,
                     lastUnhealthyReason = lastUnhealthyReason,
                     // Tells Start this owner refreshes utc while alive. Older
@@ -2770,7 +2949,7 @@ namespace Caelestia.Takeover {
         }
         void Start() {
             CancelProbe();
-            liveness = new ShellLiveness();
+            liveness = new ShellLiveness { Diagnostic = LogRender };
             liveness.Reset(MonotonicMilliseconds());
             frozenTermination = false;
             lastPauseGeneration = 0;
@@ -2813,7 +2992,7 @@ namespace Caelestia.Takeover {
                 // can then distinguish this supervisor's replacement shell from
                 // an already-running payload of another version.
                 info.EnvironmentVariables["CAELESTIA_SUPERVISOR_PID"] = current.Id.ToString(CultureInfo.InvariantCulture);
-                control = SupervisorControl.Create(current.Id, info.EnvironmentVariables);
+                control = SupervisorControl.Create(current.Id, info.EnvironmentVariables, LogRender);
             }
             try {
                 // Release Explorer's reserved band before the child sizes its AppBars.
@@ -2936,7 +3115,7 @@ namespace Caelestia.Takeover {
                 lastPauseGeneration = generation;
                 // An authenticated pipe and a legacy IPC endpoint each have
                 // to prove support before their missing replies count.
-                if (usePipe != lastPipeProbe) liveness = new ShellLiveness();
+                if (usePipe != lastPipeProbe) liveness = new ShellLiveness { Diagnostic = LogRender };
                 lastPipeProbe = usePipe;
                 lastPipePause = usePipePause;
                 liveness.Reset(now);
@@ -2949,13 +3128,19 @@ namespace Caelestia.Takeover {
                 if (statusPhase == "frozen") Status("running", child.Id);
                 return;
             }
-            if (usePipe && pong != null) liveness.Accept(pong);
+            // Unknown display state disables render checks, not GUI probes.
+            if (usePipe && pong != null) liveness.Accept(pong.Value, pong.Frame, now, displayOn, pong.UnsampledReason);
             if (probe != null && !probeExpired && probe.HasExited && probeOutput.IsCompleted) {
                 if (probe.ExitCode == 0 && !probeOutput.IsFaulted && !probeOutput.IsCanceled)
                     liveness.Accept(probeOutput.Result.Trim());
             }
             liveness.Expire(now);
             if (liveness.Nonce == null) CancelProbe();
+            if (liveness.Frozen && !isolatedTest && !SupervisorSession.Unlocked()) {
+                liveness.Reset(now);
+                CancelProbe();
+                return;
+            }
             // Testing the install lock acquires it for an instant, which could
             // make a starting installer see it as held. Test it only here, at
             // the single moment a freeze would otherwise be declared.
@@ -2965,7 +3150,7 @@ namespace Caelestia.Takeover {
                 return;
             }
             if (liveness.Frozen) {
-                lastUnhealthyReason = "gui-unresponsive";
+                lastUnhealthyReason = liveness.RenderFrozen ? "render-stalled" : "gui-unresponsive";
                 Status("frozen", child.Id);
                 if (launch.RestartFrozenShell) {
                     // Reuse the dead-child drain, restoration, limits and backoff.
@@ -3076,6 +3261,7 @@ namespace Caelestia.Takeover {
                             return;
                         }
                     }
+                    if (!healthy && (DateTime.UtcNow - started).TotalMilliseconds >= HealthyRunMs) healthy = HadHealthyRun = true;
                     MaintainLiveness();
                     if (frozenTermination) return;
                     // The show hook handles re-shows immediately. Audit only
@@ -3101,7 +3287,8 @@ namespace Caelestia.Takeover {
                 // Drain first so a final readiness record is not lost.
                 CloseControl();
                 childBecameReady |= ChildReady;
-                int code = frozenTermination ? 1 : child.ExitCode;
+                int exitCode = child.ExitCode;
+                int code = frozenTermination ? 1 : exitCode;
                 // A zero exit before the first frame is a failed start, for
                 // example a duplicate instance that bows out. A shell that
                 // outlived the readiness deadline was alive and usable without
@@ -3115,6 +3302,7 @@ namespace Caelestia.Takeover {
                 childDrain = null;
                 childBecameReady = false;
                 Status("restoring", 0);
+                LockRecovery.RecoverForStateDirectory(launch.StateDirectory);
                 // Decide the outcome first, so the desktop work matches it and
                 // always precedes a potentially slow banner replay.
                 // A freeze takes minutes to detect, so it gets a longer window
@@ -3124,6 +3312,8 @@ namespace Caelestia.Takeover {
                 if (code != 0) quickCrashes = failedStart || lifetime < (frozenTermination ? 600 : 30) ? quickCrashes + 1 : 0;
                 bool terminal = code == 0 || !restart || quickCrashes >= 3;
                 int delay = terminal ? 0 : RestartPolicy.DelaySeconds(quickCrashes);
+                LogIncident(frozenTermination ? lastUnhealthyReason : failedStart ? "failed-start" : code == 0 ? "quit" : "crash",
+                    exitCode, lifetime, terminal ? code == 0 ? "stop" : "give-up" : "restart-in-" + delay + "s");
                 try {
                     // The shell is not coming back: return the whole desktop.
                     if (terminal) RestoreDesktop();
@@ -3156,11 +3346,17 @@ namespace Caelestia.Takeover {
             if (drainDeadline == 0) drainDeadline = Stopwatch.GetTimestamp() + 2 * Stopwatch.Frequency;
         }
         void Finish(string phase, int code) {
+            LockRecovery.RecoverForStateDirectory(launch.StateDirectory);
             ExitCode = code;
+            bool failed = phase == "watchdog-error";
+            bool unexpected = (failed || phase == "crash-give-up") && !recovering && !endingSession;
+            // The shell was fine, only its supervisor failed. Restart both once.
+            bool again = failed && unexpected && healthy && restart && !relaunched;
             Status("restoring", 0);
             try { Dispose(); }
             catch (Exception error) {
                 ExitCode = 1;
+                again = false;
                 SupervisorSafety.Log(delegate {
                     File.AppendAllText(Path.Combine(launch.StateDirectory, "watchdog-error.log"),
                         "Cleanup: " + error + Environment.NewLine);
@@ -3169,7 +3365,15 @@ namespace Caelestia.Takeover {
             finally {
                 // Keep the journal eligible for adoption if Explorer could not
                 // restore yet. Quit still releases ownership and stops the child.
-                try { Status(!isolatedTest && Native.ExplorerWorkDeferred ? "restore-pending" : phase, 0); }
+                // A relaunch would capture that unrestored desktop as its baseline.
+                bool deferred = !isolatedTest && Native.ExplorerWorkDeferred;
+                relaunch = again && !deferred;
+                StoppedUnexpectedly = unexpected && !relaunch;
+                if (failed) LogIncident("supervisor-error", ExitCode, started == default(DateTime) ? 0 : (DateTime.UtcNow - started).TotalSeconds,
+                    relaunch ? "restart-supervisor" : "give-up");
+                // "restoring" stays published for a relaunch: this process still
+                // owns the session, and Quit must keep finding it.
+                try { if (!relaunch) Status(deferred ? "restore-pending" : phase, 0); }
                 finally { Application.ExitThread(); }
             }
         }
@@ -3191,6 +3395,7 @@ namespace Caelestia.Takeover {
             timer.Stop(); timer.Dispose();
             CancelProbe();
             if (probeJob != null) probeJob.Dispose();
+            if (displayNotification != IntPtr.Zero) SupervisorSession.UnregisterPowerSettingNotification(displayNotification);
             if (!isolatedTest) SupervisorSession.WTSUnRegisterSessionNotification(Handle);
             showHook.Dispose();
             // On helper failure do not leave an unsupervised shell reserving

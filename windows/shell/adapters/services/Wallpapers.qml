@@ -120,6 +120,55 @@ Singleton {
         return images;
     }
     readonly property bool showPreview: activePreview !== null
+    readonly property bool syncLockScreen: GlobalConfig.windows?.lockScreen?.syncWallpaper === true
+    function setSyncLockScreen(enabled: bool): void {
+        if (!enabled && lockSetter.running)
+            lockSetter.running = false;
+        const windows = JSON.parse(JSON.stringify(GlobalConfig.windows ?? {}));
+        windows.lockScreen = Object.assign({}, windows.lockScreen, {syncWallpaper: enabled});
+        GlobalConfig.windows = windows;
+    }
+
+    function engineLockStill(): string {
+        if (!engineSuppliesPalette)
+            return "";
+        const picked = WallpaperEngine.desktopHandedBack ? null : WallpaperEngine.displays[paletteScreenId];
+        const still = String((picked ?? WallpaperEngine.current)?.still ?? "");
+        return usableFile(still) ? still : "";
+    }
+    function lockImageSource(): string {
+        if (!/\.(jpe?g|png|bmp|webp|gif)$/i.test(paletteImage))
+            return fallback;
+        if (engineSuppliesPalette)
+            return engineLockStill() || fallback;
+        return paletteImage;
+    }
+    // Follow committed picks, never picker hover. An engine thumbnail is only
+    // a palette source; the lock screen gets its validated still or the fallback.
+    readonly property string lockImage: controlsEnabled && sourceInitialized && syncLockScreen
+        ? lockImageSource() : ""
+    onLockImageChanged: lockDelay.restart()
+    Timer {
+        id: lockDelay
+        interval: 750
+        onTriggered: {
+            if (!root.lockImage || root.lockSetter.running)
+                return;
+            root.lockSetter.command = [(Quickshell.env("SystemRoot") || "C:/Windows") + "/System32/WindowsPowerShell/v1.0/powershell.exe",
+                "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden",
+                "-File", Quickshell.shellPath("services/SetLockImage.ps1"), root.lockImage];
+            root.lockSetter.running = true;
+        }
+    }
+    readonly property Process lockSetter: Process {
+        onExited: code => {
+            if (code !== 0)
+                console.warn("Windows could not set the lock screen image", code);
+            if (root.lockImage && root.lockImage !== command[command.length - 1])
+                lockDelay.restart();
+        }
+    }
+
     readonly property string previewPath: activePreview?.image ?? ""
     property int previewRevision: 0
     property var activePreview: null

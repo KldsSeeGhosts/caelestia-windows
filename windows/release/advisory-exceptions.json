@@ -5,43 +5,123 @@
     {
       "id": "CVE-2026-95620",
       "component": "qt",
-      "reviewedVersion": "6.11.3",
+      "reviewedVersion": "6.12.1",
       "applicability": "patched",
-      "patchedVersions": ["6.11.3"],
+      "patchedVersions": ["6.12.1"],
       "owner": "KldsSeeGhosts",
       "revisitDate": "2027-02-10",
       "source": "https://www.qt.io/blog/security-advisory-cve-2026-95620",
-      "reason": "Reviewed in windows/docs/QT-6.11.3-QUALIFICATION.md. Qt Network ships and Requests uses QNetworkAccessManager. The advisory identifies 6.11.3 as fixed. HTTP/2 negotiation and exploit reachability were not established."
+      "reason": "Reviewed in windows/docs/QT-6.12.1-QUALIFICATION.md. Qt Network's QNetworkAccessManager HTTP/2 client is fixed in 6.12.0 or later."
     },
     {
       "id": "CVE-2026-96432",
       "component": "qt",
-      "reviewedVersion": "6.11.3",
+      "reviewedVersion": "6.12.1",
       "applicability": "patched",
-      "patchedVersions": ["6.11.3"],
+      "patchedVersions": ["6.12.1"],
       "owner": "KldsSeeGhosts",
       "revisitDate": "2027-02-10",
       "source": "https://www.qt.io/blog/security-advisory-cve-2026-96432",
-      "reason": "Reviewed in windows/docs/QT-6.11.3-QUALIFICATION.md. Qt Network ships, including the networking used by QML XMLHttpRequest. The advisory identifies 6.11.3 as fixed. This is a servicing review, not proof of application exploitability."
+      "reason": "Reviewed in windows/docs/QT-6.12.1-QUALIFICATION.md. Qt Network's QNetworkAccessManager null pointer fix is in the 6.12.0 release notes. Qt's affected ranges end at 6.8.9 and 6.11.2."
     },
     {
       "id": "CVE-2026-116337",
       "component": "qt",
-      "reviewedVersion": "6.11.3",
-      "applicability": "accepted-mitigated",
-      "affectedVersions": ["from Qt 4.5.0 to Qt 6.8.10 or Qt 6.12.1 (6.11.3 is unpatched)"],
-      "fixedVersions": ["6.8.10", "6.12.1"],
-      "patches": [
-        "https://download.qt.io/official_releases/qt/6.11/CVE-2026-116337-qtbase-6.11-0001.diff",
-        "https://download.qt.io/official_releases/qt/6.11/CVE-2026-116337-qtbase-6.11-0002.diff",
-        "https://codereview.qt-project.org/c/qt%2Fqtbase/+/783685",
-        "https://codereview.qt-project.org/c/qt%2Fqtbase/+/783686"
-      ],
+      "reviewedVersion": "6.12.1",
+      "applicability": "patched",
+      "patchedVersions": ["6.12.1"],
       "owner": "KldsSeeGhosts",
-      "revisitDate": "2026-12-10",
+      "revisitDate": "2027-02-10",
       "source": "https://www.qt.io/blog/security-issue-cve-2026-116337?hsLang=en",
-      "mitigation": "Requests::get limits each response to 1 MiB of decompressed body, a 30 s total deadline, a 15 s inactivity timeout and 5 redirects, and aborts the reply when a limit trips. This shortens how long a hostile response can consume resources. It does not bound buffers inside Qt Network, and QML XMLHttpRequest does not pass through these limits.",
-      "reason": "Reviewed in windows/docs/QT-6.11.3-QUALIFICATION.md. Qt 6.11.3 official binaries ship Qt6Network.dll and Requests uses QNetworkAccessManager, so 6.11.3 is affected and unpatched (CWE-770, vendor CVSS 4.0 score 0.6 Low). Accepted at low severity without rebuilding Qt from source, mitigated by Requests::get limits until 2026-12-10 or the first qualified Qt runtime containing the fix."
+      "reason": "Reviewed in windows/docs/QT-6.12.1-QUALIFICATION.md. Qt identifies 6.12.1 as fixed for HTTP response resource consumption in Qt Network. The 6.12.1 qtbase security list confirms the fix."
+    },
+    {
+      "id": "CVE-2026-95611",
+      "component": "qt",
+      "reviewedVersion": "6.12.1",
+      "applicability": "patched",
+      "patchedVersions": ["6.12.1"],
+      "owner": "KldsSeeGhosts",
+      "revisitDate": "2027-02-10",
+      "source": "https://www.qt.io/blog/security-advisory-cve-2026-95611-qt",
+      "reason": "Reviewed in windows/docs/QT-6.12.1-QUALIFICATION.md. Qt lists 6.12.1 as fixed for Qt SVG Gaussian blur processing. The payload includes Qt SVG and its image and icon plugins."
+    },
+    {
+      "id": "CVE-2026-105924",
+      "component": "qt",
+      "reviewedVersion": "6.12.1",
+      "applicability": "patched",
+      "patchedVersions": ["6.12.1"],
+      "owner": "KldsSeeGhosts",
+      "revisitDate": "2027-02-10",
+      "source": "https://www.qt.io/blog/security-advisory-cve-2026-105924",
+      "reason": "Reviewed in windows/docs/QT-6.12.1-QUALIFICATION.md. Qt lists 6.12.1 as fixed for QCborValue to JSON conversion in Qt Core."
+    },
+    {
+      "id": "CVE-2026-105943",
+      "component": "qt",
+      "reviewedVersion": "6.12.1",
+      "applicability": "patched",
+      "patchedVersions": ["6.12.1"],
+      "owner": "KldsSeeGhosts",
+      "revisitDate": "2027-02-10",
+      "source": "https://code.qt.io/cgit/qt/qtreleasenotes.git/plain/qt/6.12.1/release-note.md",
+      "reason": "Reviewed in windows/docs/QT-6.12.1-QUALIFICATION.md. Qt lists this fix in qtbase for 6.12.1. Reviewed at source-module level only."
+    },
+    {
+      "id": "CVE-2026-121815",
+      "component": "qt",
+      "reviewedVersion": "6.12.1",
+      "applicability": "patched",
+      "patchedVersions": ["6.12.1"],
+      "owner": "KldsSeeGhosts",
+      "revisitDate": "2027-02-10",
+      "source": "https://code.qt.io/cgit/qt/qtreleasenotes.git/plain/qt/6.12.1/release-note.md",
+      "reason": "Reviewed in windows/docs/QT-6.12.1-QUALIFICATION.md. Qt lists this fix in qtdeclarative for 6.12.1. Reviewed at source-module level only."
+    },
+    {
+      "id": "CVE-2026-123706",
+      "component": "qt",
+      "reviewedVersion": "6.12.1",
+      "applicability": "patched",
+      "patchedVersions": ["6.12.1"],
+      "owner": "KldsSeeGhosts",
+      "revisitDate": "2027-02-10",
+      "source": "https://www.qt.io/blog/security-advisory-cve-2026-123706-qt",
+      "reason": "Reviewed in windows/docs/QT-6.12.1-QUALIFICATION.md. Qt lists 6.12.1 as fixed for Qt Quick VectorImage on embedded GPUs without 32-bit index buffers. Windows exposure is not established."
+    },
+    {
+      "id": "CVE-2026-124670",
+      "component": "qt",
+      "reviewedVersion": "6.12.1",
+      "applicability": "patched",
+      "patchedVersions": ["6.12.1"],
+      "owner": "KldsSeeGhosts",
+      "revisitDate": "2027-02-10",
+      "source": "https://code.qt.io/cgit/qt/qtreleasenotes.git/plain/qt/6.12.1/release-note.md",
+      "reason": "Reviewed in windows/docs/QT-6.12.1-QUALIFICATION.md. Qt lists this fix in qtbase for 6.12.1. Reviewed at source-module level only."
+    },
+    {
+      "id": "CVE-2026-126606",
+      "component": "qt",
+      "reviewedVersion": "6.12.1",
+      "applicability": "patched",
+      "patchedVersions": ["6.12.1"],
+      "owner": "KldsSeeGhosts",
+      "revisitDate": "2027-02-10",
+      "source": "https://code.qt.io/cgit/qt/qtreleasenotes.git/plain/qt/6.12.1/release-note.md",
+      "reason": "Reviewed in windows/docs/QT-6.12.1-QUALIFICATION.md. Qt lists this fix in qtsvg for 6.12.1. Reviewed at source-module level only."
+    },
+    {
+      "id": "CVE-2026-131915",
+      "component": "qt",
+      "reviewedVersion": "6.12.1",
+      "applicability": "patched",
+      "patchedVersions": ["6.12.1"],
+      "owner": "KldsSeeGhosts",
+      "revisitDate": "2027-02-10",
+      "source": "https://www.qt.io/blog/security-advisory-cve-2026-131915-qt",
+      "reason": "Reviewed in windows/docs/QT-6.12.1-QUALIFICATION.md. Qt lists 6.12.1 as fixed for state retained when reusing Qt Core's QXmlStreamReader across documents."
     }
   ]
 }

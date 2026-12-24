@@ -1,0 +1,7 @@
+{
+  "windowFrameMargins": false,
+  "screens": [
+    { "name": "FullscreenTest A", "x": 0, "y": 0, "width": 1600, "height": 900 },
+    { "name": "FullscreenTest B", "x": 1600, "y": 0, "width": 1600, "height": 900 }
+  ]
+}

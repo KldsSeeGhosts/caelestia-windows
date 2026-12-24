@@ -23,6 +23,11 @@ The Windows-only `windows` map holds service extensions; the facade validates
     "tiling": {
       "enabled": true,
       "mode": "observe",
+      "layout": "dwindle",
+      "masterOrientation": "left",
+      "masterFactor": 0.55,
+      "scrollingColumnWidth": 0.5,
+      "scrollingCenter": "overflow",
       "gapsIn": 5,
       "gapsOut": 10,
       "singleWindowGapsOut": 20,
@@ -36,10 +41,32 @@ The Windows-only `windows` map holds service extensions; the facade validates
 }
 ```
 
-- Defaults: disabled, Observe mode when enabled, empty rules,
+- Defaults: disabled, Observe mode when enabled, `dwindle` layout, empty rules,
   all monitors enabled. Modes are `observe` and `interactive`; disabled selects
   `off`. Invalid modes stay off. Gaps are finite numbers, rounded and clamped
   to 0..100 integer DIPs; invalid/missing gaps use their defaults below.
+- `layout`: `"dwindle"` (default), `"master"`, or `"scrolling"` (case-insensitive).
+  Invalid values fall back to `"dwindle"`. Omitting `layout` leaves the backend's
+  saved runtime layout in `state/tiling-layout.json`
+  (`$CAELESTIA_STATE_DIR/tiling-layout.json`) untouched; explicitly setting it
+  overrides the saved choice, and removing a previously configured key reverts
+  live to `"dwindle"`.
+- `masterOrientation`: `"left"` (default), `"right"`, `"top"`, `"bottom"`, or
+  `"center"` (case-insensitive; invalid values fall back to `"left"`). `"center"`
+  uses a left-master layout visually until at least two stack windows are open.
+- `masterFactor`: finite number clamped to `0.05..0.95`, default `0.55` (invalid
+  values fall back to `0.55`).
+- `scrollingColumnWidth`: finite number clamped to `0.1..1.0`, default `0.5`
+  (invalid values fall back to `0.5`). Sets the default width for new columns
+  (and the `toggleFullWidth` restore fallback); existing open columns keep their
+  widths until resized (for example with `layoutmsg colresize`).
+- `scrollingCenter`: `"overflow"` (default; `"on-overflow"` is accepted as an
+  alias and normalized to `"overflow"`), `"always"`, or `"never"` (invalid
+  values fall back to `"overflow"`).
+- Omitted layout fields (`layout`, `masterFactor`, `masterOrientation`,
+  `scrollingColumnWidth`, `scrollingCenter`) are never written to the native
+  backend, so existing profiles and saved `state/tiling-layout.json` layout state
+  (including `layoutmsg togglefit`) are not clobbered.
 - `gapsIn`: default 5 DIPs per window side, giving 10 DIPs total between two
   tiled windows. Existing explicit values retain their per-side meaning.
 - `gapsOut`: default 10 DIPs between tiled windows and the monitor work area.
@@ -57,7 +84,9 @@ The Windows-only `windows` map holds service extensions; the facade validates
 - `include`, `exclude`, `float`: arrays of wildcard strings or
   semicolon-separated strings. Case-insensitive whole-value wildcard matching
   (`*`, `?`, character classes), not regular expressions. `exe:` matches
-  executable filename/basename, `class:` matches Win32 class, `title:` matches
+  executable filename/basename of the process that owns the window (for example
+  `exe:WindowsTerminal.exe` rather than the `wt.exe` launcher alias), `class:`
+  matches Win32 class, `title:` matches
   title. Unprefixed rules retain the shared app ID/exe/class match. A selector
   that does not compile is ignored and logged by index, never by pattern text.
 - `float` is an exclusion alias: matching windows stay unmanaged. Exclude,
@@ -65,16 +94,18 @@ The Windows-only `windows` map holds service extensions; the facade validates
 - `monitors` maps Qt screen-name wildcard patterns to booleans. All monitors
   default enabled; `false` adds a native `screen:` exclusion, `true` leaves
   the monitor enabled. A blanket false wildcard also excludes true exceptions.
-- Live changes keep a running session: the effective rules/gaps/colours are
-  diffed against the last applied set and only the changed fields are written
-  through the native incremental setters (`gapsIn`, `gapsOut`,
-  `singleWindowGapsOut`, `borderColours`, `included`, `excluded`), so explicit
-  floats, split ratios and the window tree survive. An identical config is a
-  no-op. Only a real switch to Observe/disabled, a config that can no longer
-  sustain the session (for example an allowlist that validates to nothing)
-  stops the tiler. A backend without the needed setter aborts that update
-  before any write, reports `lastIncrementalError`, and keeps the session
-  running. Enables still go through
+- Live changes keep a running session: the effective rules/gaps/colours/layout
+  options are diffed against the last applied set and only the changed fields are
+  written through the native incremental setters (`gapsIn`, `gapsOut`,
+  `singleWindowGapsOut`, `borderColours`, `included`, `excluded`, `layout`,
+  `masterFactor`, `masterOrientation`, `scrollingColumnWidth`,
+  `scrollingCenter`), so explicit floats, split ratios and the window tree
+  survive (switching `layout` rebuilds layout trees in place without stopping
+  the session). An identical config is a no-op. Only a real switch to
+  Observe/disabled or a config that can no longer sustain the session (for
+  example an allowlist that validates to nothing) stops the tiler. A backend
+  without the needed setter aborts that update before any write, reports
+  `lastIncrementalError`, and keeps the session running. Enables still go through
   the existing native mutex gate. A held mutex produces the existing
   `Another tiling manager is already running.` toast. Invalid JSON uses
   Caelestia's ordinary config error handling. Interactive requires a non-empty
@@ -135,10 +166,10 @@ toplevels; without it the toast says "a window".
 false — including interactive still waiting for or denied an enable),
 `refused` (interactive blocked by policy, or the backend refused enabling:
 `tiler-mutex-held`, `no-screen`), `tiling` (backend `enabled` true). The
-facade prints one `CAELESTIA_TILING_STATUS tiling=<mode> included=<n>
-excluded=<n> gapsIn=<dip> gapsOut=<dip> status=<status>` line at startup.
-`CAELESTIA_TILING_CONFIG` reports each effective config change and
-`CAELESTIA_TILING_OPTIONS` reports gaps read back from the backend.
+facade prints one `CAELESTIA_TILING_STATUS tiling=<mode> layout=<layout>
+included=<n> excluded=<n> gapsIn=<dip> gapsOut=<dip> status=<status>` line at
+startup. `CAELESTIA_TILING_CONFIG` reports each effective config change and
+`CAELESTIA_TILING_OPTIONS` reports gaps and layout read back from the backend.
 
 ## Fitting-failure explanation
 
@@ -194,18 +225,20 @@ and a Super+drag follow the same rule:
 
 | cursor over | release |
 | --- | --- |
-| another tile's centre | the two windows swap |
+| another tile's centre | the two windows swap (all layouts) |
 | another tile's edge band (dwindle) | the window splits that tile and goes on that side |
-| another tile (master, scrolling) | the two windows swap; these layouts have no sides |
+| another tile's edge band (master) | the window inserts before (`left`/`top`) or after (`right`/`bottom`) that tile in layout order |
+| another tile's edge band (scrolling) | `left`/`right` inserts a new column before or after that column; `top`/`bottom` stacks the window above or below that tile in the same column |
 | its own slot, a gap or the bar | back home |
 | another monitor's empty area | moves to that monitor |
 
-Each split target extends a quarter of the way in from that edge, up to
-160 DIPs at the target monitor's scale. Aim at the middle to swap. Near a
-corner, the edge you're deeper into relative to its band width wins. On a
-fresh drop, an exact tie goes to the left or right edge. The preview holds
-its choice across small movements at a boundary, up to 8 DIPs, so slight
-pointer jitter doesn't switch a split back to a swap.
+Each insert band extends a quarter of the target tile inward along that axis,
+with a minimum of 4 DIPs at the target monitor's scale (capped at a third of
+the tile on very narrow tiles). Aim at the middle to swap. Near a corner, the
+edge you're deeper into relative to its band width wins. On a fresh drop, an
+exact tie goes to the left or right edge. The preview holds its choice across
+small movements at a boundary, up to 8 DIPs, so slight pointer jitter doesn't
+switch an insert back to a swap.
 
 The release does what the preview last showed. Windows reports the end of
 a drag late, and the cursor may have moved on without a new preview, so the
@@ -225,10 +258,14 @@ layout trees and publishes it on the `Tiling` facade (`dragActive`,
 local to that screen). `NativeTilingBackend.qml` and `TilingService.qml`
 forward it, feature-detected, and `modules/tiling/DragPreview.qml` draws it:
 a primary-tinted plate where the window lands, including on another monitor
-for a move, with a marker for what the release does (a swap glyph, a split
-glyph that points to the side when the split tile is outlined, or a move
-glyph) and, in dwindle when exactly one other window moves, an outline where
-that one goes. A drop that changes nothing draws nothing. The preview only
+for a move, with a marker for what the release does (a swap glyph, an insert
+glyph that switches to a directional split glyph when the displaced tile is
+outlined, or a move glyph; clamped to the on-screen portion of partially
+visible scrolling columns). In dwindle, when exactly one other tiled window
+moves and stays on that screen, `dragDisplaced` is also published and drawn as
+a thin outline where that window goes; master and scrolling reflow the layout
+and never publish a displaced outline. A drop that changes nothing draws
+nothing. The preview only
 reads the plan; it decides nothing. The preview needs window contents shown
 while dragging (the Windows default); with outline dragging there are no
 location events and no preview, and the release plans once by the same rule

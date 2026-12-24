@@ -77,7 +77,7 @@ PageBase {
             first: true
             last: true
             label: Tr.tr("UI language")
-            subtext: Tr.tr("The language used in the shell UI")
+            searchKeywords: Tr.tr("Locale, translation")
             active: menuItems.find(i => i.modelData === Tr.language) ?? autoLang
             onSelected: item => {
                 Tr.language = item.modelData ?? ""; // qmllint disable missing-property
@@ -103,50 +103,6 @@ PageBase {
                         const locale = Qt.locale(modelData);
                         return locale.name === "C" ? modelData : locale.nativeLanguageName || locale.name;
                     }
-                }
-            }
-        }
-
-        // Weather
-        SectionHeader {
-            text: Tr.tr("Weather")
-        }
-
-        // Placeholder until the map-based location picker lands
-        ConnectedRect {
-            Layout.fillWidth: true
-            first: true
-            last: true
-            implicitHeight: comingSoon.implicitHeight + Tokens.padding.extraLarge * 2
-
-            ColumnLayout {
-                id: comingSoon
-
-                anchors.centerIn: parent
-                width: parent.width - Tokens.padding.largeIncreased * 2
-                spacing: Tokens.padding.extraSmall
-
-                MaterialIcon {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: "map"
-                    color: Colours.paletteFor(Config.screen).m3outlineVariant
-                    fontStyle: Tokens.font.icon.extraLarge
-                }
-
-                StyledText {
-                    Layout.alignment: Qt.AlignHCenter
-                    text: Tr.tr("Location picker coming soon")
-                    color: Colours.paletteFor(Config.screen).m3outlineVariant
-                    font: Tokens.font.title.small
-                }
-
-                StyledText {
-                    Layout.fillWidth: true
-                    horizontalAlignment: Text.AlignHCenter
-                    wrapMode: Text.WordWrap
-                    text: Tr.tr("Choose your weather location on a map in a future update")
-                    color: Colours.paletteFor(Config.screen).m3outlineVariant
-                    font: Tokens.font.body.small
                 }
             }
         }
@@ -191,6 +147,7 @@ PageBase {
             first: true
             last: true
             label: Tr.tr("Clock format")
+            searchKeywords: Tr.tr("24-hour, 12-hour, AM PM, time")
             subtext: Tr.tr("How times are shown across the shell")
             menuOnTop: true
             menuItems: root.clockItems

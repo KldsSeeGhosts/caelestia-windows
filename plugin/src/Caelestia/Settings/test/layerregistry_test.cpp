@@ -235,7 +235,7 @@ private slots:
         QObject owner;
         {
             LayerRegistry<TestRoot> layers(persistent, kPersistentArea, QStringLiteral("state.json"), &owner, metadata);
-            layers.get(name, nullptr);
+            QVERIFY(layers.get(name, nullptr));
         }
         QVERIFY(QFileInfo::exists(persistent + QStringLiteral("/Generic Monitor (2)/state.json")));
         QVERIFY(copiedLayer(metadata, name, kPersistentKey));
@@ -244,7 +244,7 @@ private slots:
         // The completed persistent copy must not stop the runtime layer.
         {
             LayerRegistry<TestRoot> layers(runtime, kRuntimeArea, QStringLiteral("state.json"), &owner, metadata);
-            layers.get(name, nullptr);
+            QVERIFY(layers.get(name, nullptr));
         }
         QVERIFY(QFileInfo::exists(runtime + QStringLiteral("/Generic Monitor (2)/state.json")));
         QVERIFY(copiedLayer(metadata, name, kPersistentKey));
@@ -254,7 +254,7 @@ private slots:
         QVERIFY(QFile::remove(runtime + QStringLiteral("/Generic Monitor (2)/state.json")));
         {
             LayerRegistry<TestRoot> layers(runtime, kRuntimeArea, QStringLiteral("state.json"), &owner, metadata);
-            layers.get(name, nullptr);
+            QVERIFY(layers.get(name, nullptr));
         }
         QVERIFY(!QFileInfo::exists(runtime + QStringLiteral("/Generic Monitor (2)/state.json")));
     }
@@ -270,7 +270,7 @@ private slots:
 
         QObject owner;
         LayerRegistry<TestRoot> layers(monitors, kPersistentArea, QStringLiteral("state.json"), &owner, metadata);
-        layers.get(QStringLiteral("Generic Monitor (2)"), nullptr);
+        QVERIFY(layers.get(QStringLiteral("Generic Monitor (2)"), nullptr));
 
         QVERIFY(!QFileInfo::exists(monitors + QStringLiteral("/Generic Monitor (2)/state.json")));
         QFile file(metadata);
@@ -321,7 +321,7 @@ private slots:
         QVERIFY(QFile::remove(copy));
         {
             LayerRegistry<TestRoot> layers(monitors, kPersistentArea, QStringLiteral("state.json"), &owner, metadata);
-            layers.get(name, nullptr);
+            QVERIFY(layers.get(name, nullptr));
         }
         QVERIFY(!QFileInfo::exists(copy));
         QVERIFY(!copiedLayer(metadata, name));

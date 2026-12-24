@@ -225,7 +225,7 @@ ProgressBar {
 
         Anim on waveProgress {
             running: root.visible
-            paused: wave.amplitudeMultiplier === 0 || root.wavePaused
+            paused: running && (wave.amplitudeMultiplier === 0 || root.wavePaused)
             from: 0
             to: 1
             duration: root.waveDuration

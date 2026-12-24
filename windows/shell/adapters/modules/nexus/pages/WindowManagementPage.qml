@@ -17,6 +17,19 @@ import "ElevatedHelperLogic.js" as ElevatedHelperLogic
 PageBase {
     id: root
 
+    component OptionRow: SelectRow {
+        property var optionValues: []
+        property string currentValue: ""
+        signal optionSelected(value: string)
+
+        active: menuItems[Math.max(0, optionValues.indexOf(currentValue))] ?? null
+        onSelected: item => {
+            const index = menuItems.indexOf(item);
+            if (index >= 0 && index < optionValues.length)
+                optionSelected(optionValues[index]);
+        }
+    }
+
     readonly property list<MenuItem> modeItems: [
         MenuItem {
             text: Tr.tr("Observe")
@@ -25,10 +38,116 @@ PageBase {
             text: Tr.tr("Interactive")
         }
     ]
+    readonly property var modeValues: ["observe", "interactive"]
 
-    readonly property bool tilingEnabled: GlobalConfig.windows?.tiling?.enabled ?? false
-    readonly property bool tilingInteractive: (GlobalConfig.windows?.tiling?.mode ?? "observe") === "interactive"
-    readonly property bool borderColours: GlobalConfig.windows?.tiling?.borderColours ?? true
+    readonly property list<MenuItem> layoutItems: [
+        MenuItem {
+            text: Tr.tr("Dwindle")
+        },
+        MenuItem {
+            text: Tr.tr("Master")
+        },
+        MenuItem {
+            text: Tr.tr("Scrolling")
+        }
+    ]
+    readonly property var layoutValues: ["dwindle", "master", "scrolling"]
+
+    readonly property list<MenuItem> masterOrientationItems: [
+        MenuItem {
+            text: Tr.tr("Left")
+        },
+        MenuItem {
+            text: Tr.tr("Right")
+        },
+        MenuItem {
+            text: Tr.tr("Top")
+        },
+        MenuItem {
+            text: Tr.tr("Bottom")
+        },
+        MenuItem {
+            text: Tr.tr("Center")
+        }
+    ]
+    readonly property var masterOrientationValues: ["left", "right", "top", "bottom", "center"]
+
+    readonly property list<MenuItem> scrollingCenterItems: [
+        MenuItem {
+            text: Tr.tr("On overflow")
+        },
+        MenuItem {
+            text: Tr.tr("Always")
+        },
+        MenuItem {
+            text: Tr.tr("Never")
+        }
+    ]
+    readonly property var scrollingCenterValues: ["overflow", "always", "never"]
+
+    function normalizedLayout(value: var): string {
+        if (typeof value === "string") {
+            const normalized = value.trim().toLowerCase();
+            if (normalized === "dwindle" || normalized === "master" || normalized === "scrolling")
+                return normalized;
+        }
+        return "dwindle";
+    }
+
+    function normalizedMasterOrientation(value: var): string {
+        if (typeof value === "string") {
+            const normalized = value.trim().toLowerCase();
+            if (normalized === "left" || normalized === "right" || normalized === "top"
+                    || normalized === "bottom" || normalized === "center")
+                return normalized;
+        }
+        return "left";
+    }
+
+    function normalizedMasterFactor(value: var): real {
+        return typeof value === "number" && Number.isFinite(value)
+            ? Math.max(0.05, Math.min(0.95, value)) : 0.55;
+    }
+
+    function normalizedScrollingColumnWidth(value: var): real {
+        return typeof value === "number" && Number.isFinite(value)
+            ? Math.max(0.1, Math.min(1.0, value)) : 0.5;
+    }
+
+    function normalizedScrollingCenter(value: var): string {
+        if (typeof value === "string") {
+            const normalized = value.trim().toLowerCase();
+            if (normalized === "overflow" || normalized === "on-overflow")
+                return "overflow";
+            if (normalized === "always" || normalized === "never")
+                return normalized;
+        }
+        return "overflow";
+    }
+
+    function layoutSubtext(layout: string): string {
+        if (layout === "master")
+            return Tr.tr("Main window beside a stack");
+        if (layout === "scrolling")
+            return Tr.tr("Horizontal strip of columns");
+        return Tr.tr("Split windows horizontally and vertically");
+    }
+
+    readonly property var tilingConfig: GlobalConfig.windows?.tiling
+    readonly property bool tilingEnabled: tilingConfig?.enabled ?? false
+    readonly property string tilingMode: (tilingConfig?.mode ?? "observe") === "interactive" ? "interactive" : "observe"
+    readonly property bool tilingInteractive: tilingMode === "interactive"
+    readonly property string tilingLayout: tilingConfig?.layout !== undefined
+        ? normalizedLayout(tilingConfig.layout) : Tiling.layout
+    readonly property string masterOrientation: tilingConfig?.masterOrientation !== undefined
+        ? normalizedMasterOrientation(tilingConfig.masterOrientation) : Tiling.masterOrientation
+    readonly property real masterFactor: tilingConfig?.masterFactor !== undefined
+        ? normalizedMasterFactor(tilingConfig.masterFactor) : Tiling.masterFactor
+    readonly property real scrollingColumnWidth: tilingConfig?.scrollingColumnWidth !== undefined
+        ? normalizedScrollingColumnWidth(tilingConfig.scrollingColumnWidth) : Tiling.scrollingColumnWidth
+    readonly property string scrollingCenter: tilingConfig?.scrollingCenter !== undefined
+        ? normalizedScrollingCenter(tilingConfig.scrollingCenter) : Tiling.scrollingCenter
+    readonly property bool borderColours: tilingConfig?.borderColours ?? true
     readonly property bool focusEnabled: GlobalConfig.windows?.focusFollowsMouse?.enabled ?? false
     readonly property int focusDelay: GlobalConfig.windows?.focusFollowsMouse?.delay ?? 100
     readonly property bool helperSupported: Hotkeys["elevatedHelperSupported"] === true
@@ -91,8 +210,28 @@ PageBase {
     // nested member does not persist, so copy the map and write it back whole.
     function setWindowsOption(group: string, key: string, value: var): void {
         const windows = JSON.parse(JSON.stringify(GlobalConfig.windows ?? {}));
-        windows[group] = Object.assign(windows[group] ?? {}, { [key]: value });
+        const current = windows[group] && typeof windows[group] === "object" && !Array.isArray(windows[group])
+            ? windows[group] : {};
+        windows[group] = Object.assign({}, current, { [key]: value });
         GlobalConfig.windows = windows;
+    }
+
+    function fileManagerPreference(): string {
+        const value = GlobalConfig.windows?.fileManager?.preferred;
+        return typeof value === "string" && value.toLowerCase() === "arke" ? "arke" : "windows";
+    }
+
+    function fileManagerStatusText(): string {
+        const texts = ({
+            "invalid-configured": Tr.tr("The configured Arke executable is not a valid local path"),
+            "missing-configured": Tr.tr("The configured Arke executable was not found"),
+            "not-found": Tr.tr("Arke was not found in its standard per-user, Scoop or system locations")
+        });
+        if (FileManager.detectionState !== "ready")
+            return texts[FileManager.detectionState] || Tr.tr("Checking for Arke");
+        if (!FileManager.permitted)
+            return Tr.tr("Arke was found; process integration is available in the installed shell");
+        return FileManager.detectionSource === "configured" ? Tr.tr("Ready using the configured executable") : Tr.tr("Ready using the detected executable");
     }
 
     function surfaceModeLabel(mode: string): string {
@@ -115,11 +254,27 @@ PageBase {
         return lines.join("\n");
     }
 
+    // Ownership of one tiling preset chord, from WindowsTilingShortcuts.
+    function presetStatusLabel(status: string): string {
+        switch (status) {
+        case "preset": return Tr.tr("In keybinds.json");
+        case "yours": return Tr.tr("Your bind wins");
+        case "shipped": return Tr.tr("Shipped default");
+        case "reserved": return Tr.tr("Reserved by Windows");
+        case "unknown": return Tr.tr("Not checked");
+        case "active": return Tr.tr("Active");
+        case "withheld": return Tr.tr("Not applied");
+        default: return Tr.tr("Not bound in Caelestia");
+        }
+    }
+
     readonly property string surfacesBanner: {
         if (!WindowsSurfaces.supported)
             return Tr.tr("This Caelestia backend cannot route surface shortcuts, so Windows handles all of them.");
         if (WindowsSurfaces.status === "refused")
             return Tr.tr("The backend refused the surface shortcuts, so Windows handles all of them.");
+        if (WindowsSurfaces.status === "unavailable")
+            return Tr.tr("Caelestia could not read the active keybinds, so Windows handles all surface shortcuts.");
         return "";
     }
 
@@ -136,40 +291,171 @@ PageBase {
         }
 
         ToggleRow {
+            objectName: "tilingEnabledToggle"
             first: true
-            text: Tr.tr("Tiling")
-            subtext: Tr.tr("Turn the window tiler on")
+            text: Tr.tr("Enable tiling")
+            searchKeywords: Tr.tr("Tile windows, snap, window layout")
+            subtext: !root.tilingEnabled ? Tr.tr("Layout changes are saved while off") : ""
             checked: root.tilingEnabled
             onToggled: root.setWindowsOption("tiling", "enabled", checked)
         }
 
-        SelectRow {
+        OptionRow {
+            objectName: "tilingModeSelect"
             enabled: root.tilingEnabled
-            opacity: enabled ? 1 : 0.38
             label: Tr.tr("Mode")
-            subtext: Tr.tr("Interactive tiles only apps in the tiling list")
+            subtext: root.tilingInteractive ? Tr.tr("Tiles only listed apps") : Tr.tr("Observe does not move windows")
             menuItems: root.modeItems
-            active: root.tilingInteractive ? root.modeItems[1] : root.modeItems[0]
-            onSelected: item => root.setWindowsOption("tiling", "mode", item === root.modeItems[1] ? "interactive" : "observe")
+            optionValues: root.modeValues
+            currentValue: root.tilingMode
+            onOptionSelected: value => root.setWindowsOption("tiling", "mode", value)
         }
 
-        InfoRow {
-            label: Tr.tr("Tiling list")
-            subtext: Tr.tr("Apps matched by include rules. Edit in shell.json")
-            value: {
-                const include = GlobalConfig.windows?.tiling?.include;
-                // A QVariantList from GlobalConfig fails Array.isArray, so copy it first.
-                return typeof include === "string" ? include.split(";").filter(s => s.trim()).length : Array.from(include ?? []).length;
-            }
+        OptionRow {
+            objectName: "tilingLayoutSelect"
+            label: Tr.tr("Layout")
+            searchKeywords: Tr.tr("Dwindle, master, scrolling, columns")
+            subtext: root.layoutSubtext(root.tilingLayout)
+            menuItems: root.layoutItems
+            optionValues: root.layoutValues
+            currentValue: root.tilingLayout
+            onOptionSelected: value => root.setWindowsOption("tiling", "layout", value)
+        }
+
+        OptionRow {
+            objectName: "tilingMasterOrientationSelect"
+            visible: root.tilingLayout === "master"
+            label: Tr.tr("Master side")
+            menuItems: root.masterOrientationItems
+            optionValues: root.masterOrientationValues
+            currentValue: root.masterOrientation
+            onOptionSelected: value => root.setWindowsOption("tiling", "masterOrientation", value)
+        }
+
+        StepperRow {
+            objectName: "tilingMasterFactorStepper"
+            visible: root.tilingLayout === "master"
+            label: Tr.tr("Master size")
+            subtext: Tr.tr("Share of screen for the main window (%)")
+            value: Math.round(root.masterFactor * 100)
+            from: 5
+            to: 95
+            stepSize: 5
+            onMoved: v => root.setWindowsOption("tiling", "masterFactor", Math.round(v) / 100)
+        }
+
+        StepperRow {
+            objectName: "tilingScrollingColumnWidthStepper"
+            visible: root.tilingLayout === "scrolling"
+            label: Tr.tr("Column width")
+            subtext: Tr.tr("Default width for new columns (%)")
+            value: Math.round(root.scrollingColumnWidth * 100)
+            from: 10
+            to: 100
+            stepSize: 5
+            onMoved: v => root.setWindowsOption("tiling", "scrollingColumnWidth", Math.round(v) / 100)
+        }
+
+        OptionRow {
+            objectName: "tilingScrollingCenterSelect"
+            visible: root.tilingLayout === "scrolling"
+            label: Tr.tr("Column centering")
+            subtext: Tr.tr("When the strip centers the focused column")
+            menuItems: root.scrollingCenterItems
+            optionValues: root.scrollingCenterValues
+            currentValue: root.scrollingCenter
+            onOptionSelected: value => root.setWindowsOption("tiling", "scrollingCenter", value)
         }
 
         ToggleRow {
             last: true
-            disabled: !root.tilingEnabled
-            text: Tr.tr("Border colours")
-            subtext: Tr.tr("Colour window borders by focus")
+            text: Tr.tr("Colour borders by focus")
             checked: root.borderColours
             onToggled: root.setWindowsOption("tiling", "borderColours", checked)
+        }
+
+        SectionHeader {
+            text: Tr.tr("Application rules")
+        }
+
+        TilingRuleEditor {
+            first: true
+            ruleKey: "include"
+            settings: root.tilingConfig
+            onSaved: value => root.setWindowsOption("tiling", ruleKey, value)
+        }
+
+        TilingRuleEditor {
+            last: true
+            ruleKey: "exclude"
+            settings: root.tilingConfig
+            onSaved: value => root.setWindowsOption("tiling", ruleKey, value)
+        }
+
+        // Tiling shortcut preset. The toggle saves the activation choice in
+        // shell.json; WindowsSurfaces applies the free chords through the
+        // in-memory policy overlay while interactive Scrolling tiling is
+        // active. Nexus never edits keybinds.json. Rows below preview chord
+        // ownership before opt-in and read Active only once the backend
+        // reports the overlay bind.
+        SectionHeader {
+            text: Tr.tr("Tiling shortcuts")
+        }
+
+        ToggleRow {
+            objectName: "tilingShortcutPresetToggle"
+            first: true
+            text: Tr.tr("Tiling shortcut preset")
+            subtext: Tr.tr("Use free shortcuts in interactive Scrolling mode")
+            checked: WindowsSurfaces.tilingActivation
+            onToggled: WindowsSurfaces.setTilingActivate(checked)
+        }
+
+        ConnectedRect {
+            readonly property bool shown: WindowsTilingShortcuts.summaryText !== ""
+
+            Layout.fillWidth: true
+            visible: shown
+            implicitHeight: shown ? presetSummaryText.implicitHeight + Tokens.padding.medium * 2 : 0
+
+            StyledText {
+                id: presetSummaryText
+
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.margins: Tokens.padding.medium
+                anchors.leftMargin: Tokens.padding.largeIncreased
+                anchors.rightMargin: Tokens.padding.largeIncreased
+                text: WindowsTilingShortcuts.summaryText
+                color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
+                font: Tokens.font.label.small
+                wrapMode: Text.WordWrap
+            }
+        }
+
+        RowButton {
+            id: shortcutDetails
+            property bool expanded: false
+            visible: WindowsTilingShortcuts.entries.length > 0
+            last: !expanded
+            text: expanded ? Tr.tr("Hide shortcuts") : Tr.tr("Show shortcuts")
+            onClicked: expanded = !expanded
+        }
+
+        Repeater {
+            model: shortcutDetails.expanded ? WindowsTilingShortcuts.entries : []
+
+            InfoRow {
+                required property var modelData
+                required property int index
+
+                first: index === 0
+                last: index === WindowsTilingShortcuts.entries.length - 1
+                label: modelData.keys
+                subtext: modelData.description
+                value: root.presetStatusLabel(modelData.status)
+            }
         }
 
         // Gaps
@@ -179,9 +465,8 @@ PageBase {
 
         StepperRow {
             first: true
-            enabled: root.tilingEnabled
             label: Tr.tr("Inner gap")
-            subtext: Tr.tr("Space around each window; two windows get double (px)")
+            subtext: Tr.tr("Per window, doubled between tiles (px)")
             value: GlobalConfig.windows?.tiling?.gapsIn ?? 5
             from: 0
             to: 100
@@ -190,9 +475,8 @@ PageBase {
         }
 
         StepperRow {
-            enabled: root.tilingEnabled
             label: Tr.tr("Outer gap")
-            subtext: Tr.tr("Space between windows and the screen edge (px)")
+            subtext: Tr.tr("Screen edge (px)")
             value: GlobalConfig.windows?.tiling?.gapsOut ?? 10
             from: 0
             to: 100
@@ -202,9 +486,8 @@ PageBase {
 
         StepperRow {
             last: true
-            enabled: root.tilingEnabled
             label: Tr.tr("Single window gap")
-            subtext: Tr.tr("Edge space when only one window is tiled (px)")
+            subtext: Tr.tr("Screen edge for one tile (px)")
             value: GlobalConfig.windows?.tiling?.singleWindowGapsOut ?? 20
             from: 0
             to: 100
@@ -220,7 +503,7 @@ PageBase {
         ToggleRow {
             first: true
             text: Tr.tr("Focus follows mouse")
-            subtext: Tr.tr("Focus the window under the pointer")
+            searchKeywords: Tr.tr("Hover to focus, pointer focus")
             checked: root.focusEnabled
             onToggled: root.setWindowsOption("focusFollowsMouse", "enabled", checked)
         }
@@ -240,7 +523,6 @@ PageBase {
             last: true
             disabled: !root.focusEnabled
             text: Tr.tr("Raise on focus")
-            subtext: Tr.tr("Bring the focused window to the front")
             checked: GlobalConfig.windows?.focusFollowsMouse?.raise ?? false
             onToggled: root.setWindowsOption("focusFollowsMouse", "raise", checked)
         }
@@ -252,6 +534,7 @@ PageBase {
         InfoRow {
             first: true
             label: Tr.tr("Elevated helper")
+            searchKeywords: Tr.tr("Administrator windows, UAC")
             value: root.helperLabel(root.helperState.state)
         }
 
@@ -343,6 +626,7 @@ PageBase {
                 SelectRow {
                     first: surfaceRow.index === 0 && root.surfacesBanner === ""
                     label: surfaceRow.modelData.label
+                    searchKeywords: Tr.tr("Taskbar, Start, Windows key, shortcut, replace Windows")
                     subtext: surfaceRow.modelData.description
                     menuItems: surfaceRow.modeItems
                     active: surfaceRow.mode === surfaceRow.modelData.modes[1] ? surfaceRow.modeItems[1] : surfaceRow.modeItems[0]
@@ -395,6 +679,53 @@ PageBase {
                 font: Tokens.font.body.small
                 wrapMode: Text.WordWrap
             }
+        }
+
+        SectionHeader {
+            text: Tr.tr("File manager")
+        }
+
+        SelectRow {
+            first: true
+            label: Tr.tr("Preferred file manager")
+            searchKeywords: Tr.tr("File Explorer, Arke, folders")
+            subtext: Tr.tr("Folder and reveal actions; opening files still uses their applications")
+            menuItems: [MenuItem { text: Tr.tr("Windows Explorer") }, MenuItem { text: "Arke" }]
+            active: root.fileManagerPreference() === "arke" ? menuItems[1] : menuItems[0]
+            onSelected: item => root.setWindowsOption("fileManager", "preferred", item === menuItems[1] ? "arke" : "windows")
+        }
+
+        TextFieldRow {
+            id: arkePathRow
+
+            objectName: "arkeExecutableRow"
+            label: Tr.tr("Arke executable")
+            searchKeywords: Tr.tr("File manager path, portable")
+            subtext: Tr.tr("Optional local absolute path for a portable install")
+            errorText: Tr.tr("Use a local absolute path, for example C:\\Tools\\Arke\\arke.exe")
+            value: GlobalConfig.windows?.fileManager?.arkePath ?? ""
+            placeholderText: "C:\\Tools\\Arke\\arke.exe"
+            validate: value => FileManager.validExecutableInput(value)
+            onEditingFinished: value => {
+                if (!arkePathRow.field.valid)
+                    return;
+                root.setWindowsOption("fileManager", "arkePath", value.trim());
+            }
+        }
+
+        InfoRow {
+            label: Tr.tr("Arke status")
+            subtext: Tr.tr("Detection checks fixed install locations only; PATH is never searched")
+            value: root.fileManagerStatusText()
+        }
+
+        RowButton {
+            last: true
+            icon: "settings"
+            text: Tr.tr("Open Arke settings")
+            subtext: Tr.tr("Choose folder and browser integration in Arke. Caelestia does not change Windows associations.")
+            disabled: !FileManager.arkeExecutableReady
+            onClicked: FileManager.openArkeSettings()
         }
     }
 }

@@ -288,7 +288,7 @@ bool CUtils::removeCaptureTemp(const QString& path) {
     const auto prefix = QDir::tempPath() + QStringLiteral("/caelestia-clipboard-");
     // Paths on Windows are case-insensitive; the name part below is lower case hex.
     if (!path.startsWith(prefix, Qt::CaseInsensitive)
-        || !captureTempName().match(QStringView(path).mid(prefix.size())).hasMatch()) {
+        || !captureTempName().matchView(QStringView(path).mid(prefix.size())).hasMatch()) {
         qCWarning(lcCUtils) << "removeCaptureTemp: not a capture hand-over file path";
         return false;
     }

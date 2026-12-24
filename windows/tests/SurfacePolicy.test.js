@@ -10,16 +10,16 @@ const repo = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(repo, file), "utf8");
 const P = vm.runInNewContext(
     read("windows/services/keybinds/SurfacePolicy.js").replace(/^\.pragma library\s*/, "")
-    + "\n;({SURFACES, RESERVED, ELEVATED_NOTE, normalizeChord, normalizePolicy, defaultPolicy,"
+    + "\n;({SURFACES, MEDIA_KEYS, RESERVED, ELEVATED_NOTE, normalizeChord, normalizePolicy, defaultPolicy,"
     + " explicitUserBinds, reservedReason, resolve, applyToBinds})");
 const shipped = JSON.parse(read("defaults/windows/keybinds.json")).binds;
 const plain = value => JSON.parse(JSON.stringify(value));
 
-const READY = {shell: "running", launcher: "ready", sidebar: "ready", utilities: "ready", session: "ready"};
+const READY = {shell: "running", launcher: "ready", sidebar: "ready", utilities: "ready", session: "ready", fileManager: "ready"};
 const ALL_CAELESTIA = {start: "caelestia", search: "caelestia", notifications: "caelestia",
-    quickSettings: "caelestia", widgets: "off", powerMenu: "caelestia"};
+    quickSettings: "caelestia", widgets: "off", fileManager: "caelestia", powerMenu: "caelestia"};
 const ALL_WINDOWS = {start: "windows", search: "windows", notifications: "windows",
-    quickSettings: "windows", widgets: "windows", powerMenu: "windows"};
+    quickSettings: "windows", widgets: "windows", fileManager: "windows", powerMenu: "windows"};
 
 function run(policy, readiness = READY, userBinds = shipped) {
     return P.resolve({policy, readiness, userBinds, defaultBinds: shipped});
@@ -46,16 +46,17 @@ test("chords normalize aliases and modifier order", () => {
 
 test("fresh defaults keep today's behavior and the shipped table unchanged in effect", () => {
     assert.deepEqual(plain(P.defaultPolicy()), {start: "caelestia", search: "windows",
-        notifications: "caelestia", quickSettings: "windows", widgets: "windows", powerMenu: "windows"});
+        notifications: "caelestia", quickSettings: "windows", widgets: "windows", fileManager: "windows", powerMenu: "windows"});
     const table = effective({});
     assert.deepEqual(on(table, "Super").map(b => [b.name, b.onRelease, b.surface]),
         [["caelestia:launcher", true, "start"]]);
     assert.deepEqual(on(table, "Super+N").map(b => b.name), ["caelestia:sidebar"]);
-    for (const chord of ["Super+S", "Super+Q", "Super+A", "Super+W", "Super+X"])
+    for (const chord of ["Super+S", "Super+Q", "Super+A", "Super+W", "Super+E", "Super+X"])
         assert.equal(on(table, chord).length, 0, `${chord} stays native`);
     // Non-surface defaults are untouched.
     assert.equal(on(table, "Super+Shift+Space").length, 1);
-    assert.equal(on(table, "Super+L").length, 1);
+    assert.equal(on(table, "Super+L").length, 0, "Win+L is never a shipped Caelestia bind");
+    assert.equal(on(table, "Super+Shift+L").length, 0, "the opt-in lock chord is not a shipped default");
     assert.equal(table.length, shipped.length + 1, "Ctrl+Escape joins the Start surface");
 });
 
@@ -107,9 +108,35 @@ test("readiness gates each surface separately", () => {
     assert.match(status(result, "notifications").reason, /unavailable/);
     assert.equal(status(result, "quickSettings").effectiveMode, "caelestia");
     assert.equal(status(result, "widgets").effectiveMode, "off");
+    assert.equal(status(result, "fileManager").effectiveMode, "windows");
     assert.deepEqual(plain(result.binds.map(b => b.surface).sort()), ["powerMenu", "quickSettings", "widgets"]);
     assert.match(status(run(ALL_CAELESTIA, {shell: "stopped"}), "widgets").reason, /not running/);
     assert.match(status(run(ALL_CAELESTIA, {shell: "starting"}), "start").reason, /starting/);
+});
+
+test("Win+E file-manager routing is opt-in, readiness-gated and conflict-aware", () => {
+    const active = run({fileManager: "caelestia"}, READY);
+    assert.deepEqual(plain(active.binds.filter(bind => bind.surface === "fileManager")), [{
+        keys: "Super+E",
+        action: "global",
+        name: "caelestia:fileManager",
+        surface: "fileManager",
+        description: "Open the preferred file manager instead of File Explorer"
+    }]);
+    assert.equal(status(active, "fileManager").effectiveMode, "caelestia");
+
+    for (const [value, pattern] of [["arke-unavailable", /Arke is not enabled or available/]]) {
+        const gated = run({fileManager: "caelestia"}, Object.assign({}, READY, {fileManager: value}));
+        assert.equal(gated.binds.some(bind => bind.keys === "Super+E"), false, value);
+        assert.equal(status(gated, "fileManager").effectiveMode, "windows", value);
+        assert.match(status(gated, "fileManager").reason, pattern, value);
+    }
+
+    const user = shipped.concat([{keys: "Win+E", action: "exec", command: "everything.exe", description: "Open Everything"}]);
+    const conflicted = run({fileManager: "caelestia"}, READY, user);
+    assert.equal(conflicted.binds.some(bind => bind.surface === "fileManager"), false);
+    assert.equal(status(conflicted, "fileManager").effectiveMode, "user");
+    assert.match(status(conflicted, "fileManager").collisions[0].message, /Super\+E runs Open Everything/);
 });
 
 test("an explicit user bind wins over the surface policy and explains the collision", () => {
@@ -146,7 +173,7 @@ test("a user who rebinds every surface chord sees the surface as user-owned", ()
     assert.equal(result.binds.filter(b => b.surface === "powerMenu").length, 0);
 });
 
-test("seeded copies of shipped defaults are not explicit user binds", () => {
+test("a matching entry in the supplied defaults ignores description edits", () => {
     assert.equal(P.explicitUserBinds(shipped, shipped).length, 0);
     const seeded = plain(shipped).map(bind => Object.assign(bind, {description: "edited text"}));
     assert.equal(P.explicitUserBinds(seeded, shipped).length, 0);
@@ -172,10 +199,25 @@ test("reserved Windows, IME, accessibility, Lock and Task Manager chords are pro
             for (const item of result.release)
                 assert.equal(P.reservedReason(item.keys), "", item.keys);
             const table = plain(P.applyToBinds(shipped, result));
-            assert.equal(on(table, "Super+L").length, 1, "Lock bind survives");
+            assert.equal(on(table, "Super+L").length, 0, "Win+L stays unbound");
+            assert.equal(on(table, "Super+Shift+L").length, 0, "no session lock bind exists while the feature is off");
             assert.equal(on(table, "Super+Shift+Space").length, 1, "elevated fallback survives");
         }
     }
+});
+
+test("applyToBinds round-trips tiling surface binds and removes them on switch-back", () => {
+    const tilingBind = {
+        keys: "Super+BracketLeft", action: "dispatch", dispatch: "movefocus l",
+        surface: "tiling", description: "Focus column left"
+    };
+    const withTiling = plain(P.applyToBinds(shipped, {binds: [tilingBind], release: []}));
+    assert.equal(on(withTiling, "Super+BracketLeft").length, 1);
+    assert.deepEqual(plain(P.applyToBinds(withTiling, {binds: [tilingBind], release: []})), withTiling,
+        "reapplying the same tiling policy is idempotent");
+    const without = plain(P.applyToBinds(withTiling, {binds: [], release: []}));
+    assert.equal(on(without, "Super+BracketLeft").length, 0, "switch-back removes tiling binds");
+    assert.equal(without.filter(bind => bind.surface).length, 0);
 });
 
 test("invalid modes fall back with a warning and Off is Widgets-only", () => {
@@ -196,4 +238,146 @@ test("the elevated-window note names the registered fallback that ships", () => 
     const fallback = shipped.find(bind => bind.keys === "Super+Shift+Space");
     assert.equal(fallback.register, true);
     assert.equal(fallback.name, "caelestia:launcher");
+});
+
+function shippedWithIdentities(table = shipped) {
+    const ids = table.map(bind => {
+        if (bind.action === "global") {
+            const [appid, name] = bind.name.split(":");
+            return `global:${appid}:${name}`;
+        }
+        if (bind.action === "exec")
+            return `exec:${bind.command}`;
+        return bind.action;
+    });
+    return table.map((bind, i) => {
+        const copy = Object.assign({}, bind);
+        const id = ids[i];
+        copy.identity = ids.filter(other => other === id).length > 1 ? `${id}@${bind.keys}` : id;
+        return copy;
+    });
+}
+
+const HARDWARE_MEDIA_KEYS = [
+    ["mediaToggle", "XF86AudioPlay", "global:caelestia:mediaToggle@XF86AudioPlay"],
+    ["mediaNext", "XF86AudioNext", "global:caelestia:mediaNext@XF86AudioNext"],
+    ["mediaPrev", "XF86AudioPrev", "global:caelestia:mediaPrev@XF86AudioPrev"],
+    ["mediaStop", "XF86AudioStop", "global:caelestia:mediaStop@XF86AudioStop"],
+    ["volumeUp", "XF86AudioRaiseVolume", "global:caelestia:volumeUp"],
+    ["volumeDown", "XF86AudioLowerVolume", "global:caelestia:volumeDown"],
+    ["volumeMute", "XF86AudioMute", "global:caelestia:volumeMute@XF86AudioMute"]
+];
+
+const NON_HARDWARE_MEDIA_CHORDS = [
+    "Ctrl+Super+Space",
+    "Ctrl+Super+Equal",
+    "Ctrl+Super+Minus",
+    "Ctrl+Super+Backspace",
+    "Super+Shift+M"
+];
+
+test("hardware multimedia key normalization preserves exact XF86 names", () => {
+    for (const [, key] of HARDWARE_MEDIA_KEYS) {
+        assert.equal(P.normalizeChord(key.toLowerCase()), key);
+        assert.equal(P.normalizeChord(key), key);
+    }
+});
+
+test("incapable hardware multimedia keys are released by exact identity while non-hardware chords stay intact", () => {
+    const loaded = shippedWithIdentities();
+    const result = P.resolve({policy: {}, readiness: READY, userBinds: loaded, defaultBinds: loaded});
+    for (const [id, key, identity] of HARDWARE_MEDIA_KEYS) {
+        assert.deepEqual(
+            plain(result.release.filter(item => item.keys === key)),
+            [{keys: key, identity}],
+            `${key} released with exact shipped identity`
+        );
+        const statusEntry = result.mediaKeys.find(entry => entry.id === id);
+        assert.equal(statusEntry.capable, false);
+        assert.equal(statusEntry.released, true);
+    }
+    const table = plain(P.applyToBinds(loaded, result));
+    for (const [, key] of HARDWARE_MEDIA_KEYS)
+        assert.equal(on(table, key).length, 0, `${key} released back to Windows`);
+    for (const chord of NON_HARDWARE_MEDIA_CHORDS)
+        assert.equal(on(table, chord).length, 1, `non-hardware chord ${chord} stays intact`);
+    // Surface policy still resolves normally alongside hardware media releases.
+    assert.deepEqual(on(table, "Super").map(b => [b.name, b.onRelease, b.surface]),
+        [["caelestia:launcher", true, "start"]]);
+    assert.deepEqual(on(table, "Super+N").map(b => b.name), ["caelestia:sidebar"]);
+});
+
+test("capable hardware multimedia keys are reclaimed selectively and Stop stays released when incapable", () => {
+    const loaded = shippedWithIdentities();
+    const cases = [
+        {caps: {volumeMute: true}, kept: ["XF86AudioMute"]},
+        {caps: {volumeUp: true, volumeDown: true, volumeMute: true},
+            kept: ["XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute"]},
+        {caps: {mediaToggle: true, mediaNext: true, mediaPrev: true, mediaStop: false},
+            kept: ["XF86AudioPlay", "XF86AudioNext", "XF86AudioPrev"]},
+        {caps: {mediaToggle: true, mediaNext: true, mediaPrev: true, mediaStop: false,
+            volumeUp: true, volumeDown: true, volumeMute: true},
+            kept: ["XF86AudioPlay", "XF86AudioNext", "XF86AudioPrev",
+                "XF86AudioRaiseVolume", "XF86AudioLowerVolume", "XF86AudioMute"]}
+    ];
+    for (const item of cases) {
+        const result = P.resolve({
+            policy: {},
+            readiness: READY,
+            userBinds: loaded,
+            defaultBinds: loaded,
+            mediaCapabilities: item.caps
+        });
+        const table = plain(P.applyToBinds(loaded, result));
+        for (const [, key] of HARDWARE_MEDIA_KEYS) {
+            const expectedCount = item.kept.includes(key) ? 1 : 0;
+            assert.equal(on(table, key).length, expectedCount, `${key} count under ${JSON.stringify(item.caps)}`);
+        }
+        for (const chord of NON_HARDWARE_MEDIA_CHORDS)
+            assert.equal(on(table, chord).length, 1, `${chord} never released`);
+    }
+    // A starting or stopped shell never claims hardware keys even when capabilities are true.
+    for (const readiness of [{shell: "starting"}, {shell: "stopped"}]) {
+        const result = P.resolve({
+            policy: {},
+            readiness,
+            userBinds: loaded,
+            defaultBinds: loaded,
+            mediaCapabilities: {mediaToggle: true, volumeUp: true, volumeMute: true}
+        });
+        for (const [, key] of HARDWARE_MEDIA_KEYS)
+            assert.ok(result.release.some(spec => spec.keys === key), `${key} released while ${readiness.shell}`);
+    }
+});
+
+test("explicit user binds, submaps, modified chords and mismatched combos are never released", () => {
+    const loaded = shippedWithIdentities();
+    // Explicit override replacing the shipped XF86AudioPlay bind (no default identity).
+    const overridden = loaded.map(bind => bind.keys === "XF86AudioPlay"
+        ? {keys: "XF86AudioPlay", action: "global", name: "caelestia:mediaToggle"}
+        : bind);
+    // Custom user exec on XF86AudioStop alongside defaults, plus submap and modified chord.
+    const withExtras = overridden.concat([
+        {keys: "XF86AudioStop", action: "exec", command: "stop-app.exe"},
+        {keys: "Ctrl+XF86AudioPlay", action: "global", name: "caelestia:mediaToggle",
+            identity: "global:caelestia:mediaToggle@XF86AudioPlay"},
+        {keys: "XF86AudioNext", action: "global", name: "caelestia:mediaNext",
+            identity: "global:caelestia:mediaNext@XF86AudioNext", submap: "media"}
+    ]);
+    const defaults = withExtras.filter(bind => typeof bind.identity === "string" && bind.identity !== "");
+    const result = P.resolve({policy: {}, readiness: READY, userBinds: withExtras, defaultBinds: defaults});
+
+    // Overridden XF86AudioPlay has no identity so no release selector is emitted for it.
+    assert.equal(result.release.some(spec => spec.keys === "XF86AudioPlay"), false);
+    const table = plain(P.applyToBinds(withExtras, result));
+    assert.equal(on(table, "XF86AudioPlay").length, 1, "explicit user override on XF86AudioPlay survives");
+    assert.deepEqual(on(table, "XF86AudioStop").map(b => b.command), ["stop-app.exe"],
+        "explicit user bind on XF86AudioStop survives while shipped default is released");
+    assert.equal(on(table, "Ctrl+XF86AudioPlay").length, 1, "modified chord is untouched");
+    assert.equal(table.filter(b => b.keys === "XF86AudioNext" && b.submap === "media").length, 1,
+        "submap bind is untouched");
+    // Standalone user table with no inherited identities releases zero hardware media keys.
+    const standalone = HARDWARE_MEDIA_KEYS.map(([, key]) => ({keys: key, action: "global", name: "caelestia:mediaStop"}));
+    const standaloneResult = P.resolve({policy: {}, readiness: READY, userBinds: standalone, defaultBinds: []});
+    assert.equal(standaloneResult.release.length, 0);
 });

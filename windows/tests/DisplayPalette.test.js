@@ -122,9 +122,9 @@ test("shell components ask for their own display's colours", () => {
 });
 
 test("objects that do not pass Config down name an item that does", () => {
-    // ShapePath, GradientStop and PropertyChanges are not items, so a bare
+    // ShapePath, GradientStop, PropertyChanges and BlobGroup are not items, so a bare
     // Config.screen inside them would always be empty.
-    const nonItem = /^\s*(ShapePath|GradientStop|PropertyChanges)\s*\{/;
+    const nonItem = /^\s*(ShapePath|GradientStop|PropertyChanges|BlobGroup)\s*\{/;
     const problems = [];
     for (const file of stagedQml) {
         const lines = read(file).split("\n");
@@ -142,4 +142,13 @@ test("objects that do not pass Config down name an item that does", () => {
         });
     }
     assert.deepEqual(problems, []);
+});
+
+test("every floating window tells its content which display it is on", () => {
+    // StyledWindow does this for layer surfaces. A plain FloatingWindow has to
+    // do it itself, or everything inside shows the shell palette.
+    const windows = stagedQml.filter(file => /^\s*FloatingWindow\s*\{/m.test(read(file)));
+    assert.ok(windows.length > 0);
+    for (const file of windows)
+        assert.match(read(file), /^\s*contentItem\.Config\.screen:/m, file);
 });

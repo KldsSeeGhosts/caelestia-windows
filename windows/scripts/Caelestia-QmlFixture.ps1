@@ -4,6 +4,14 @@
 . (Join-Path $PSScriptRoot 'Caelestia-Toolchain.ps1')
 Initialize-CaelestiaToolchainModules
 
+function Remove-QmlFixtureTree([string]$Path) {
+    for ($attempt = 0; $attempt -lt 50; $attempt++) {
+        if (-not (Test-Path -LiteralPath $Path)) { return }
+        try { Remove-Item -LiteralPath $Path -Recurse -Force -ErrorAction Stop; return }
+        catch { if ($attempt -lt 49) { Start-Sleep -Milliseconds 100 } }
+    }
+}
+
 # A shared stage is the verified Stage-ShellPrototype output the validation
 # harness stages once per suite. Standalone multi-fixture scripts stage their
 # own once with Enter-QmlSharedStage instead of repeating the full copy, hash
@@ -25,7 +33,7 @@ function Exit-QmlSharedStage($Handle) {
     $tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\') + '\'
     if ($resolved.StartsWith($tempRoot, [StringComparison]::OrdinalIgnoreCase) -and
         (Split-Path -Leaf $resolved) -like 'caelestia-shared-stage-*') {
-        Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-QmlFixtureTree $resolved
     }
 }
 
@@ -270,7 +278,7 @@ function Invoke-QmlFixture {
     $diagnostics = @([regex]::Matches(
         $combined,
         '(?im)^.*(?:' + [regex]::Escape("${Marker}_FAIL") +
-        '|ReferenceError|TypeError|SyntaxError|binding loop|Unable to assign|Cannot assign|Cannot read property|is not a type|is not a function|is not defined|Cannot call method|failed to load component|is not installed|Cannot use same item on different windows).*$'
+        '|ReferenceError|TypeError|SyntaxError|binding loop|Unable to assign|Cannot assign|Cannot read property|is not a type|is not a function|is not defined|Cannot call method|failed to load component|is not installed|Cannot use same item on different windows|Invalid write to global property|exception occurred during delayed function evaluation).*$'
     ) | ForEach-Object { $_.Value })
     if ($Render) {
         # Scene ownership warnings are regressions even when Qt exits cleanly.
@@ -309,7 +317,7 @@ function Invoke-QmlFixture {
                 (Split-Path -Leaf $resolvedRun) -notlike 'caelestia-*') {
                 throw 'Refusing fixture cleanup outside its owned temporary directory.'
             }
-            Remove-Item -LiteralPath $resolvedRun -Recurse -Force -ErrorAction SilentlyContinue
+            Remove-QmlFixtureTree $resolvedRun
         }
     }
 }

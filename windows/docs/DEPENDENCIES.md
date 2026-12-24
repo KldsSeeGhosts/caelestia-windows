@@ -102,7 +102,7 @@ Temporary acceptances expire. A "patched" or "absent" review never suppresses
 an actual Cargo finding. Re-review entries when their component version changes.
 
 Qt has reviewed applicability entries in that same file, based on
-`QT-6.11.3-QUALIFICATION.md` and the linked Qt security advisories. This is a
+`QT-6.12.1-QUALIFICATION.md` and the linked Qt security advisories. This is a
 manual module/API applicability review, not an automated Qt advisory scanner.
 The daily expiry check prompts another review. Check Qt's security advisories
 when servicing Qt and record fixed versions and which shipped APIs apply.
