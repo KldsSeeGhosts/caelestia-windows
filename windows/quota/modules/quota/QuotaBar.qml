@@ -42,7 +42,7 @@ Item {
         radius: height / 2
         color: root.colour
         Behavior on width {
-            enabled: root.ready
+            enabled: root.ready && root.visible
             Anim {}
         }
     }

@@ -77,9 +77,6 @@ Singleton {
 
     property var providers: []
     property string selectedProviderId: ""
-    // "priority" | "all". Kept here, not in the drawer, so the choice outlasts
-    // the drawer closing; nothing is saved to disk.
-    property string usageView: "all"
     property var todayCostUsd: null
     // { today | yesterday | month: { total, rows: [{ provider, cost }] } }
     property var spend: ({})

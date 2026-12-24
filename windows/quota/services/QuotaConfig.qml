@@ -50,7 +50,7 @@ Singleton {
 
     // Upstream defaults, overridable from quota.json.
     property int panelWidth: 384
-    property int panelHeight: 520
+    property int panelHeight: 680
     property int refreshIntervalMs: 60000
     property bool settingPresent: false
     property bool settingEnabled: false

@@ -24,7 +24,7 @@ $stateBefore = @(if (Test-Path -LiteralPath $stateRoot) {
 $result = Invoke-QmlFixture -QtPrefix $QtPrefix -BuildRoot $BuildRoot -Name quota-popovers -ShellFixture -UseQuickshell `
     -FakeDirectories @('windows/tests/fakes/quota-popovers') `
     -Sources @('windows/tests/QuotaPopoverTest.qml') -FixtureFile 'windows/tests/QuotaPopoverTest.qml' `
-    -Marker CAELESTIA_QUOTA_POPOVER -MinimumAssertions 42 -Keep -ShellConfig $ShellConfig `
+    -Marker CAELESTIA_QUOTA_POPOVER -MinimumAssertions 120 -TimeoutMs 40000 -Keep -ShellConfig $ShellConfig `
     -Environment $(if ($ProviderIcons) { @{ CAELESTIA_PROVIDER_ICONS = [IO.Path]::GetFullPath($ProviderIcons) } } else { @{} })
 $stateAfter = @(if (Test-Path -LiteralPath $stateRoot) {
     Get-ChildItem -LiteralPath $stateRoot -Directory | ForEach-Object Name

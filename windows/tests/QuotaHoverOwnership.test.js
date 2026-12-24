@@ -381,13 +381,21 @@ test("the quota drawer has no static Content dependency and supplies initial bin
     assert.deepEqual(values(), { loading: false, hasError: false, error: "", revealed: true });
 });
 
-test("the lazy drawer retains its requested-or-visible lifetime and implicit geometry", () => {
+test("the drawer builds after startup, stays while the panel is on, and keeps its implicit geometry", () => {
     const active = quotaLoader.match(/active: (.+)\n/)[1];
     for (const shouldBeActive of [false, true]) {
         for (const visible of [false, true]) {
-            assert.equal(vm.runInNewContext(active, { root: { shouldBeActive, visible } }), shouldBeActive || visible);
+            for (const warm of [false, true]) {
+                for (const enabled of [false, true]) {
+                    assert.equal(vm.runInNewContext(active, { root: { shouldBeActive, visible, warm }, QuotaConfig: { enabled } }),
+                        shouldBeActive || visible || (warm && enabled));
+                }
+            }
         }
     }
+    // Not during startup, and never for a panel that is off.
+    assert.match(quotaWrapper, /property bool warm: false/);
+    assert.match(quotaWrapper, /running: QuotaConfig\.enabled && !root\.warm\n\s+onTriggered: root\.warm = true/);
     assert.match(quotaWrapper, /offsetScale: shouldBeActive && content\.status === Loader\.Ready \? 0 : 1/);
     assert.match(quotaWrapper, /visible: offsetScale < 1/);
     assert.match(quotaWrapper, /Behavior on offsetScale \{\n        Anim \{\}/);
@@ -395,7 +403,7 @@ test("the lazy drawer retains its requested-or-visible lifetime and implicit geo
     assert.match(quotaLoader, /anchors\.margins: Tokens\.padding\.medium/);
     assert.match(quotaWrapper, /implicitWidth: QuotaConfig\.panelWidth/);
     const height = between(quotaWrapper, "implicitHeight: Math.min(", "\n    opacity:").replace("implicitHeight: ", "");
-    const context = { QuotaConfig: { panelHeight: 520 }, Tokens: { padding: { medium: 12 } }, content: { item: null } };
+    const context = { root: { maxHeight: 520 }, Tokens: { padding: { medium: 12 } }, content: { item: null } };
     assert.equal(vm.runInNewContext(height, context), 24, "unloaded fallback");
     context.content.item = { implicitHeight: 240 };
     assert.equal(vm.runInNewContext(height, context), 264);

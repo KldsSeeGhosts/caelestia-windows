@@ -40,12 +40,12 @@ The response is mapped onto the original drawer model:
 
 | Summary | Drawer |
 | --- | --- |
-| `providers[]` | one section (header and card) per provider, in the original codex-first order |
-| `providers[].accounts[]` | one block of meters per account inside the provider card |
-| `accounts[].windows[]` | quota meters (`usedPercent`, `resetAt` countdown) |
+| `providers[]` | one block per provider, in the original codex-first order |
+| `providers[].accounts[]` | one segment per account in each pooled bar, and one row of meters each when the provider is open |
+| `accounts[].windows[]` | pooled limits and quota meters (`usedPercent`, `resetAt` countdown) |
 | window id with a model scope (`seven-day-opus`, …) | extra meters after the account's main windows |
-| `todayCostUsd` | kept in the service and its cache; the drawer shows each provider's own spend instead |
-| analytics `channel_share[].cost` | the provider card's Today / Yesterday / Last 30 Days value rows |
+| `todayCostUsd` | today's spend in the header |
+| analytics `channel_share[].cost` | the open provider's Today / Yesterday / 30 days tiles |
 | `providers[].status/error`, `accounts[].status/error` | saved, disabled, reconnect and error notices |
 
 `remainingPercent` is used only when `usedPercent` is absent. Windows whose
@@ -173,7 +173,7 @@ endorsed by OpenUsage.
 
 | Source here | Staged as |
 | --- | --- |
-| `modules/quota/{Wrapper,Content,QuotaBar,QuotaBreakdown,QuotaLogo,QuotaMenu,QuotaMeter,QuotaPopover,QuotaPriorityRow,QuotaProviderRow,QuotaResets,QuotaSegments,QuotaToolTip,QuotaValueRow}.qml` | `modules/quota/` |
+| `modules/quota/{Wrapper,Content,QuotaAccountRow,QuotaBar,QuotaBreakdown,QuotaFigures,QuotaLimit,QuotaLogo,QuotaMenu,QuotaMeter,QuotaPoolBar,QuotaPopover,QuotaProvider,QuotaResets,QuotaSpendTile,QuotaToolTip,QuotaValueRow}.qml` | `modules/quota/` |
 | `modules/quota/QuotaLogic.js` | `modules/quota/QuotaLogic.js` |
 | `services/Quota.qml` | `services/Quota.qml` |
 | `services/QuotaConfig.qml` | `services/QuotaConfig.qml` |
@@ -182,54 +182,38 @@ endorsed by OpenUsage.
 | `scripts/cpa_keepalive.py` | `scripts/cpa_keepalive.py` |
 | `assets/README.md` | `assets/provider-icons/README.md` |
 
-The Windows drawer draws in Caelestia's own Material 3 language, the same as
-the dashboard and launcher: colour comes from the wallpaper scheme in dark and
-light, type is the shell's font, and gauges and bars are the shell's
-`CircularProgress` (the dashboard's 270° arc) and gapped progress bars. Its
-Priority rules, countdown and number formats follow the menu bar panel of
+The Windows drawer draws in Caelestia's own Material 3 language: colour comes
+from the wallpaper scheme in dark and light and type is the shell's font. Its
+pooled bars follow the usage page of T3 Code; its countdown and number formats
+follow the menu bar panel of
 [OpenUsage](https://github.com/robinebers/openusage) (MIT, Copyright (c) 2026
-Robin Ebers); no OpenUsage code or assets are included. Top to bottom, inside a
+Robin Ebers). No code or assets of either are included. Top to bottom, inside a
 12 dp margin:
 
-1. a **Priority | Accounts** tab bar like the dashboard's: 48 dp icon and
-   label tabs (persisted internally as `priority` and `all`), the chosen one in
-   primary with a 3 dp indicator that slides on the expressive spatial curve,
-   over a hairline. The choice lasts while the shell runs and starts on
-   **Accounts**;
-2. **Accounts** opens with a fixed 34 dp column header (`Account | Remaining |
-   Resets`) aligned with account rows at both wide and narrow widths (hidden
-   only on empty states and Priority), followed by one vertically
-   scrolling list where every account is visible immediately without an
-   accordion. Each provider has one quiet tonal group (`m3surfaceContainer`,
-   16 dp radius, 7 dp gaps) with a compact ~34 dp header showing the untinted
-   20 dp brand mark directly on the group, the 15 dp semibold provider name
-   (hovering or focusing the heading exposes the best-per-window provider
-   summary), and a small **Spend ›** toggle only when spend or peak data exists
-   (toggling spend never hides accounts). Inside each group, ~50 dp rows
-   separated by inset hairlines pair the 14 dp medium masked account label and
-   12 dp muted plan/age on the left with ~178 dp aligned window meters on the
-   right (each ~21 dp line has a compact window label, 5 dp slim proportional
-   bar, tabular 13 dp remaining percentage and 12 dp reset countdown, reflowing
-   model-scoped labels while preserving column alignment). At narrow widths
-   such as 280 dp, meters move below account identity and plan sits beside the
-   label when room allows. Account notices and **Limit resets** rows stay inline
-   in their account row; toggled spend details show peak hours and Today /
-   Yesterday / 30 days tiles once per provider. Windows are never invented;
-3. **Priority** lists every window at 30% left or less under **Running out**
-   (least left first, no oversized hero), windows with nothing left under
-   **Used up**, and accounts whose usage cannot be read under **Needs
-   attention** (each with a way to Accounts). Every row leads with the untinted
-   provider icon plus provider and account identity, followed by the limit
-   name, remaining figure, reset countdown and a 5 dp severity bar. With
-   nothing low it shows **All clear** with the tightest window. OpenUsage's
-   "burning fast" tier needs a usage pace that CPA does not report, and pins
-   and the share card have no counterpart here;
-4. a 56 dp footer: the status (a ring counting down to the next update, a
-   spinner while it updates, or the error and the age of the saved data; a
-   click refreshes), **Retry** after a key ban, a round **Refresh** button and
-   **More**. Its menu has **Refresh now** (Ctrl+R) and **Keepalive**, a
-   separator, then **Accounts** (Return) and **Settings** (Ctrl+,), which close
-   the drawer and open Nexus > Services, where the quota switch lives.
+1. a header with **Usage** and today's total spend. Hovering or clicking the
+   spend lists Today, Yesterday and 30 days;
+2. one block per provider, separated by hairlines: its untinted mark, its name
+   and how many accounts it has (or a single account's plan), then its limits,
+   two to a row. Each limit pools every account, because CPA routes a request to
+   any of them: the percentage is the mean of what the accounts have left, the
+   bar has one equal segment per account, and the line under it says when
+   capacity comes back and how much (`+37% in 2h 37m`, or `Resets in 2h` for a
+   single account). Hovering a bar lists its accounts. Accounts that are
+   disabled, on cooldown or waiting for a new login stay out of the pool, and
+   the count reads `2 of 3 accounts`; when none is left, their last figures show
+   faintly. A failed read shows its reason under the bars. A model-scoped limit
+   (`Opus · Week`) joins the overview once 30% or less is left. Windows are
+   never invented, and a missing figure is a dash, not zero;
+3. activating a provider opens its accounts underneath, one provider at a time:
+   name, plan and a meter per window including the scoped ones, notices and
+   **Limit resets** in the account's row, then peak hours and Today / Yesterday
+   / 30 days spend for the provider. Closing the drawer returns to the overview;
+4. a 46 dp footer: how old the reading is (or a spinner while it updates, or the
+   error and the age of the saved data; a click refreshes), **Retry** after a
+   key ban, **Refresh** and **More**. Its menu has **Refresh now** (Ctrl+R) and
+   **Keepalive**, a separator, then **Accounts** (Return) and **Settings**
+   (Ctrl+,), which close the drawer and open Nexus > Services, where the quota
+   switch lives.
 
 What is left uses the scheme's primary, turns tertiary at 30% left or less and
 error at 10% or less or when used up.
@@ -242,20 +226,22 @@ countdowns; its **Use** button is a stub until provider integrations land, and
 no reset is ever claimed. A click (or Return on the focused tile or row) opens
 a detail until Escape or another click.
 
-Tab reaches the two tabs, the scrolling content (Up, Down, Page Up, Page Down,
-Home and End scroll it), each provider heading (which exposes the provider's
-best-per-window summary), optional **Spend ›** toggles, **Limit resets** rows
-and open spend tiles, then **Refresh** and **More**. In the
-menu Up and Down move, Return, Enter and Space act, Escape closes it and
-returns to the button, and Tab leaves it. Every meter keeps an accessible name
+Tab reaches the total spend, the scrolling content (Up, Down, Page Up, Page
+Down, Home and End scroll it), each provider heading and what it has open, then
+**Refresh** and **More**. Return, Enter and Space open and close a provider. In
+the menu Up and Down move, Return, Enter and Space act, Escape closes it and
+returns to the button, and Tab leaves it. Every limit keeps an accessible name
 such as "Claude, Weekly, 64 percent left, resets in 4 hours 53 minutes".
-Tooltips stay only where they add information: a truncated label, the other
-reading of a figure, the exact reset time and a provider's notice.
 
-Validate layout at the 384x520 default, the 280 dp minimum width and a short
-280x300 drawer. Include long labels, 0% left, stale, reconnect, disabled,
-unreported and monthly-only accounts. Native DPI, keyboard, pointer and touch
-behavior require installed-shell checks, not a loading smoke.
+The content is built a few seconds after the shell starts and kept while the
+panel is on, so a hover slides the drawer out at once. While it is closed its
+clock and animations stop.
+
+Validate layout at the 384 dp default and the 280 dp minimum width, and on a
+short screen, where the drawer (680 dp at most by default) scrolls. Include long
+labels, 0% left, stale, reconnect, disabled, unreported and monthly-only
+accounts. Native DPI, keyboard, pointer and touch behavior require
+installed-shell checks, not a loading smoke.
 
 The drawer is wired into the shared drawer graph:
 
@@ -305,7 +291,7 @@ saved-record store. The management summary does not contain that data, so the
 following are gone rather than approximated:
 
 - the per-model "tokens by model" table;
-- the today token/request count (the footer shows `todayCostUsd`);
+- the today token/request count (the header shows `todayCostUsd`);
 - account balance, cooldown timestamps, pool/ledger metadata and
   `lastUsedAt`;
 - `windows/quota/scripts/cpa_usage.py`, `read_records.py` and the
