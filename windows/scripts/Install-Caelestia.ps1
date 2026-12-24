@@ -339,6 +339,17 @@ try {
     $ErrorActionPreference = 'Stop'
     if ($deployExit -ne 0) { throw "windeployqt failed with exit code $deployExit" }
     $timings.deployQtSeconds = $phaseClock.Elapsed.TotalSeconds
+    # The bundle only saves startup time, so a developer install without it is
+    # still complete. A release must not lose it silently.
+    $phaseClock.Restart()
+    try {
+        & "$PSScriptRoot\New-CaelestiaQmlBundle.ps1" -ShellRoot "$payload\shell" -QtPrefix $QtPrefix `
+            -Generator "$repoRoot\windows\deps\quickshell\tools\qmlcache-bundle.py"
+    } catch {
+        if ($payloadAssemblyOnly) { throw }
+        Write-Warning "The shell will compile its QML at every start. $($_.Exception.Message)"
+    }
+    $timings.qmlBundleSeconds = $phaseClock.Elapsed.TotalSeconds
     @('[Paths]', 'Prefix=.', 'Plugins=plugins', 'QmlImports=qml') | Set-Content -LiteralPath "$payload\qt.conf" -Encoding ASCII
     # install.json is written last: a staging directory without it is not an install.
     . (Join-Path $PSScriptRoot 'Caelestia-SemVer.ps1')

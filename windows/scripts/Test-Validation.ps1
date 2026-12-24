@@ -56,6 +56,7 @@ $packagingTests = @(
     @{ name = 'Test-NexusUpdate'; shard = 2 }
     @{ name = 'Test-NexusWorker'; shard = 2; outputParameter = '-OutputRoot'; directory = 'nexus-worker' }
     @{ name = 'Test-SourceAssets'; shard = 2; outputParameter = '-OutputDirectory'; directory = 'source-assets' }
+    @{ name = 'Test-QmlBundle'; shard = 2 }
     @{ name = 'Test-SupportBundle'; shard = 2; outputParameter = '-OutputDirectory'; directory = 'support-bundle' }
     @{ name = 'Test-VersionedInstall'; shard = 1 }
     @{ name = 'Test-UninstallTransaction'; shard = 2; outputParameter = '-OutputRoot'; directory = 'uninstall-transactions' }

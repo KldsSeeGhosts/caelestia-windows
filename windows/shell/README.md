@@ -44,6 +44,15 @@ preparing the optional Python scheme runtime during this install; an existing
 prepared runtime is still used, and a later launcher start may provision one.
 Ordinary installation does not launch the shell and requires it to be stopped.
 
+The installer precompiles the staged QML into `shell\.qmlcache\bundle.bin` with
+the deployed Qt's `qmlcachegen`, so the shell does not compile it at every start
+and reload. Release packages carry the same file; users need no Qt tools. Each
+unit is used only while its source file is unchanged, so an edited installed file
+takes effect as before. `shell.qml` always compiles from source because the
+release installer writes the profile path into it. Source runs with
+`Start-ShellPrototype.ps1` have no bundle. Set `QS_DISABLE_QMLCACHE=1` to ignore
+the bundle when investigating a problem.
+
 For an update, do **not** quit first:
 
 ```powershell
