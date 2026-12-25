@@ -38,6 +38,12 @@ Row {
 
     spacing: Math.floor(Tokens.spacing.extraSmall / 2)
 
+    // The menu is parented to the window, so hiding the button does not hide it.
+    onVisibleChanged: {
+        if (!visible)
+            expanded = false;
+    }
+
     StyledRect {
         radius: implicitHeight / 2 * Math.min(1, Tokens.rounding.scale)
         topRightRadius: Tokens.rounding.medium / 2

@@ -153,8 +153,14 @@ Item {
         readonly property real itemWidth: item?.implicitWidth ?? 0
         readonly property real itemHeight: item?.implicitHeight ?? 0
 
-        onItemWidthChanged: widest = Math.max(widest, itemWidth)
-        onItemHeightChanged: tallest = Math.max(tallest, itemHeight)
+        onItemWidthChanged: widest = visible ? Math.max(widest, itemWidth) : itemWidth
+        onItemHeightChanged: tallest = visible ? Math.max(tallest, itemHeight) : itemHeight
+        onVisibleChanged: {
+            if (!visible) {
+                widest = itemWidth;
+                tallest = itemHeight;
+            }
+        }
 
         Layout.fillWidth: true
         Layout.fillHeight: true

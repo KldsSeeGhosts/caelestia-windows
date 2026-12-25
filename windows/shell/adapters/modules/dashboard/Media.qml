@@ -132,7 +132,9 @@ Item {
 
                 anchors.fill: parent
                 asynchronous: true
-                active: opacity > 0
+                // Hidden, it would keep polling the position, and keep an open
+                // player menu, a lyrics draft and keyboard focus.
+                active: opacity > 0 && root.visible
 
                 sourceComponent: RowLayout {
                     spacing: Tokens.spacing.extraLarge

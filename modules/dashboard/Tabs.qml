@@ -90,10 +90,14 @@ Item {
         }
 
         Behavior on x {
+            enabled: root.visible
+
             Anim {}
         }
 
         Behavior on implicitWidth {
+            enabled: root.visible
+
             Anim {}
         }
     }
