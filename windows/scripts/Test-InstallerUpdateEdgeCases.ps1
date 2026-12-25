@@ -113,6 +113,8 @@ exit 0
     $guardInjection = $captureBoundary + "`r`nfunction Assert-CaelestiaInstallerNotElevated { param([object]`$Elevated = `$null, [string]`$TokenUser = '', [string]`$ConsoleSessionUser = '') throw 'SIMULATED-ELEVATED-TOKEN' }"
     $installerCopyText = $installerCopyText.Replace($captureBoundary, $guardInjection)
     Write-Utf8NoBom $installerCopy $installerCopyText
+    # The inert Qt below has no QML compiler. Test-QmlBundle.ps1 covers this step.
+    Write-Utf8NoBom (Join-Path $fixtureScripts 'New-CaelestiaQmlBundle.ps1') 'param($ShellRoot, $QtPrefix, $Generator)'
 
     $assemblyBuild = Join-Path $assemblyFixture 'build'
     $assemblyQt = Join-Path $assemblyFixture 'qt'

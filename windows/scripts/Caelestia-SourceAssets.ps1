@@ -540,6 +540,8 @@ function Get-SourceSupplierComponents([object[]]$Archives, $Toolchain) {
 function Get-SourcePayloadOwner([string]$Path, [hashtable]$Known, [hashtable]$Staged) {
     Assert-SourceRelativePath $Path
     if ($Staged.ContainsKey($Path)) { return $Staged[$Path] }
+    # Generated from the staged QML by New-CaelestiaQmlBundle.ps1.
+    if ($Path -ceq 'payload/shell/.qmlcache/bundle.bin') { return 'shell' }
     if ($Path -like 'payload/shell/*' -and $Path -cne 'payload/shell/sources.json') {
         throw "Unknown payload component (not in candidate staging map): $Path"
     }

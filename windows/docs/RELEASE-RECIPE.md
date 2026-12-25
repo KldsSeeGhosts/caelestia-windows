@@ -131,7 +131,9 @@ Then bind the actual bundle to the prepared sources:
 This invokes the checkout's existing `Install-CaelestiaRelease.ps1 -VerifyOnly`,
 checks source/dependency/Qt identities, all required project and supplier
 notices, and maps every manifest file. Unknown additions and changed Qt supplier
-bytes fail closed. The exact public-reference payload list is an allowlist for
+bytes fail closed. The precompiled QML bundle,
+`payload/shell/.qmlcache/bundle.bin`, is generated from the staged QML that
+ships beside it. The exact public-reference payload list is an allowlist for
 existing supplier deployment, not a wildcard for new DLLs. New production QML
 destinations come from the candidate staging map. The final inventory contains
 the application manifest digest and per-file source ownership. Publish/use that
