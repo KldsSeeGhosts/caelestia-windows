@@ -234,6 +234,7 @@ All user files live under `%LOCALAPPDATA%\caelestia-windows`:
 │   ├── notifs.json                        # Persisted local notification history
 │   └── apps-frequencies.json              # Launcher app launch frequency counts
 ├── cache\
+│   ├── image-thumbnails\                  # Small copies of wallpapers for the pickers, 256 MB at most
 │   └── ...                                # Media artwork thumbnails, weather cache, QML cache
 └── logs\
     └── ...                                # Runtime stdout/stderr logs and diagnostics

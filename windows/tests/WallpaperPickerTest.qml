@@ -94,6 +94,18 @@ ShellRoot {
         root.check(root.item("wallpaperPickerShadow").layer.enabled, "open picker enables its shadow layer");
         root.check(Wallpapers.preview?.screen === primary.name, "All displays previews on the picker host only");
 
+        // Tiles read through the thumbnail cache. Qt scales a provider's
+        // sourceSize for the display itself; scaling it here too would decode
+        // more pixels than the tile shows.
+        const thumbnail = root.input.findChild(picker.grid.itemAtIndex(0), "wallpaperPickerThumbnail");
+        root.check(thumbnail.source.toString().startsWith("image://caelestia-thumbnail/")
+            && !thumbnail.source.toString().includes("wallpaper"), "a tile uses the thumbnail cache and does not name the file");
+        root.check(thumbnail.sourceSize.width === Math.ceil(thumbnail.width)
+            && thumbnail.sourceSize.height === Math.ceil(thumbnail.height),
+            `a tile asks for logical pixels (source ${thumbnail.sourceSize}, item ${thumbnail.width}x${thumbnail.height})`);
+        const cloud = root.input.findChild(picker.grid.itemAtIndex(1), "wallpaperPickerThumbnail");
+        root.check(cloud.source.toString() === "", "a cloud placeholder tile has no source");
+
         const search = picker.searchBar;
         const index = picker.currentIndex;
         search.cursorPosition = 3;

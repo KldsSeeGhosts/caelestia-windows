@@ -1,6 +1,6 @@
 import QtQuick
-import Quickshell
 import Caelestia.Config
+import Caelestia.Images
 import qs.components
 import qs.services
 import qs.utils
@@ -68,13 +68,12 @@ Item {
             // Paths.absolutePath percent-encodes each segment, so '#' and '%'
             // in a wallpaper name cannot truncate the file URL. A cloud
             // placeholder shows no thumbnail, so browsing never downloads it.
-            source: Paths.absolutePath(Logic.thumbnailPath(root.modelData))
+            // ImageThumbnails checks that again, and keeps a scaled copy on disk.
+            source: ImageThumbnails.url(Paths.absolutePath(Logic.thumbnailPath(root.modelData)), Paths.cache)
             asynchronous: true
             cache: true
-            sourceSize: {
-                const dpr = (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1;
-                return Qt.size(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)));
-            }
+            // Qt multiplies this by the display scale for an image provider.
+            sourceSize: Qt.size(Math.max(1, Math.ceil(width)), Math.max(1, Math.ceil(height)))
             fillMode: Image.PreserveAspectCrop
             opacity: status === Image.Ready ? 1 : 0
 

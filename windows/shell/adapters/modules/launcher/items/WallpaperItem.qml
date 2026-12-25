@@ -1,6 +1,6 @@
 import QtQuick
-import Quickshell
 import Caelestia.Config
+import Caelestia.Images
 import qs.components
 import qs.services
 import qs.utils
@@ -57,14 +57,13 @@ Item {
             // in a wallpaper name cannot truncate or corrupt the file URL.
             // A cloud placeholder is listed, but decoding it would fetch its
             // content; leave the generic tile until the user opens it.
+            // ImageThumbnails checks that again, and keeps a scaled copy on disk.
             source: root.modelData.onDisk === false ? ""
                 : root.modelData.engine && !root.modelData.preview ? ""
-                : Paths.absolutePath(root.modelData.preview || root.modelData.path)
+                : ImageThumbnails.url(Paths.absolutePath(root.modelData.preview || root.modelData.path), Paths.cache)
             asynchronous: true
-            sourceSize: {
-                const dpr = (QsWindow.window as QsWindow)?.devicePixelRatio ?? 1;
-                return Qt.size(width * dpr, height * dpr);
-            }
+            // Qt multiplies this by the display scale for an image provider.
+            sourceSize: Qt.size(Math.ceil(width), Math.ceil(height))
             fillMode: Image.PreserveAspectCrop
         }
     }
