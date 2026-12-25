@@ -33,6 +33,16 @@ CustomMouseArea {
             screenState.dashboardDate = new Date(nonAnimCurrYear, nonAnimCurrMonth + 1, 1);
     }
 
+    // The day row and month grid take their height from the days' actual height,
+    // which stays 0 when the days arrive after them, as in an asynchronous load.
+    // Measure what the days ask for instead.
+    function tallest(items: var): real {
+        let height = 0;
+        for (const item of items)
+            height = Math.max(height, item.implicitHeight);
+        return height;
+    }
+
     anchors.left: parent.left
     anchors.right: parent.right
     implicitHeight: inner.implicitHeight + inner.anchors.margins * 2
@@ -161,11 +171,14 @@ CustomMouseArea {
             id: daysRow
 
             Layout.fillWidth: true
+            implicitHeight: root.tallest(contentItem.children) + topPadding + bottomPadding
             locale: grid.locale
 
             delegate: StyledText {
                 required property var model
 
+                width: (daysRow.availableWidth - daysRow.spacing * 6) / 7
+                height: implicitHeight
                 horizontalAlignment: Text.AlignHCenter
                 text: model.shortName
                 font: Tokens.font.body.builders.small.weight(Font.Medium).build()
@@ -175,7 +188,7 @@ CustomMouseArea {
 
         Item {
             Layout.fillWidth: true
-            implicitHeight: grid.implicitHeight
+            implicitHeight: root.tallest(grid.contentItem.children) * 6 + grid.spacing * 5 + grid.topPadding + grid.bottomPadding
 
             opacity: root.animOpacity
             transform: Translate {
@@ -198,6 +211,8 @@ CustomMouseArea {
 
                     required property var model
 
+                    width: (grid.availableWidth - grid.spacing * 6) / 7
+                    height: implicitHeight
                     implicitWidth: implicitHeight
                     implicitHeight: text.implicitHeight + Tokens.padding.small
 

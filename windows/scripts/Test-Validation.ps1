@@ -452,7 +452,7 @@ try {
             @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'Test-*Service.ps1' -File | Sort-Object Name | ForEach-Object BaseName)
         } else {
             @('Test-AccessibilityLauncher', 'Test-AccessibilityNotifications',
-              'Test-AppInfoActions', 'Test-CaptureBackendApi', 'Test-CapturePicker', 'Test-CaptureThumbnail', 'Test-CaptureRecording', 'Test-DashboardMedia', 'Test-DragPreview', 'Test-DrawerFocusWindow', 'Test-FileManager', 'Test-HotplugTeardown', 'Test-IdleInhibitStatus', 'Test-IdleWork', 'Test-LauncherHoverClose', 'Test-LockSurface', 'Test-LauncherModelGeneration',
+              'Test-AppInfoActions', 'Test-CaptureBackendApi', 'Test-CapturePicker', 'Test-CaptureThumbnail', 'Test-CaptureRecording', 'Test-DashboardMedia', 'Test-DashboardWarm', 'Test-DragPreview', 'Test-DrawerFocusWindow', 'Test-FileManager', 'Test-HotplugTeardown', 'Test-IdleInhibitStatus', 'Test-IdleWork', 'Test-LauncherHoverClose', 'Test-LockSurface', 'Test-LauncherModelGeneration',
               'Test-MediaKeysWiring', 'Test-NexusWindow', 'Test-NotificationBannerNote', 'Test-PerMonitorFullscreen', 'Test-PinnedPopoutFocus', 'Test-QuotaPopovers', 'Test-ShellReadiness',
               'Test-QuotaProviderKeyboard', 'Test-SessionSwitchBack', 'Test-TilingLayoutControls', 'Test-TilingRules', 'Test-TilingShortcutPreset', 'Test-ToasterIpc', 'Test-WallpaperColours',
               'Test-WallpaperDefaults', 'Test-WallpaperFolder', 'Test-WallpaperHandback',

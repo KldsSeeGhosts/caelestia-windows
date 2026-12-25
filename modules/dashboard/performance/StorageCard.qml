@@ -48,6 +48,8 @@ StyledRect {
                 sweepAngle: 270
 
                 Behavior on clampedVal {
+                    enabled: root.visible
+
                     Anim {}
                 }
 

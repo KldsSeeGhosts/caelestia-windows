@@ -29,6 +29,13 @@ Item {
     readonly property bool hasPicture: custom.ready || pfp.ready
     property bool customExists: false
     property int customPictureRequest: 0
+    // Titles can change many times a second, so follow them only while visible.
+    property string windowTitle
+    readonly property var liveWindowTitle: visible ? Hypr.activeToplevel?.title || Tr.tr("Desktop") : undefined
+    onLiveWindowTitleChanged: {
+        if (liveWindowTitle !== undefined)
+            windowTitle = liveWindowTitle;
+    }
 
     function reloadCustomPicture(): void {
         // The listing runs off the GUI thread, so point the image at the file
@@ -324,7 +331,7 @@ Item {
 
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.verticalCenterOffset: Math.round(fontInfo.pointSize * 0.1)
-                text: Hypr.activeToplevel?.title || Tr.tr("Desktop")
+                text: root.windowTitle
                 color: Colours.paletteFor(Config.screen).m3onSecondaryContainer
                 font: Tokens.font.body.builders.small.vaxis("slnt", -4).build()
                 width: Math.min(implicitWidth, Tokens.sizes.dashboard.userWidth - wmContainer.x - Tokens.padding.medium * 2 - wmIcon.implicitWidth - wmLabel.spacing - Tokens.padding.extraLarge)

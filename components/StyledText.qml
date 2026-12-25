@@ -19,7 +19,7 @@ Text {
     }
 
     Behavior on text {
-        enabled: root.animate
+        enabled: root.animate && root.visible
 
         SequentialAnimation {
             Anim {

@@ -14,9 +14,26 @@ import qs.utils
 Item {
     id: root
 
-    property real playerProgress: {
+    // Follows the player only while visible. The first value after opening is
+    // set at once; later ones animate.
+    property real playerProgress
+    property bool progressShown
+    readonly property var liveProgress: {
+        if (!visible)
+            return undefined;
         const active = Players.active;
         return active?.length ? (active.position % active.length) / active.length : 0;
+    }
+
+    onLiveProgressChanged: {
+        if (liveProgress === undefined)
+            return;
+        playerProgress = liveProgress;
+        progressShown = true;
+    }
+    onVisibleChanged: {
+        if (!visible)
+            progressShown = false;
     }
 
     readonly property real arcCoverGap: Tokens.spacing.extraSmall
@@ -26,13 +43,15 @@ Item {
     implicitWidth: Tokens.sizes.dashboard.mediaWidth
 
     Behavior on playerProgress {
+        enabled: root.progressShown
+
         Anim {
             type: Anim.StandardLarge
         }
     }
 
     Timer {
-        running: Players.active?.isPlaying ?? false
+        running: root.visible && (Players.active?.isPlaying ?? false)
         interval: GlobalConfig.dashboard.mediaUpdateInterval
         triggeredOnStart: true
         repeat: true
@@ -40,7 +59,7 @@ Item {
     }
 
     ServiceRef {
-        service: Audio.beatTracker
+        service: root.visible ? Audio.beatTracker : null
     }
 
     CircularProgress {
@@ -181,8 +200,8 @@ Item {
         anchors.bottomMargin: Tokens.padding.large
         anchors.margins: Tokens.padding.extraLargeIncreased
 
-        playing: Players.active?.isPlaying ?? false
-        speed: Audio.beatTracker.bpm / Config.general.mediaGifSpeedAdjustment
+        playing: root.visible && (Players.active?.isPlaying ?? false)
+        speed: root.visible ? Audio.beatTracker.bpm / Config.general.mediaGifSpeedAdjustment : 1
         source: Paths.absolutePath(Config.paths.mediaGif)
         asynchronous: true
         fillMode: AnimatedImage.PreserveAspectFit

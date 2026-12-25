@@ -14,6 +14,9 @@ Item {
 
     required property ScreenState screenState
     required property FileDialog facePicker
+    // Set once an asynchronous load is complete. TabBar orders its tabs by
+    // creation, so they must not be created out of order during the load.
+    property bool built
 
     readonly property var dashboardTabs: {
         const allTabs = [
@@ -62,7 +65,7 @@ Item {
 
         nonAnimWidth: root.nonAnimWidth - anchors.margins * 2
         screenState: root.screenState
-        tabs: root.dashboardTabs
+        tabs: root.built ? root.dashboardTabs : []
     }
 
     ClipRect {
@@ -83,6 +86,7 @@ Item {
             readonly property int currentIndex: Math.min(root.screenState.dashboardTab, repeater.count - 1)
             readonly property Item currentItem: {
                 CUtils.dependency(repeater.count); // Trigger update on count change
+                CUtils.dependency(repeater.added); // Loaded asynchronously, items arrive after the count
                 return repeater.itemAt(currentIndex);
             }
 
@@ -96,6 +100,18 @@ Item {
             contentX: currentItem?.x ?? 0
             contentWidth: row.implicitWidth
             contentHeight: row.implicitHeight
+
+            // A pane loading or unloading changes the content width, and Flickable
+            // then clamps contentX past its binding.
+            function realign(): void {
+                if (!moving && currentItem && contentX !== currentItem.x)
+                    contentX = Qt.binding(() => currentItem?.x ?? 0);
+            }
+
+            onContentWidthChanged: {
+                if (!root.visible)
+                    Qt.callLater(realign);
+            }
 
             onContentXChanged: {
                 if (!moving || !currentItem)
@@ -127,6 +143,10 @@ Item {
                 Repeater {
                     id: repeater
 
+                    property int added
+
+                    onItemAdded: added++
+
                     model: ScriptModel {
                         values: root.dashboardTabs
                     }
@@ -144,11 +164,16 @@ Item {
 
                         Layout.alignment: Qt.AlignTop
 
+                        active: false
                         sourceComponent: modelData.component
 
                         Component.onCompleted: active = Qt.binding(() => {
                             if (index === view.currentIndex)
                                 return true;
+                            // Neighbours only show during a swipe or a tab change. Hidden or not
+                            // laid out yet, they can overlap the view and would load for nothing.
+                            if (!root.visible || view.contentX === (view.currentItem?.x ?? 0))
+                                return false;
                             const vx = Math.floor(view.visibleArea.xPosition * view.contentWidth);
                             const vex = Math.floor(vx + view.visibleArea.widthRatio * view.contentWidth);
                             return (vx >= x && vx <= x + implicitWidth) || (vex >= x && vex <= x + implicitWidth);
@@ -187,16 +212,23 @@ Item {
             }
 
             Behavior on contentX {
+                enabled: root.visible
+
                 Anim {}
             }
         }
     }
 
+    // Size changes while hidden must not play out on the next open.
     Behavior on implicitWidth {
+        enabled: root.visible
+
         Anim {}
     }
 
     Behavior on implicitHeight {
+        enabled: root.visible
+
         Anim {}
     }
 }

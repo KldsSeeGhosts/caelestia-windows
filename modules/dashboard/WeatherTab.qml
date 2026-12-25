@@ -13,7 +13,14 @@ Item {
 
     implicitWidth: layout.implicitWidth > 800 ? layout.implicitWidth : 840
     implicitHeight: layout.implicitHeight
-    Component.onCompleted: Weather.reload()
+    Component.onCompleted: {
+        if (visible)
+            Weather.reload();
+    }
+    onVisibleChanged: {
+        if (visible)
+            Weather.reload();
+    }
 
     ColumnLayout {
         id: layout
