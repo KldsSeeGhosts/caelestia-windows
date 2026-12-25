@@ -50,7 +50,8 @@ MouseArea {
     readonly property var editRegion: !editsHere ? ({ x: 0, y: 0, width: 0, height: 0 })
         : owner.editPath ? Logic.editRegion(owner.editInfo, geometry) : owner.editPlan.logical
 
-    // Topmost first, in this screen's own coordinates. Fixed at open.
+    // Topmost first, in this screen's own coordinates. The app windows are fixed at
+    // open; the shell's open panels go in front once the frame is in.
     property var windows: []
 
     // Displayed selection. Animated unless the user is dragging.
@@ -290,6 +291,8 @@ MouseArea {
         target: root.owner
 
         function onAllReadyChanged(): void {
+            if (root.owner.allReady)
+                root.windows = Logic.panelWindows(root.owner.panelTargets[root.screen.name], root.geometry).concat(root.windows);
             if (root.owner.allReady && root.containsMouse && !root.down)
                 root.hover(root.mouseX, root.mouseY);
         }

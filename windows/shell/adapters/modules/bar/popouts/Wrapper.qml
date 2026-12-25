@@ -6,6 +6,7 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 import Caelestia.Config
 import qs.components
+import qs.services
 import qs.modules.bar.popouts
 import qs.modules.nexus
 import qs.modules.windowinfo as WindowInfoModule
@@ -152,7 +153,10 @@ Item {
     HyprlandFocusGrab {
         active: root.pinned
         windows: root.focusWindow ? [root.focusWindow] : []
-        onCleared: root.close()
+        onCleared: {
+            if (!CaptureUi.holdPanels(() => root.close()))
+                root.close();
+        }
     }
 
     PopoutState {

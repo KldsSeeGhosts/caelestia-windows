@@ -74,6 +74,7 @@ ShellRoot {
     property QtObject fakePicker: QtObject {
         property bool interactionEnabled: true
         property bool opened: false
+        property bool freezing: false
         function open(recording, sound): void {
             root.captureOpens.push({ recording: recording, sound: sound });
         }
@@ -356,6 +357,20 @@ ShellRoot {
             shortcuts.sidebarShortcut.pressed();
             check(!stateA.sidebar && !contentA.focusGrabWanted && !contentA.focusGrab.active,
                 "sidebar closes cleanly after fullscreen exit");
+
+            // The screenshot picker takes the focus before its frame is in.
+            stateA.quota = true;
+            popoutsA.currentName = "activewindow";
+            popoutsA.hasCurrent = true;
+            popoutsA.pinned = true;
+            fakePicker.freezing = true;
+            contentA.focusGrab.cleared();
+            check(stateA.quota && popoutsA.hasCurrent, "drawers stay open while the screenshot freezes");
+            fakePicker.freezing = false;
+            check(!stateA.quota && !popoutsA.hasCurrent, "drawers close once the screenshot has its frames");
+            stateA.quota = true;
+            contentA.focusGrab.cleared();
+            check(!stateA.quota, "losing the focus otherwise still closes them at once");
 
             // 5a. Opt-in showOverFullscreen honors ordinary drawers during fullscreen.
             setMonitorAFullscreen(0, true);

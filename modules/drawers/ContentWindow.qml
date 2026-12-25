@@ -415,15 +415,21 @@ StyledWindow {
         // remains WindowDoesNotAcceptFocus and WS_EX_NOACTIVATE.
         windows: drawerFocusWindow.acceptsInput ? [drawerFocusWindow] : [root]
         onCleared: {
-            root.screenState.launcher = false;
-            root.screenState.session = false;
-            root.screenState.sidebar = false;
-            root.screenState.dashboard = false;
-            // Windows: close the ported quota drawer with the other drawers.
-            root.screenState.quota = false;
-            panels.popouts.hasCurrent = false;
-            bar.closeTray();
+            // Windows: the screenshot picker takes the focus before its frame is in.
+            if (!CaptureUi.holdPanels(() => root.closeGrabbedDrawers()))
+                root.closeGrabbedDrawers();
         }
+    }
+
+    function closeGrabbedDrawers(): void {
+        screenState.launcher = false;
+        screenState.session = false;
+        screenState.sidebar = false;
+        screenState.dashboard = false;
+        // Windows: close the ported quota drawer with the other drawers.
+        screenState.quota = false;
+        panels.popouts.hasCurrent = false;
+        bar.closeTray();
     }
 
     // Windows: keep hidden ordinary drawers closed while this monitor is

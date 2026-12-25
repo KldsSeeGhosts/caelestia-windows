@@ -34,6 +34,15 @@ const QRegularExpression& captureTempName() {
     return name;
 }
 
+// Copy waits for this file, and Qt's default PNG level spends about 0.6 s on a
+// 4K frame. This one takes a third of that for a somewhat larger file. Other
+// formats keep their own default, where the number means picture quality.
+constexpr int FAST_PNG_QUALITY = 85;
+
+int writeQuality(const QString& file) {
+    return file.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive) ? FAST_PNG_QUALITY : -1;
+}
+
 QRect cropBounds(const QImage& image, const QRect& scaledRect) {
     // Never pad with transparency when fractional scaling rounds the crop a
     // pixel past the grabbed buffer.
@@ -189,7 +198,7 @@ void CUtils::saveItemImpl(QQuickItem* target, const QUrl& path, const QRect& rec
                 // Hold the reservation alive through the write even if the
                 // completion callback is canceled when the engine goes away.
                 const auto parent = QFileInfo(file).absolutePath();
-                return QDir().mkpath(parent) && img.save(file);
+                return QDir().mkpath(parent) && img.save(file, nullptr, writeQuality(file));
             };
             if (!onPreview.isCallable() || previewBounds.isEmpty() || !this->capturePreviews) {
                 QtConcurrent::run([image = grabResult->image(), scaledRect, write] {

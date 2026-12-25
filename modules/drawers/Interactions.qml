@@ -4,6 +4,7 @@ import Quickshell
 import Caelestia.Config
 import qs.components
 import qs.components.controls
+import qs.services
 import qs.modules.bar as Bar
 import qs.modules.bar.popouts as BarPopouts
 
@@ -82,6 +83,14 @@ CustomMouseArea {
 
     function closeOnPointerLeave(): void {
         if (focusWindowHovered)
+            return;
+
+        // Windows: the screenshot picker took the pointer and has no frame yet.
+        // Decide again once it does.
+        if (CaptureUi.holdPanels(() => {
+            if (!root.containsMouse)
+                root.closeOnPointerLeave();
+        }))
             return;
 
         // Only hide if not activated by shortcut
@@ -164,7 +173,8 @@ CustomMouseArea {
     onPositionChanged: event => {
         launcherResizeGuard = false;
 
-        if (popouts.isDetached)
+        // Windows: a last move on the way into the screenshot picker.
+        if (popouts.isDetached || CaptureUi.freezing)
             return;
 
         const x = event.x;

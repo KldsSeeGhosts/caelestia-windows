@@ -279,3 +279,13 @@ test("IPC function names keep their upstream meaning", () => {
     assert.deepEqual(plain(logic.pickerOptions("openFreezeClip")), { freeze: true });
     assert.equal(logic.pickerOptions("nope"), null);
 });
+
+test("open panels are targets, clipped to their screen", () => {
+    const screen = { x: 1920, y: 0, width: 1000, height: 800 };
+    const out = plain(logic.panelWindows([
+        { id: "panel:quota", title: "quota", rect: { x: 900, y: 100, width: 300, height: 200 } },
+        { id: "panel:osd", title: "osd", rect: { x: 1000, y: 0, width: 50, height: 50 } }
+    ], screen));
+    assert.deepEqual(out, [{ id: "panel:quota", title: "quota", rect: { x: 900, y: 100, width: 100, height: 200 } }]);
+    assert.deepEqual(plain(logic.panelWindows(undefined, screen)), []);
+});
