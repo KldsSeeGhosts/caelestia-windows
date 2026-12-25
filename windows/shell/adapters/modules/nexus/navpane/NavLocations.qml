@@ -26,13 +26,21 @@ VerticalFadeFlickable {
     property int selectedIndex
     readonly property bool searching: root.query.trim().length > 0
     readonly property var entries: SearchLogic.buildEntries(PageRegistry.pages, SearchIndex.rows, Tr)
+    // Follows entries, so a language or registry change replaces the index.
+    readonly property var searchIndex: SearchLogic.createIndex(root.entries)
     readonly property var results: {
         if (!root.searching)
             return root.entries.filter(entry => entry.kind === "page" && entry.path.length === 0 && !entry.breadcrumb);
-        return SearchLogic.group(SearchLogic.search(root.entries, root.query));
+        return SearchLogic.group(SearchLogic.search(root.searchIndex, root.query));
     }
 
     onQueryChanged: selectedIndex = 0
+    // Prepare when the search field takes focus, before the first key. Opening
+    // Nexus without searching never pays for it.
+    onKeyboardActiveChanged: {
+        if (keyboardActive)
+            SearchLogic.prepareIndex(root.searchIndex);
+    }
 
     function openResult(result): void {
         if (!result)
