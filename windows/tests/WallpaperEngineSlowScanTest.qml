@@ -89,6 +89,11 @@ QtObject {
         scan.stdout.read(snapshot);
         check(watchdog.interval === 160000, "a status scan reset the full scan limit");
 
+        // Neither does a full scan that failed early on a partly written config.
+        startFullScan(160000);
+        scan.stdout.read(JSON.stringify({ok: true, running: true, discoveryError: "partial config"}));
+        check(watchdog.interval === 160000, "a failed scan reset the full scan limit");
+
         startFullScan(160000);
         scan.stdout.read(snapshot);
         check(watchdog.interval === 10000, "a quick full scan did not restore the normal limit");

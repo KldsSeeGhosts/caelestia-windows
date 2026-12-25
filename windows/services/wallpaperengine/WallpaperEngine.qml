@@ -328,7 +328,7 @@ Singleton {
         scanPending = false;
         scanInFlight = false;
         scanWatchdog.stop();
-        if (!scan.statusOnly && Date.now() - scanStartedAt < scanTimeout)
+        if (!scan.statusOnly && !data.discoveryError && Date.now() - scanStartedAt < scanTimeout)
             scanTimeouts = 0;
         if (activeScan) {
             activeScan = false;

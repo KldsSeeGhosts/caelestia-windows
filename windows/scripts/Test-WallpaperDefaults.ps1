@@ -77,7 +77,7 @@ $fixtures = @(
     [ordered]@{ name = 'wallpaper-engine-malformed-scan'; source = 'windows/tests/WallpaperEngineMalformedScanTest.qml'
         marker = 'CAELESTIA_WALLPAPER_ENGINE_MALFORMED'; minimum = 11 },
     [ordered]@{ name = 'wallpaper-engine-slow-scan'; source = 'windows/tests/WallpaperEngineSlowScanTest.qml'
-        marker = 'CAELESTIA_WALLPAPER_ENGINE_SLOW_SCAN'; minimum = 27 },
+        marker = 'CAELESTIA_WALLPAPER_ENGINE_SLOW_SCAN'; minimum = 30 },
     # One scenario, two profiles: the released behaviour for an existing
     # profile and the fresh-profile policy are asserted from the same code.
     [ordered]@{ name = 'wallpaper-engine-handback-existing'; source = 'windows/tests/WallpaperEngineHandbackExistingTest.qml'
