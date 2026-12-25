@@ -414,7 +414,7 @@ pub fn start(hwnd: HWND) -> Result<()> {
         let handle = CreateNamedPipeW(
             &HSTRING::from(name),
             PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE,
-            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_NOWAIT | PIPE_REJECT_REMOTE_CLIENTS,
+            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
             1,
             LIMIT as u32,
             LIMIT as u32,
@@ -436,14 +436,14 @@ pub fn start(hwnd: HWND) -> Result<()> {
             let _handle = Handle(handle);
             loop {
                 unsafe {
-                    let connected = ConnectNamedPipe(handle, None);
-                    if connected.is_err() && GetLastError() == ERROR_NO_DATA {
-                        // A client opened and closed between polls. Reset the instance or it stays busy.
-                        let _ = DisconnectNamedPipe(handle);
-                        continue;
-                    }
-                    if connected.is_err() && GetLastError() != ERROR_PIPE_CONNECTED {
-                        std::thread::sleep(Duration::from_millis(10));
+                    #[cfg(test)]
+                    ACCEPTS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                    if let Err(e) = accept(handle) {
+                        // A client that already left keeps the instance busy until it is reset.
+                        let reset = DisconnectNamedPipe(handle);
+                        if reset.is_err() || e.code() != ERROR_NO_DATA.to_hresult() {
+                            std::thread::sleep(Duration::from_millis(10));
+                        }
                         continue;
                     }
                     let result = serve(handle, &send, HWND(hwnd as *mut _));
@@ -458,6 +458,22 @@ pub fn start(hwnd: HWND) -> Result<()> {
         })
         .map_err(|e| Error::new(E_FAIL, e.to_string()))?;
     Ok(())
+}
+
+#[cfg(test)]
+static ACCEPTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Blocks until a client connects, so an idle host never wakes. The pipe is
+/// non-blocking only while serving, where a client must not outlast a deadline.
+unsafe fn accept(pipe: HANDLE) -> Result<()> {
+    unsafe {
+        SetNamedPipeHandleState(pipe, Some(&(PIPE_READMODE_BYTE | PIPE_WAIT)), None, None)?;
+        match ConnectNamedPipe(pipe, None) {
+            Err(e) if e.code() != ERROR_PIPE_CONNECTED.to_hresult() => return Err(e),
+            _ => {}
+        }
+        SetNamedPipeHandleState(pipe, Some(&(PIPE_READMODE_BYTE | PIPE_NOWAIT)), None, None)
+    }
 }
 
 unsafe fn serve(pipe: HANDLE, send: &mpsc::Sender<Envelope>, hwnd: HWND) -> std::result::Result<(), String> {
@@ -761,6 +777,29 @@ mod tests {
                     assert_eq!(bad["ok"], false);
                     assert_eq!(bad["error"], "Unsupported protocol version");
                     assert_eq!(client(&Command::Status)?["ok"], true);
+
+                    // Clients that leave early must not wedge the pipe.
+                    let name = identity().map_err(|e| e.to_string())?.0;
+                    for request in [&b""[..], b"{\"version\":1", b"not json\n"] {
+                        for _ in 0..5 {
+                            let deadline = Instant::now() + Duration::from_secs(2);
+                            let mut pipe = loop {
+                                match std::fs::OpenOptions::new().read(true).write(true).open(&name) {
+                                    Ok(pipe) => break pipe,
+                                    Err(e) if Instant::now() > deadline => return Err(e.to_string()),
+                                    Err(_) => std::thread::sleep(Duration::from_millis(1)),
+                                }
+                            };
+                            let _ = pipe.write_all(request);
+                        }
+                        assert_eq!(client(&Command::Status)?["ok"], true);
+                    }
+
+                    // An idle server waits in one accept instead of polling for clients.
+                    std::thread::sleep(Duration::from_millis(200));
+                    let accepts = ACCEPTS.load(std::sync::atomic::Ordering::SeqCst);
+                    std::thread::sleep(Duration::from_millis(500));
+                    assert_eq!(ACCEPTS.load(std::sync::atomic::Ordering::SeqCst), accepts);
                     Ok(())
                 })();
                 let _ = PostMessageW(Some(HWND(address as *mut _)), WM_APP + 61, WPARAM(0), LPARAM(0));
