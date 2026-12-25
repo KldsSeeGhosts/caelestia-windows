@@ -3,6 +3,7 @@ import QtTest
 import Quickshell
 import Quickshell.Services.Mpris
 import Caelestia.Config
+import Caelestia.I18n
 import qs.components
 import qs.modules.drawers
 import qs.services
@@ -24,6 +25,7 @@ ShellRoot {
     property var idle: ({})
     property var widths: []
     property bool openOnLoad: false
+    property bool openedWhileLoading: false
     // Longer closed windows for measurements; the suite uses the default.
     readonly property int closedMs: Number(Quickshell.env("CAELESTIA_DASHBOARD_WARM_CLOSED_MS") || 2500)
     readonly property var panel: content.interactionWrapper.panels.dashboard
@@ -49,6 +51,8 @@ ShellRoot {
     }
 
     Connections {
+        id: contentLoader
+
         target: Array.from(root.panel.children).find(child => child.asynchronous === true)
 
         function onStatusChanged(): void {
@@ -137,6 +141,11 @@ ShellRoot {
         return all(panel, o => o.objectName === "combinedDashboardContent")[0] ?? null;
     }
 
+    // The loader hands out its item before an asynchronous load is complete.
+    function built(old): bool {
+        return contentLoader.target.status === Loader.Ready && dashboard() !== null && dashboard() !== old;
+    }
+
     function typed(item, name): var {
         return all(item, o => String(o).startsWith(name));
     }
@@ -153,7 +162,7 @@ ShellRoot {
             label + ": the wrong tab is marked");
         if (content.screenState.dashboardTab === 0) {
             const marker = all(live, o => o.todayItem !== undefined)[0];
-            check(marker?.today?.model.today === true && marker.x > 0 && marker.y > 0, label + ": today is not marked");
+            check(marker?.todayItem?.isToday === true && marker.today === marker.todayItem && marker.x > 0 && marker.y > 0, label + ": today is not marked");
         }
     }
 
@@ -172,6 +181,10 @@ ShellRoot {
 
     function open(): void {
         widths = [];
+        finishOpening();
+    }
+
+    function finishOpening(): void {
         content.screenState.dashboard = true;
         waitFor(() => panel.offsetScale <= 0.001, "the dashboard did not open");
         input.wait(300);
@@ -179,6 +192,7 @@ ShellRoot {
 
     function openNow(): void {
         openOnLoad = false;
+        openedWhileLoading = contentLoader.target.status === Loader.Loading;
         content.screenState.dashboard = true;
     }
 
@@ -236,7 +250,7 @@ ShellRoot {
             // Warm-up: built without being opened, asking for nothing.
             const closedWidth = panel.width;
             check(dashboard() === null, "the dashboard was built during startup");
-            waitFor(() => dashboard() !== null, "the dashboard was not built after startup", 600);
+            waitFor(() => built(null), "the dashboard was not built after startup", 600);
             const first = dashboard();
             check(!panel.visible && panel.height === 0 && panel.width === closedWidth, "loading changed the closed panel");
             check(Weather.reloads === 0, "the warm-up refreshed the weather");
@@ -276,10 +290,16 @@ ShellRoot {
             check(loadedTabs() === 2 && !aligned(), "a tab change does not slide");
             waitFor(() => aligned() && loadedTabs() === 1, "a tab change did not settle");
             const flick = view();
+            // The slide overshoots, so being on the tab once does not mean it ended.
+            for (let same = 0, last = NaN; same < 10; last = flick.contentX) {
+                input.wait(20);
+                same = flick.contentX === last ? same + 1 : 0;
+            }
             input.mousePress(flick, flick.width - 40, 30);
             for (let x = 60; x <= 260; x += 20)
                 input.mouseMove(flick, flick.width - x, 30, 10, Qt.LeftButton);
             check(loadedTabs() === 2 && !aligned(), "a swipe does not show the next tab");
+            check(flick.contentX - flick.currentItem.x > 150, `a 200 px swipe moved the view ${flick.contentX - flick.currentItem.x} px`);
             input.mouseRelease(flick, flick.width - 260, 30);
             waitFor(() => aligned() && loadedTabs() === 1, "a swipe did not settle");
             check(content.screenState.dashboardTab === 3, "a swipe did not change the tab");
@@ -352,10 +372,56 @@ ShellRoot {
             content.screenState.dashboardTab = 2;
             const before = dashboard();
             Time.date = new Date(Time.date.getTime() + 86400000);
-            waitFor(() => dashboard() !== null && dashboard() !== before, "a new day did not rebuild the dashboard", 600);
+            waitFor(() => built(before), "a new day did not rebuild the dashboard", 600);
             input.wait(100);
             check(content.screenState.dashboardTab === 2, "rebuilding changed the tab");
             checkBuilt("new day");
+            // The same day of the month in another year is a new day too. The clock is
+            // stopped so that a real minute cannot undo these dates.
+            Time.enabled = false;
+            const real = new Date();
+            const stale = dashboard();
+            Time.date = new Date(Time.date.getFullYear() + 4, Time.date.getMonth(), Time.date.getDate());
+            waitFor(() => built(stale), "the same day of another year did not rebuild the dashboard", 600);
+            Time.date = real;
+            content.screenState.dashboardTab = 0;
+
+            // A new day while the dates are on screen.
+            const next = new Date(real.getFullYear(), real.getMonth(), real.getDate() + (real.getDate() > 1 ? -1 : 1));
+            open();
+            const onScreen = dashboard();
+            const marker = all(onScreen, o => o.todayItem !== undefined)[0];
+            check(marker.todayItem?.model.day === real.getDate(), "the calendar does not mark today");
+            Time.date = next;
+            input.wait(50);
+            check(marker.todayItem?.model.day === next.getDate() && marker.today === marker.todayItem, "the open calendar kept yesterday marked");
+            const shows = (date, format) => all(dashboard(), o => o.text === Tr.formatDateTime(date, format)).length > 0;
+            const forecastFrom = date => [0, 1, 2].map(i => ({
+                        date: Qt.formatDate(new Date(date.getFullYear(), date.getMonth(), date.getDate() + i), "yyyy/MM/dd"),
+                        icon: "cloud",
+                        minTempC: 1,
+                        maxTempC: 2
+                    }));
+            Time.date = real;
+            Weather.forecast = forecastFrom(real);
+            content.screenState.dashboardTab = 3;
+            waitFor(() => aligned() && loadedTabs() === 1, "the weather tab did not settle");
+            const last = new Date(real.getFullYear(), real.getMonth(), real.getDate() + 2);
+            check(shows(real, "dddd, MMMM d") && shows(real, "MMM d") && shows(last, "MMM d"), "the weather dates are wrong");
+            const refreshes = Weather.reloads;
+            Time.date = next;
+            input.wait(50);
+            check(shows(next, "dddd, MMMM d") && !shows(real, "dddd, MMMM d"), "the open weather tab kept yesterday's date");
+            check(Weather.reloads === refreshes + 1, "a new day did not refresh the open forecast");
+            Weather.forecast = forecastFrom(next);
+            input.wait(50);
+            check(shows(next, "MMM d") && !shows(last, "MMM d") === (next < real), "the open forecast kept its old dates");
+            check(dashboard() === onScreen, "a new day rebuilt the open dashboard");
+            close();
+            waitFor(() => built(onScreen), "a day that changed while open did not rebuild the dashboard", 600);
+            Weather.forecast = [];
+            Time.date = real;
+            Time.enabled = true;
             content.screenState.dashboardTab = 0;
 
             // Switched off while closed: released, and back after switching on.
@@ -374,11 +440,13 @@ ShellRoot {
             // Opened halfway through the warm-up.
             GlobalConfig.dashboard.enabled = false;
             waitFor(() => dashboard() === null, "disabling kept the closed dashboard");
-            GlobalConfig.dashboard.enabled = true;
             widths = [];
             openOnLoad = true;
+            GlobalConfig.dashboard.enabled = true;
             waitFor(() => !openOnLoad, "the warm-up did not start", 600);
-            open();
+            check(openedWhileLoading, "the dashboard was opened after the warm-up, not during it");
+            // The sizes from the first frame on count here.
+            finishOpening();
             checkBuilt("open during warm-up");
             check(widths.length > 0 && widths.every(s => s[1] > 300 && Math.abs(s[1] - widths[0][1]) < 1),
                 "opening during the warm-up changed size: " + JSON.stringify([widths[0], widths[widths.length - 1]]));

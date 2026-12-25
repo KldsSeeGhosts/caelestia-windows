@@ -49,10 +49,9 @@ Item {
     // The content loads quietly a few seconds after the shell starts (just after
     // the quota drawer) and then stays, so a hover slides the dashboard out at
     // once. Everything inside that ticks, samples or animates stops while it is
-    // hidden. A new day rebuilds it, because the calendar and weather dates are
-    // read when they are created.
+    // hidden. A new day rebuilds it once closed, so nothing keeps an old date.
     property bool warm: false
-    readonly property int today: Time.date.getDate()
+    readonly property string today: Time.date.toDateString()
     onTodayChanged: warm = false
     onVisibleChanged: {
         if (visible)

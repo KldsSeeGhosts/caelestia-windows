@@ -130,7 +130,7 @@ CustomMouseArea {
                     color: Colours.paletteFor(Config.screen).m3primary
                     radius: pressed ? Tokens.rounding.small : height / 2
                     disabled: {
-                        const now = new Date();
+                        const now = Time.date;
                         return root.nonAnimCurrMonth === now.getMonth() && root.nonAnimCurrYear === now.getFullYear();
                     }
                     onClicked: root.screenState.dashboardDate = new Date()
@@ -210,6 +210,8 @@ CustomMouseArea {
                     id: dayItem
 
                     required property var model
+                    // The grid's own today is only read when its month changes.
+                    readonly property bool isToday: model.day === Time.date.getDate() && model.month === Time.date.getMonth() && model.year === Time.date.getFullYear()
 
                     width: (grid.availableWidth - grid.spacing * 6) / 7
                     height: implicitHeight
@@ -230,7 +232,7 @@ CustomMouseArea {
 
                             return Colours.paletteFor(Config.screen).m3onSurfaceVariant;
                         }
-                        opacity: dayItem.model.today || dayItem.model.month === grid.month ? 1 : 0.4
+                        opacity: dayItem.isToday || dayItem.model.month === grid.month ? 1 : 0.4
                         font: Tokens.font.body.small
                     }
                 }
@@ -239,7 +241,7 @@ CustomMouseArea {
             MaterialShape {
                 id: todayIndicator
 
-                readonly property Item todayItem: grid.contentItem.children.find(c => c.model.today) ?? null
+                readonly property Item todayItem: grid.contentItem.children.find(c => c.isToday) ?? null
                 property Item today
 
                 onTodayItemChanged: {
