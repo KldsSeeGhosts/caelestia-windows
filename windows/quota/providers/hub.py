@@ -163,15 +163,16 @@ class Login:
         return SUPPORTED.get(self.provider)
 
 
-def listing(body) -> list:
-    """Supported, enabled, callable OAuth logins in hub order."""
+def listing(body, disabled: bool = False) -> list:
+    """Supported, callable OAuth logins in hub order: the enabled ones, or the
+    ones switched off in the hub."""
     if not isinstance(body, dict) or not isinstance(body.get("files"), list):
         raise HubRefused("bad_listing")
     out = []
     for entry in body["files"]:
         if not isinstance(entry, dict) or not entry.get("id"):
             continue
-        if str(entry.get("account_type") or "oauth").lower() != "oauth" or entry.get("disabled") is True:
+        if str(entry.get("account_type") or "oauth").lower() != "oauth" or (entry.get("disabled") is True) != disabled:
             continue
         login = Login(entry)
         if login.kind and login.auth_index:
@@ -193,6 +194,8 @@ class Hub:
         self.http = http
         self.clock = clock
         self._lock = threading.Lock()
+        # Logins switched off in the hub, from the last listing. Never read.
+        self.disabled: list = []
         # {salt, fingerprint, code, until}: persisted by the drawer, never the key.
         self.refused: dict | None = None
         core.REDACTOR.add(key)
@@ -241,7 +244,10 @@ class Hub:
             return response
 
     def logins(self) -> list:
-        return listing(self.management("GET", "auth-files").json())
+        body = self.management("GET", "auth-files").json()
+        logins = listing(body)
+        self.disabled = listing(body, disabled=True)
+        return logins
 
     def call(self, login: Login, method: str, url: str, headers: dict, data: str | None = None,
              timeout: float = 15) -> Response:

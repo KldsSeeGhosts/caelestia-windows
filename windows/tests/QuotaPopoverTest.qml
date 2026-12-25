@@ -612,7 +612,23 @@ ShellRoot {
         drawer.destroy();
     }
 
+    // One signed-out or switched-off account must not mark a provider that others serve.
+    function checkAccountStates(): void {
+        const all = Quota.providers;
+        const auth = { quotaAuthRequired: true, quotaError: "Signed out." };
+        const problem = provider => section(provider).problem;
+        check(problem("kimi") !== "", "a provider with only a signed-out account says so");
+        Quota.providers = [all[0], Object.assign({}, all[1], auth), all[5]];
+        check(problem("codex") === "", "a signed-out account beside a usable one raises no provider problem");
+        Quota.providers = [Object.assign({}, all[0], auth), Object.assign({}, all[1], auth)];
+        check(problem("codex") !== "", "it does once no account is usable");
+        Quota.providers = [all[0], Object.assign({}, all[1], { disabled: true }), Object.assign({}, all[5], { disabled: true })];
+        check(!section("antigravity") && !!section("codex"), "a provider with every account switched off is hidden");
+        Quota.providers = all;
+    }
+
     function checkDrawer(): void {
+        checkAccountStates();
         content.visible = false;
         const allProviders = Quota.providers;
         const origWidth = QuotaConfig.panelWidth;

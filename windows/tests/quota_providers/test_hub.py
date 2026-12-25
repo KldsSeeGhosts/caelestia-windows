@@ -133,6 +133,22 @@ class HubReads(Stub):
         refs = [a["summaryRef"] for a in out[-1]["accounts"]]
         self.assertEqual(refs, ["codex:codex-hub-row", None, None])
 
+    def test_a_disabled_login_names_its_summary_row(self):
+        svc, out = service(self.base)
+        svc.set_summary([{"ref": "codex:off", "provider": "codex", "keys": ["off@example.test"]},
+                         {"ref": "codex:on", "provider": "codex", "keys": ["codex.hub@example.test"]}])
+        svc.run_pass()
+        self.assertEqual(out[-1]["disabled"], ["codex:off"])
+        self.assertNotIn("off@example.test", json.dumps(out[-1]))
+
+    def test_a_row_shared_with_an_enabled_login_is_not_disabled(self):
+        svc, out = service(self.base)
+        svc.set_summary([{"ref": "codex:both", "provider": "codex",
+                          "keys": ["off@example.test", "codex.hub@example.test"]}])
+        svc.run_pass()
+        self.assertEqual(out[-1]["accounts"][0]["summaryRef"], "codex:both")
+        self.assertEqual(out[-1]["disabled"], [])
+
     def test_masked_manager_rows_match_all_three_providers(self):
         svc, out = service(self.base)
         # Manager-shaped IDs derived independently from the stub's inventory.

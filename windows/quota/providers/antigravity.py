@@ -44,6 +44,14 @@ def _headers() -> dict:
             "Authorization": "Bearer $TOKEN$", "User-Agent": USER_AGENT}
 
 
+def _refusal(response) -> str:
+    """The error code of a 401 or 403. Google also answers 403 when a signed-in
+    account has to be verified first, which a new sign-in does not fix."""
+    details = items(obj(obj(response.json()).get("error")).get("details"))
+    unverified = any(obj(d).get("reason") == "VALIDATION_REQUIRED" for d in details)
+    return "verify_required" if unverified else "unauthorized"
+
+
 def _load(ctx, call) -> None:
     for base in BASES:
         try:
@@ -51,7 +59,7 @@ def _load(ctx, call) -> None:
         except ProviderError:
             continue
         if response.status in (401, 403):
-            raise ProviderError("unauthorized")
+            raise ProviderError(_refusal(response))
         if response.ok:
             body = obj(response.json())
             ctx.memory["plan"] = map_plan(body)
@@ -66,13 +74,15 @@ def read(ctx, call) -> None:
         _load(ctx, call)
     project = ctx.memory.get("project")
     payload = json.dumps({"project": project} if project else {})
-    bodies, statuses = [], []
+    bodies, statuses, refusals = [], [], []
     for index, base in enumerate(BASES):
         try:
             response = call("POST", base + SUMMARY_PATH, _headers(), payload)
         except ProviderError:
             continue
         statuses.append(response.status)
+        if response.status in (401, 403):
+            refusals.append(_refusal(response))
         if response.ok:
             body = response.json()
             bodies.append(body)
@@ -82,8 +92,8 @@ def read(ctx, call) -> None:
     if bodies:
         ctx.memory["summaries"] = bodies
         return
-    if any(s in (401, 403) for s in statuses):
-        raise ProviderError("unauthorized")
+    if refusals:
+        raise ProviderError("verify_required" if "verify_required" in refusals else "unauthorized")
     if 429 in statuses:
         raise ProviderError("rate_limited")
     raise ProviderError("error")
