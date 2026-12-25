@@ -174,9 +174,13 @@ function ConvertTo-CaelestiaStatusUtc($Value) {
 function Get-CaelestiaSupervisors([string]$ProfileRoot) {
     $found = @()
     if (-not $ProfileRoot) { return $found }
-    foreach ($file in @(Get-ChildItem -Path (Join-Path $ProfileRoot 'runtime\supervisor-*\watchdog.json') -ErrorAction SilentlyContinue)) {
+    # Old directories are never removed. A wildcard in the middle of a path
+    # costs PowerShell several milliseconds for each one, so list them directly.
+    foreach ($directory in @(Get-ChildItem -LiteralPath (Join-Path $ProfileRoot 'runtime') -Directory -Filter 'supervisor-*' -Force -ErrorAction SilentlyContinue)) {
+        $path = Join-Path $directory.FullName 'watchdog.json'
+        if (-not [IO.File]::Exists($path)) { continue }
         $status = $null
-        try { $status = Read-CaelestiaSupervisorStatus $file.FullName } catch { continue }
+        try { $status = Read-CaelestiaSupervisorStatus $path } catch { continue }
         if (-not $status -or $status.phase -notin @('starting', 'waiting-ready', 'running', 'frozen', 'restart-backoff', 'restoring')) { continue }
         $id = if ($status.watchdogPid) { $status.watchdogPid } else { $status.pid }
         if (-not $id) { continue }
@@ -196,7 +200,7 @@ function Get-CaelestiaSupervisors([string]$ProfileRoot) {
             if ($process.HasExited) { continue }
             if ($process.ProcessName -and $process.ProcessName -notmatch '^(powershell|pwsh)$') { continue }
         }
-        $found += [pscustomobject]@{ StatusPath = $file.FullName; Phase = [string]$status.phase; Process = $process }
+        $found += [pscustomobject]@{ StatusPath = $path; Phase = [string]$status.phase; Process = $process }
     }
     return $found
 }

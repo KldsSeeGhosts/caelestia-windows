@@ -385,6 +385,41 @@ function Read-CaelestiaSupervisorStatus($Path) { [pscustomobject]@{ phase = 'rec
         if (-not $stale.Stopped) { throw 'waiting-ready did not use the normal five-second stale heartbeat allowance.' }
     }
     Write-Output 'PASS stale waiting owner: missing heartbeat uses five seconds, not the 75-second starting allowance.'
+    # Old supervisor directories are never removed, so discovery must list them
+    # once instead of expanding a wildcard path. Brackets in the profile path
+    # are literal and must not hide a live owner.
+    & {
+        $calls = [Collections.Generic.List[string]]::new()
+        function Get-ChildItem {
+            [CmdletBinding()] param([string]$Path, [string]$LiteralPath, [string]$Filter, [switch]$Directory, [switch]$Force)
+            $calls.Add($Path)
+            Microsoft.PowerShell.Management\Get-ChildItem @PSBoundParameters
+        }
+        $utc = [DateTime]::UtcNow.ToString('o')
+        $records = [ordered]@{
+            'current' = '{"phase":"running","watchdogPid":' + $PID + ',"utc":"' + $utc + '"}'
+            'older'   = '{ "utc" : "' + $utc + '", "pid" : ' + $PID + ', "phase" : "frozen" }'
+            'dead'    = '{"phase":"running","watchdogPid":999999996,"utc":"' + $utc + '"}'
+            'reused'  = '{"phase":"running","watchdogPid":' + $PID + ',"utc":"2001-01-01T00:00:00.0000000Z"}'
+            'done'    = '{"phase":"clean-exit","watchdogPid":' + $PID + '}'
+            'cut-off' = '{"phase":"running","watchdogPid":' + $PID
+        }
+        foreach ($name in @('supervisor-records', 'supervisor [records]')) {
+            $profile = Join-Path $root $name
+            foreach ($record in $records.Keys) {
+                $directory = Join-Path $profile "runtime\supervisor-$record"
+                [IO.Directory]::CreateDirectory($directory) | Out-Null
+                [IO.File]::WriteAllText((Join-Path $directory 'watchdog.json'), $records[$record])
+            }
+            [IO.Directory]::CreateDirectory((Join-Path $profile 'runtime\supervisor-no-record')) | Out-Null
+            $calls.Clear()
+            $found = @(Get-CaelestiaSupervisors $profile | ForEach-Object { Split-Path -Leaf (Split-Path -Parent $_.StatusPath) } | Sort-Object) -join ','
+            if ($found -ne 'supervisor-current,supervisor-older') { throw "Supervisor discovery in '$name' found: $found" }
+            if ($calls.Count -ne 1 -or $calls[0]) { throw 'Supervisor discovery expanded a wildcard path.' }
+        }
+        if (@(Get-CaelestiaSupervisors (Join-Path $root 'supervisor-absent')).Count) { throw 'A missing profile reported a supervisor.' }
+    }
+    Write-Output 'PASS supervisor discovery: one directory listing, literal profile path, and only live owners reported.'
     # Exercise real filesystem rollback, with only launch/process discovery
     # replaced. These fixtures never own a session supervisor or desktop.
     & {
