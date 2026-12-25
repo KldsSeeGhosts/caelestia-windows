@@ -268,6 +268,17 @@ test("entries are prepared once and each distinct word is compared once", () => 
     assert.ok(countCalls("editDistance", () => logic.search(fresh, "zzzzzz")) <= 2 * withZ);
 });
 
+test("pasted text compares each different word once and stops at one that matches nothing", () => {
+    const fresh = logic.createIndex(entries);
+    logic.prepareIndex(fresh);
+    const compared = query => countCalls("matchWord", () => logic.search(fresh, query));
+    assert.equal(compared("focus ".repeat(5000)), fresh.vocabulary.length);
+    assert.equal(compared("focus delay"), 2 * fresh.vocabulary.length);
+    assert.equal(compared("zzzz focus delay ".repeat(2000)), fresh.vocabulary.length);
+    assert.equal(logic.search(fresh, "zzzz focus").length, 0);
+    assert.ok(logic.search(fresh, "focus focus").length > 0);
+});
+
 test("an index covers only its own entries", () => {
     const french = { tr: s => s === "Focus delay" ? "D\u00e9lai du focus" : s, trCtx: s => s };
     const hiddenPage = pages.map((page, i) => i === 7 ? { ...page, hidden: true } : page);

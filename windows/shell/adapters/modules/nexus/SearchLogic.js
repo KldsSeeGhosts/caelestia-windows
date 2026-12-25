@@ -182,12 +182,23 @@ function search(index, query) {
     prepareIndex(index);
     var entries = index.entries;
     var phrase = tokens.join(" ");
-    var tokenQualities = tokens.map(function(token) {
-        var edits = allowedEdits(token);
-        return index.vocabulary.map(function(word) {
-            return matchWord(token, word, edits);
-        });
-    });
+    // Every word of the query has to match, so one that matches nothing ends
+    // the search. Repeated words share a result. Pasted text can have thousands.
+    var known = new Map();
+    var tokenQualities = [];
+    for (var t = 0; t < tokens.length; t++) {
+        var qualities = known.get(tokens[t]);
+        if (!qualities) {
+            var edits = allowedEdits(tokens[t]);
+            qualities = index.vocabulary.map(function(word) {
+                return matchWord(tokens[t], word, edits);
+            });
+            if (!qualities.some(function(q) { return q >= 0; }))
+                return results;
+            known.set(tokens[t], qualities);
+        }
+        tokenQualities.push(qualities);
+    }
     for (var i = 0; i < entries.length; i++) {
         var s = score(index.rows[i], phrase, tokenQualities);
         if (s)
