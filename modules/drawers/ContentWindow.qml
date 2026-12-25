@@ -288,7 +288,7 @@ StyledWindow {
     readonly property real borderRounding: contentItem.Config.border.rounding * (1 - fsTransitionProg)
     // The analytic shadow is at full strength on the panel edge, unlike the
     // blur it replaced, so 0.7 drew a black outline over dark applications.
-    readonly property real shadowOpacity: 0.25 * (1 - fsTransitionProg)
+    readonly property real shadowOpacity: 0.2 * (1 - fsTransitionProg)
     readonly property real borderLayoutThickness: hasFullscreen ? 0 : contentItem.Config.border.thickness
 
     property color surfaceColour: Colours.tPaletteFor(contentItem.Config.screen).m3surface
@@ -498,7 +498,7 @@ StyledWindow {
             shadowEnabled: root.shadowOpacity > 0
             shadowColor: Colours.paletteFor(root.contentItem.Config.screen).m3shadow
             shadowOpacity: Math.max(0, Math.min(1, root.shadowOpacity))
-            shadowRadius: 10
+            shadowRadius: 15
         }
 
         BlobInvertedRect {
