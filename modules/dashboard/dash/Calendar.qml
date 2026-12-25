@@ -33,6 +33,16 @@ CustomMouseArea {
             screenState.dashboardDate = new Date(nonAnimCurrYear, nonAnimCurrMonth + 1, 1);
     }
 
+    // The day row and month grid take their height from the days' actual height,
+    // which stays 0 when the days arrive after them, as in an asynchronous load.
+    // Measure what the days ask for instead.
+    function tallest(items: var): real {
+        let height = 0;
+        for (const item of items)
+            height = Math.max(height, item.implicitHeight);
+        return height;
+    }
+
     anchors.left: parent.left
     anchors.right: parent.right
     implicitHeight: inner.implicitHeight + inner.anchors.margins * 2
@@ -120,7 +130,7 @@ CustomMouseArea {
                     color: Colours.paletteFor(Config.screen).m3primary
                     radius: pressed ? Tokens.rounding.small : height / 2
                     disabled: {
-                        const now = new Date();
+                        const now = Time.date;
                         return root.nonAnimCurrMonth === now.getMonth() && root.nonAnimCurrYear === now.getFullYear();
                     }
                     onClicked: root.screenState.dashboardDate = new Date()
@@ -161,11 +171,14 @@ CustomMouseArea {
             id: daysRow
 
             Layout.fillWidth: true
+            implicitHeight: root.tallest(contentItem.children) + topPadding + bottomPadding
             locale: grid.locale
 
             delegate: StyledText {
                 required property var model
 
+                width: (daysRow.availableWidth - daysRow.spacing * 6) / 7
+                height: implicitHeight
                 horizontalAlignment: Text.AlignHCenter
                 text: model.shortName
                 font: Tokens.font.body.builders.small.weight(Font.Medium).build()
@@ -175,7 +188,7 @@ CustomMouseArea {
 
         Item {
             Layout.fillWidth: true
-            implicitHeight: grid.implicitHeight
+            implicitHeight: root.tallest(grid.contentItem.children) * 6 + grid.spacing * 5 + grid.topPadding + grid.bottomPadding
 
             opacity: root.animOpacity
             transform: Translate {
@@ -197,7 +210,11 @@ CustomMouseArea {
                     id: dayItem
 
                     required property var model
+                    // The grid's own today is only read when its month changes.
+                    readonly property bool isToday: model.day === Time.date.getDate() && model.month === Time.date.getMonth() && model.year === Time.date.getFullYear()
 
+                    width: (grid.availableWidth - grid.spacing * 6) / 7
+                    height: implicitHeight
                     implicitWidth: implicitHeight
                     implicitHeight: text.implicitHeight + Tokens.padding.small
 
@@ -215,7 +232,7 @@ CustomMouseArea {
 
                             return Colours.paletteFor(Config.screen).m3onSurfaceVariant;
                         }
-                        opacity: dayItem.model.today || dayItem.model.month === grid.month ? 1 : 0.4
+                        opacity: dayItem.isToday || dayItem.model.month === grid.month ? 1 : 0.4
                         font: Tokens.font.body.small
                     }
                 }
@@ -224,7 +241,7 @@ CustomMouseArea {
             MaterialShape {
                 id: todayIndicator
 
-                readonly property Item todayItem: grid.contentItem.children.find(c => c.model.today) ?? null
+                readonly property Item todayItem: grid.contentItem.children.find(c => c.isToday) ?? null
                 property Item today
 
                 onTodayItemChanged: {

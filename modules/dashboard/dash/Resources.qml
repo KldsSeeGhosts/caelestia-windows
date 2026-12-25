@@ -62,6 +62,8 @@ Item {
         strokeWidth: Tokens.sizes.dashboard.resourceProgressThickness
 
         Behavior on clampedVal {
+            enabled: root.visible
+
             Anim {}
         }
 

@@ -16,6 +16,11 @@ StyledRect {
     implicitWidth: Tokens.sizes.dashboard.perfNetworkCardWidth
     implicitHeight: Tokens.sizes.dashboard.perfNetworkCardHeight
 
+    onVisibleChanged: {
+        if (!visible)
+            sparkline.targetMax = 1024;
+    }
+
     ServiceRef {
         service: NetworkUsage
     }
@@ -67,6 +72,8 @@ StyledRect {
                 historyLength: NetworkUsage.historyLength
 
                 Connections {
+                    enabled: root.visible
+
                     function onValuesChanged(): void {
                         sparkline.targetMax = Math.max(NetworkUsage.downloadBuffer.maximum, NetworkUsage.uploadBuffer.maximum, 1024);
                         slideAnim.restart();
@@ -87,6 +94,8 @@ StyledRect {
                 }
 
                 Behavior on smoothMax {
+                    enabled: root.visible
+
                     Anim {}
                 }
             }

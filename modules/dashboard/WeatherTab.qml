@@ -9,11 +9,24 @@ import qs.utils
 Item {
     id: root
 
+    readonly property string day: Time.date.toDateString()
     readonly property var today: Weather.forecast && Weather.forecast.length > 0 ? Weather.forecast[0] : null
 
     implicitWidth: layout.implicitWidth > 800 ? layout.implicitWidth : 840
     implicitHeight: layout.implicitHeight
-    Component.onCompleted: Weather.reload()
+    Component.onCompleted: {
+        if (visible)
+            Weather.reload();
+    }
+    onVisibleChanged: {
+        if (visible)
+            Weather.reload();
+    }
+    // The forecast starts at the day it was fetched.
+    onDayChanged: {
+        if (visible)
+            Weather.reload();
+    }
 
     ColumnLayout {
         id: layout
@@ -36,7 +49,7 @@ Item {
                 }
 
                 StyledText {
-                    text: Tr.formatDateTime(new Date(), "dddd, MMMM d")
+                    text: Tr.formatDateTime(Time.date, "dddd, MMMM d")
                     font: Tokens.font.body.small
                     color: Colours.paletteFor(Config.screen).m3onSurfaceVariant
                 }

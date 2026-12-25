@@ -60,7 +60,7 @@ Item {
             Layout.topMargin: -(((item as StyledText)?.font.pointSize ?? 0) * 0.4)
             Layout.alignment: Qt.AlignHCenter
             asynchronous: true
-            active: Config.dashboard.showClockSeconds
+            active: root.visible && Config.dashboard.showClockSeconds
             visible: active
 
             sourceComponent: StyledText {

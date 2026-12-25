@@ -14,6 +14,9 @@ Item {
 
     required property ScreenState screenState
     required property FileDialog facePicker
+    // Set once an asynchronous load is complete. TabBar orders its tabs by
+    // creation, so they must not be created out of order during the load.
+    property bool built
 
     readonly property var dashboardTabs: {
         const allTabs = [
@@ -62,7 +65,7 @@ Item {
 
         nonAnimWidth: root.nonAnimWidth - anchors.margins * 2
         screenState: root.screenState
-        tabs: root.dashboardTabs
+        tabs: root.built ? root.dashboardTabs : []
     }
 
     ClipRect {
@@ -83,6 +86,7 @@ Item {
             readonly property int currentIndex: Math.min(root.screenState.dashboardTab, repeater.count - 1)
             readonly property Item currentItem: {
                 CUtils.dependency(repeater.count); // Trigger update on count change
+                CUtils.dependency(repeater.added); // Loaded asynchronously, items arrive after the count
                 return repeater.itemAt(currentIndex);
             }
 
@@ -94,8 +98,35 @@ Item {
             implicitHeight: currentItem?.implicitHeight ?? 0
 
             contentX: currentItem?.x ?? 0
-            contentWidth: row.implicitWidth
+            // The next pane may have no size until a swipe loads it. Without room for
+            // it the swipe would be damped as if this were the last tab.
+            contentWidth: currentIndex < repeater.count - 1 ? Math.max(row.implicitWidth, (currentItem?.x ?? 0) + width * 2) : row.implicitWidth
             contentHeight: row.implicitHeight
+
+            // Which neighbour a swipe is uncovering: -1 left, 1 right, 0 none. Set by
+            // movement alone, so a pane that loads for it cannot change it.
+            property int uncovering
+            // The tab a longer slide started from, or -1 at rest.
+            property int slideFrom: -1
+            property int lastIndex: -1
+
+            onCurrentIndexChanged: {
+                if (root.visible && lastIndex >= 0 && Math.abs(currentIndex - lastIndex) > 1)
+                    slideFrom = lastIndex;
+                lastIndex = currentIndex;
+            }
+
+            // A pane loading or unloading changes the content width, and Flickable
+            // then clamps contentX past its binding.
+            function realign(): void {
+                if (!moving && currentItem && contentX !== currentItem.x)
+                    contentX = Qt.binding(() => currentItem?.x ?? 0);
+            }
+
+            onContentWidthChanged: {
+                if (!root.visible)
+                    Qt.callLater(realign);
+            }
 
             onContentXChanged: {
                 if (!moving || !currentItem)
@@ -106,7 +137,11 @@ Item {
                     root.screenState.dashboardTab = Math.min(root.screenState.dashboardTab + 1, tabs.count - 1);
                 else if (x < -currentItem.implicitWidth / 2)
                     root.screenState.dashboardTab = Math.max(root.screenState.dashboardTab - 1, 0);
+
+                uncovering = Math.sign(contentX - currentItem.x);
             }
+
+            onMovementEnded: uncovering = 0
 
             onDragEnded: {
                 if (!currentItem)
@@ -127,6 +162,10 @@ Item {
                 Repeater {
                     id: repeater
 
+                    property int added
+
+                    onItemAdded: added++
+
                     model: ScriptModel {
                         values: root.dashboardTabs
                     }
@@ -144,14 +183,42 @@ Item {
 
                         Layout.alignment: Qt.AlignTop
 
+                        readonly property bool selected: index === view.currentIndex
+                        // Shown by a swipe or a slide past it, whether or not its size is known.
+                        readonly property bool summoned: {
+                            if (!root.visible)
+                                return false;
+                            if (view.uncovering !== 0 && index === view.currentIndex + view.uncovering)
+                                return true;
+                            return view.slideFrom >= 0 && index > Math.min(view.slideFrom, view.currentIndex) && index < Math.max(view.slideFrom, view.currentIndex);
+                        }
+                        // The pane's last size. It keeps this while unloaded, and when the
+                        // geometry below loads it, so that moves nothing.
+                        property size known: Qt.size(0, 0)
+
+                        function remember(): void {
+                            if ((selected || summoned) && item && implicitWidth > 0)
+                                known = Qt.size(implicitWidth, implicitHeight);
+                        }
+
+                        onSelectedChanged: remember()
+                        onSummonedChanged: remember()
+                        onImplicitWidthChanged: remember()
+                        onImplicitHeightChanged: remember()
+
+                        Layout.preferredWidth: selected || summoned || known.width <= 0 ? -1 : known.width
+                        Layout.preferredHeight: selected || summoned || known.width <= 0 ? -1 : known.height
+
+                        active: false
                         sourceComponent: modelData.component
 
                         Component.onCompleted: active = Qt.binding(() => {
-                            if (index === view.currentIndex)
+                            // Nothing read here may change when this pane loads: that is a
+                            // binding loop. So no implicitWidth, contentWidth or visibleArea.
+                            if (selected || summoned)
                                 return true;
-                            const vx = Math.floor(view.visibleArea.xPosition * view.contentWidth);
-                            const vex = Math.floor(vx + view.visibleArea.widthRatio * view.contentWidth);
-                            return (vx >= x && vx <= x + implicitWidth) || (vex >= x && vex <= x + implicitWidth);
+                            // Whatever else is in view, such as the tab a slide leaves.
+                            return root.visible && known.width > 0 && x < view.contentX + view.width && x + known.width > view.contentX;
                         })
                     }
                 }
@@ -187,16 +254,28 @@ Item {
             }
 
             Behavior on contentX {
-                Anim {}
+                enabled: root.visible
+
+                Anim {
+                    onRunningChanged: {
+                        if (!running)
+                            view.slideFrom = -1;
+                    }
+                }
             }
         }
     }
 
+    // Size changes while hidden must not play out on the next open.
     Behavior on implicitWidth {
+        enabled: root.visible
+
         Anim {}
     }
 
     Behavior on implicitHeight {
+        enabled: root.visible
+
         Anim {}
     }
 }

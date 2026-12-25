@@ -57,6 +57,8 @@ StyledRect {
             value: Memory.percentage
 
             Behavior on clampedVal {
+                enabled: root.visible
+
                 Anim {}
             }
 
