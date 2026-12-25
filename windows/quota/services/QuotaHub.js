@@ -52,6 +52,25 @@ function merge(summary, hub) {
     return out;
 }
 
+// The hub rows to show while a pass is still running. `rows` is what is on
+// screen, `records` the accounts read so far and `complete` the providers with
+// none left to read, whose records are all here. A complete provider is replaced
+// as a whole. In any other one an account only replaces its own earlier reading,
+// so rows are never added, dropped or moved, and nothing pools a few of a
+// provider's accounts as if they were all of them.
+function progress(rows, records, complete) {
+    const whole = r => complete.indexOf(r.provider) >= 0;
+    const read = {};
+    for (const record of records)
+        read[record.hubId] = record;
+    const out = rows.filter(r => !whole(r)).map(row => {
+        const next = row.hubId ? read[row.hubId] : null;
+        // A failed first read has no windows: the saved ones stay until the provider is complete.
+        return next && (next.limits.length > 0 || row.limits.length === 0) ? next : row;
+    });
+    return order(out.concat(records.filter(whole)));
+}
+
 // What the helper needs to recognise a summary row: its drawer id and the
 // identity strings the manager reported for it. Sent over stdin only.
 function identities(summary) {

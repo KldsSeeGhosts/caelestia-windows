@@ -694,6 +694,8 @@ Item {
                 : root.hasError ? (Quota.lastUpdatedAt > 0 ? qsTr("Refresh failed · saved %1").arg(root.minutesAgo(Quota.lastUpdatedAt)) : qsTr("Refresh failed"))
                 : Quota.keepaliveRunning ? qsTr("Keepalive %1/%2").arg(Quota.keepaliveDone).arg(Quota.keepaliveTotal)
                 : Quota.lastUpdatedAt > 0 ? qsTr("Updated %1").arg(root.minutesAgo(Quota.lastUpdatedAt))
+                // The first pass is still running and some providers already show.
+                : root.groups.length > 0 ? qsTr("Updating…")
                 : qsTr("No reading yet")
             anchors.left: parent.left
             anchors.right: Quota.keyBanExpired ? retry.left : refresh.left

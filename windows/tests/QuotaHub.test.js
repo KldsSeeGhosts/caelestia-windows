@@ -44,6 +44,24 @@ test("a hub account matched to a summary row adds its detail instead of a second
     assert.equal(summary[0].history, undefined);
 });
 
+test("progress updates rows in place and adds only whole providers", () => {
+    const limits = [{ title: "5-hour", percent: 0.3 }];
+    const saved = (provider, tag, extra) => row(provider, "cached-" + tag, Object.assign({ hubId: tag, limits }, extra));
+    const read = (provider, tag, extra) => row(provider, tag, Object.assign({ hubId: tag, limits, fresh: true }, extra));
+    const show = (...args) => hub("progress", ...args).map(r => r.id + (r.fresh ? "*" : ""));
+    const rows = [saved("codex", "a"), saved("codex", "b"), saved("claude", "c"), row("zai", "z")];
+    // One account of an unfinished provider: its own row, same place, nothing else.
+    assert.deepEqual(show(rows, [read("codex", "b")], []), ["codex:cached-a", "codex:b*", "claude:cached-c", "zai:z"]);
+    // A login with no row yet waits for its provider, whether that has rows or not.
+    assert.deepEqual(show(rows, [read("codex", "new"), read("antigravity", "g")], []), rows.map(r => r.id));
+    assert.deepEqual(show([], [read("codex", "a")], []), []);
+    // A complete provider is replaced as a whole: added and removed logins show.
+    assert.deepEqual(show(rows, [read("codex", "a"), read("codex", "new")], ["codex"]),
+        ["codex:a*", "codex:new*", "claude:cached-c", "zai:z"]);
+    // A first read that failed has no windows and does not empty the saved row.
+    assert.deepEqual(show(rows, [read("claude", "c", { limits: [] })], []), rows.map(r => r.id));
+});
+
 test("a hub plan fills only a summary row that reported none", () => {
     const out = hub("merge", [row("codex", "a", { tierLabel: "Codex", planReported: false }), row("codex", "b")],
         [row("codex", "h1", { summaryRef: "codex:a", tierLabel: "Pro 200" }), row("codex", "h2", { summaryRef: "codex:b", tierLabel: "Pro 200" })]);
