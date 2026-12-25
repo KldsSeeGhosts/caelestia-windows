@@ -130,7 +130,9 @@ namespace caelestia::shell::images {
 ThumbnailCache::ThumbnailCache(qint64 maxBytes)
     : m_maxBytes(maxBytes) {
     m_writer.setMaxThreadCount(1);
-    m_writer.setThreadPriority(QThread::LowPriority);
+    // Below Qt Quick's image reader, which runs at the lowest priority, so
+    // saving copies never delays the tiles still waiting to be decoded.
+    m_writer.setThreadPriority(QThread::IdlePriority);
 }
 
 ThumbnailCache::~ThumbnailCache() {

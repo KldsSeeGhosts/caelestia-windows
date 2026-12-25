@@ -15,7 +15,7 @@ namespace caelestia::shell::images {
 // Scaled copies of large images, kept on disk so a tile does not decode the
 // original again. load() is called on Qt Quick's image reader thread, which
 // decodes one image at a time and drops tiles that are gone before their turn.
-// Saving happens on one low-priority thread with a bounded queue.
+// Saving happens on one idle-priority thread with a bounded queue.
 //
 // A copy is only ever a shortcut: anything wrong with it, or with the folder,
 // means the original is decoded as if there were no cache.
