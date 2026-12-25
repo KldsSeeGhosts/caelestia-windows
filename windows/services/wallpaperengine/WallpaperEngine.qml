@@ -180,6 +180,10 @@ Singleton {
     property bool scanWorkerStopRequested: false
     property bool scanTimedOut: false
     property int scanRestartAttempts: 0
+    // A killed scan starts again from zero, so each timeout doubles the limit
+    // for the next try. A slow full scan keeps the longer limit.
+    readonly property int scanTimeout: 10000
+    property int scanTimeouts: 0
     // An enable can arrive during an idle scan. Preserve its full refresh
     // even if that older result clears fullScanNeeded before it exits.
     property bool refreshPending: false
@@ -324,6 +328,8 @@ Singleton {
         scanPending = false;
         scanInFlight = false;
         scanWatchdog.stop();
+        if (!scan.statusOnly && !data.discoveryError && Date.now() - scanStartedAt < scanTimeout)
+            scanTimeouts = 0;
         if (activeScan) {
             activeScan = false;
             console.debug("CAELESTIA_PALETTE_TIMING stage=active_scan_done ts=" + Date.now() + " elapsed_ms=" + (Date.now() - scanStartedAt));
@@ -793,9 +799,11 @@ Singleton {
     // A hung or unspawnable scan must not claim the desktop forever.
     Timer {
         id: scanWatchdog
-        interval: 10000
+        objectName: "wallpaperEngineScanWatchdog"
+        interval: root.scanTimeout * Math.pow(2, root.scanTimeouts)
         onTriggered: {
             if (root.scanPending || root.scanInFlight) {
+                root.scanTimeouts = Math.min(4, root.scanTimeouts + 1);
                 if (scan.running) {
                     root.scanTimedOut = true;
                     scan.signal(9);

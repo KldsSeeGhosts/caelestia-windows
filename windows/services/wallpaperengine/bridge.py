@@ -109,6 +109,10 @@ def large_image(path: Path) -> bool:
     return size is not None and max(size) >= LOCK_STILL_MINIMUM
 
 
+def has_image_extension(path: Path) -> bool:
+    return path.suffix.casefold() in IMAGE_EXTENSIONS
+
+
 def project_json_strings(value):
     if isinstance(value, dict):
         for key, child in value.items():
@@ -127,13 +131,18 @@ def still_image(root: Path, data: dict) -> str:
     preview = project_file(root, data.get("preview"))
     if str(data.get("type", "")).casefold() == "image":
         main = project_file(root, data.get("file"))
-        if main is not None and main.suffix.casefold() in IMAGE_EXTENSIONS:
+        if main is not None and has_image_extension(main):
             return main.as_posix()
     referenced = []
-    for value in project_json_strings(data):
+    for value in set(project_json_strings(data)):
+        # Most strings are labels and numbers, and resolving a path that does
+        # not exist is slow. One existence check rejects them. Do not test the
+        # extension of the string: a link can point to an image.
+        if not os.path.isfile(root / value):
+            continue
         candidate = project_file(root, value)
         if (candidate is None or candidate == preview
-                or candidate.suffix.casefold() not in IMAGE_EXTENSIONS
+                or not has_image_extension(candidate)
                 or not large_image(candidate) or candidate in referenced):
             continue
         referenced.append(candidate)
@@ -141,7 +150,10 @@ def still_image(root: Path, data: dict) -> str:
         return referenced[0].as_posix()
     if not referenced:
         try:
-            children = list(root.iterdir())
+            # Only a symlink can resolve to a file with another extension.
+            with os.scandir(root) as entries:
+                children = [Path(entry.path) for entry in entries
+                            if has_image_extension(Path(entry.name)) or entry.is_symlink()]
         except OSError:
             children = []
         large = []
@@ -149,7 +161,7 @@ def still_image(root: Path, data: dict) -> str:
             try:
                 candidate = child.resolve()
                 if (not candidate.is_file() or candidate == preview
-                        or candidate.suffix.casefold() not in IMAGE_EXTENSIONS
+                        or not has_image_extension(candidate)
                         or not large_image(candidate) or candidate in large):
                     continue
                 large.append(candidate)
@@ -157,7 +169,7 @@ def still_image(root: Path, data: dict) -> str:
                 continue
         if len(large) == 1:
             return large[0].as_posix()
-    if preview is not None and preview.suffix.casefold() in IMAGE_EXTENSIONS and large_image(preview):
+    if preview is not None and has_image_extension(preview) and large_image(preview):
         return preview.as_posix()
     return ""
 
