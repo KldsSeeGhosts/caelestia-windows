@@ -91,6 +91,28 @@ QtObject {
             WallpaperEngine.running = true;
             check(Wallpapers.currentForScreen(primary) === "C:/walls/primary.jpg", "engine changed primary underlay");
             check(Wallpapers.currentForScreen(secondary) === "C:/walls/picked.jpg", "engine changed secondary underlay");
+
+            // The engine's window covers the underlay, so its previews go to
+            // a window above it, on the previewed display only.
+            WallpaperEngine.displays = {"secondary-id": {path: "C:/we/playing/project.json"}};
+            check(Wallpapers.enginePreviewForScreen(secondary) === "", "a preview showed over the engine unasked");
+            const enginePicker = {};
+            Wallpapers.previewEntry({path: "C:/walls/preview.jpg"}, secondary, enginePicker);
+            check(Wallpapers.enginePreviewForScreen(secondary) === "C:/walls/preview.jpg", "local preview stayed under the engine");
+            check(Wallpapers.enginePreviewForScreen(primary) === "", "engine-era preview leaked to primary");
+            check(Wallpapers.currentForScreen(secondary) === "C:/walls/picked.jpg", "engine-era preview changed the underlay");
+            Wallpapers.previewEntry({path: "C:/we/other/project.json", engine: true, preview: "C:/we/other/small.gif",
+                still: "C:/we/other/full.png"}, secondary, enginePicker);
+            check(Wallpapers.enginePreviewForScreen(secondary) === "C:/we/other/full.png", "project preview ignored its full-size still");
+            check(Wallpapers.previewPath === "C:/we/other/small.gif", "project preview changed the palette source");
+            Wallpapers.previewEntry({path: "C:/we/other/project.json", engine: true, preview: "C:/we/other/small2.gif"},
+                secondary, enginePicker);
+            check(Wallpapers.enginePreviewForScreen(secondary) === "C:/we/other/small2.gif", "project without a still had no preview");
+            Wallpapers.previewEntry({path: "C:/we/playing/project.json", engine: true, preview: "C:/we/playing/small.gif"},
+                secondary, enginePicker);
+            check(Wallpapers.enginePreviewForScreen(secondary) === "", "a still covered the project already playing");
+            Wallpapers.stopPreview(enginePicker);
+            check(Wallpapers.enginePreviewForScreen(secondary) === "", "closing the picker left its preview over the engine");
             WallpaperEngine.desktopHandedBack = true;
             check(Wallpapers.currentForScreen(secondary) === "C:/walls/picked.jpg", "handback lost per-screen choice");
             WallpaperEngine.detected = true;

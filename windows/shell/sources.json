@@ -346,6 +346,7 @@
   "windows/shell/adapters/modules/areapicker/ThumbnailCard.qml": "modules/areapicker/ThumbnailCard.qml",
   "windows/shell/adapters/modules/areapicker/ThumbnailLogic.js": "modules/areapicker/ThumbnailLogic.js",
   "windows/shell/adapters/modules/areapicker/Thumbnails.qml": "modules/areapicker/Thumbnails.qml",
+  "windows/shell/adapters/modules/background/EngineWallpaperPreview.qml": "modules/background/EngineWallpaperPreview.qml",
   "windows/shell/adapters/modules/background/Visualiser.qml": "modules/background/Visualiser.qml",
   "windows/shell/adapters/modules/background/WindowsBackground.qml": "modules/background/WindowsBackground.qml",
   "windows/shell/adapters/modules/bar/components/ActiveWindow.qml": "modules/bar/components/ActiveWindow.qml",
