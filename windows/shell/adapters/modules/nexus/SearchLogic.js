@@ -66,49 +66,95 @@ function allowedEdits(token) {
     return token.length >= 7 ? 2 : token.length >= 4 ? 1 : 0;
 }
 
-// Best match quality of one query word against a field's words, or -1.
-function matchToken(token, fieldWords) {
-    var best = -1;
-    var edits = allowedEdits(token);
-    for (var i = 0; i < fieldWords.length; i++) {
-        var word = fieldWords[i];
-        var q = -1;
-        if (word === token)
-            q = EXACT;
-        else if (word.indexOf(token) === 0)
-            q = PREFIX;
-        else if (token.length >= 3 && word.indexOf(token) > 0)
-            q = SUBSTRING;
-        else if (edits > 0 && (editDistance(token, word, edits) <= edits
-                || (word.length > token.length && editDistance(token, word.slice(0, token.length), edits) <= edits)))
-            q = FUZZY;
-        if (q >= 0 && (best < 0 || q < best))
-            best = q;
-        if (best === EXACT)
-            break;
+// Whether two words are at most `edits` apart. One edit accounts for at most
+// one letter of `token` that `word` lacks, so counting those rules out most
+// words without the full distance.
+function withinEdits(token, word, edits) {
+    if (Math.abs(token.length - word.length) > edits)
+        return false;
+    var missing = 0;
+    for (var i = 0; i < token.length; i++) {
+        if (word.indexOf(token[i]) < 0 && ++missing > edits)
+            return false;
     }
-    return best;
+    return editDistance(token, word, edits) <= edits;
+}
+
+// Match quality of one query word against one indexed word, or -1.
+function matchWord(token, word, edits) {
+    if (word === token)
+        return EXACT;
+    var at = word.indexOf(token);
+    if (at === 0)
+        return PREFIX;
+    if (at > 0 && token.length >= 3)
+        return SUBSTRING;
+    if (edits > 0 && (withinEdits(token, word, edits)
+            || (word.length > token.length && withinEdits(token, word.slice(0, token.length), edits))))
+        return FUZZY;
+    return -1;
+}
+
+// The search index of one entry list. It is cheap to create; prepareIndex
+// does the work once, on the first search at the latest. Build a new index
+// when the entries change.
+function createIndex(entries) {
+    return { entries: entries, vocabulary: null, rows: null };
+}
+
+// Splits every entry's text into words once. The entries repeat a small
+// vocabulary, so fields hold positions in `vocabulary` and a search compares
+// each distinct word with a query word only once.
+function prepareIndex(index) {
+    if (index.rows)
+        return;
+    var vocabulary = [];
+    var positions = new Map();
+    function positionsOf(text) {
+        return Array.from(new Set(words(text)), function(word) {
+            var at = positions.get(word);
+            if (at === undefined) {
+                at = vocabulary.length;
+                positions.set(word, at);
+                vocabulary.push(word);
+            }
+            return at;
+        });
+    }
+    var rows = index.entries.map(function(entry) {
+        return {
+            label: normalize(entry.label),
+            fields: [positionsOf(entry.label), positionsOf(entry.description), positionsOf(entry.keywords), positionsOf(entry.context)]
+        };
+    });
+    index.vocabulary = vocabulary;
+    index.rows = rows;
+}
+
+// Best field and quality of one query word in a prepared row as
+// field * 4 + quality, or -1. `qualities` has matchWord for each vocabulary word.
+function matchRow(row, qualities) {
+    for (var f = 0; f < row.fields.length; f++) {
+        var field = row.fields[f];
+        var best = -1;
+        for (var i = 0; i < field.length; i++) {
+            var q = qualities[field[i]];
+            if (q >= 0 && (best < 0 || q < best))
+                best = q;
+        }
+        if (best >= 0)
+            return f * 4 + best;
+    }
+    return -1;
 }
 
 // Returns null when the entry does not match, otherwise a sortable score.
-function score(entry, query) {
-    var tokens = words(query);
-    if (!tokens.length)
-        return null;
-    var fields = [words(entry.label), words(entry.description), words(entry.keywords), words(entry.context)];
+function score(row, phrase, tokenQualities) {
     var worst = 0;
     var total = 0;
     var bestField = CONTEXT;
-    for (var t = 0; t < tokens.length; t++) {
-        var tokenBest = -1;
-        for (var f = 0; f < fields.length; f++) {
-            var q = matchToken(tokens[t], fields[f]);
-            if (q < 0)
-                continue;
-            var s = f * 4 + q;
-            if (tokenBest < 0 || s < tokenBest)
-                tokenBest = s;
-        }
+    for (var t = 0; t < tokenQualities.length; t++) {
+        var tokenBest = matchRow(row, tokenQualities[t]);
         if (tokenBest < 0)
             return null;
         worst = Math.max(worst, tokenBest);
@@ -118,22 +164,43 @@ function score(entry, query) {
     if (bestField === CONTEXT)
         return null;
     // A whole-label hit outranks word-by-word matches.
-    var label = normalize(entry.label);
-    var phrase = tokens.join(" ");
     var rank = worst;
-    if (label === phrase)
+    if (row.label === phrase)
         rank = -2;
-    else if (label.indexOf(phrase) === 0)
+    else if (row.label.indexOf(phrase) === 0)
         rank = -1;
     return { rank: rank, total: total, field: rank < 0 ? LABEL : Math.floor(worst / 4) };
 }
 
 // Ranked matches. On a tie a specific setting or sub-page beats a whole
 // registry page (whose broad keywords match many queries), then index order.
-function search(entries, query) {
+function search(index, query) {
     var results = [];
+    var tokens = words(query);
+    if (!tokens.length)
+        return results;
+    prepareIndex(index);
+    var entries = index.entries;
+    var phrase = tokens.join(" ");
+    // Every word of the query has to match, so one that matches nothing ends
+    // the search. Repeated words share a result. Pasted text can have thousands.
+    var known = new Map();
+    var tokenQualities = [];
+    for (var t = 0; t < tokens.length; t++) {
+        var qualities = known.get(tokens[t]);
+        if (!qualities) {
+            var edits = allowedEdits(tokens[t]);
+            qualities = index.vocabulary.map(function(word) {
+                return matchWord(tokens[t], word, edits);
+            });
+            if (!qualities.some(function(q) { return q >= 0; }))
+                return results;
+            known.set(tokens[t], qualities);
+        }
+        tokenQualities.push(qualities);
+    }
     for (var i = 0; i < entries.length; i++) {
-        var s = score(entries[i], query);
+        var s = score(index.rows[i], phrase, tokenQualities);
         if (s)
             results.push({ entry: entries[i], rank: s.rank, total: s.total, field: s.field, order: i });
     }

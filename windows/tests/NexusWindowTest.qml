@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Caelestia.Config
+import Caelestia.I18n
 import Quickshell
 import qs.modules.nexus
 
@@ -106,6 +107,18 @@ ShellRoot {
     function searchPhase(win, nav): void {
         const field = root.find(win.contentItem, "nexusSearch");
         const nState = nav.nState;
+
+        // Opening Nexus does not prepare the search index; focusing the field
+        // does. A language change replaces the entries and the index together.
+        field.text = "";
+        field.focus = false;
+        const replaced = nav.searchIndex;
+        Tr.languageChanged();
+        check(nav.searchIndex !== replaced && nav.searchIndex.entries === nav.entries, "language change replaces the index");
+        check(nav.searchIndex.rows === null, "a new index waits for a search");
+        field.Window.window.requestActivate();
+        field.forceActiveFocus();
+        check(waitFor(() => nav.searchIndex.rows !== null, 1000), "focusing the field prepares the index");
         // Renders read better above the minimum size the layout phase left.
         field.Window.window.width = 1100;
         field.Window.window.height = 720;
