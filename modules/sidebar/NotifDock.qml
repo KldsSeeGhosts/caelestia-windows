@@ -205,15 +205,10 @@ Item {
             }
 
             const appName = first.appName;
-            let cleared = 0;
-            for (const n of Notifs.notClosed.filter(n => n.appName === appName)) {
-                n.close();
-                cleared++;
-                if (cleared > 30) {
-                    interval = 5;
-                    return;
-                }
-            }
+            const batch = Notifs.notClosed.filter(n => n.appName === appName).slice(0, 31);
+            Notifs.closeRecords(batch);
+            if (batch.length > 30)
+                interval = 5;
         }
     }
 
