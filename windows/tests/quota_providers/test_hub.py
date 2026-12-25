@@ -415,8 +415,8 @@ class ProgressMessages(unittest.TestCase):
         matched = threading.Event()
         original = quota_providers.Service.set_summary
 
-        def set_summary(service_, rows):
-            original(service_, rows)
+        def set_summary(service_, *args):
+            original(service_, *args)
             matched.set()
 
         def http(method, url, headers, data, timeout, **_):
@@ -443,13 +443,42 @@ class ProgressMessages(unittest.TestCase):
             feed.write(json.dumps({"type": "configure", "baseUrl": "http://127.0.0.1:1", "adminKey": KEY}) + "\n")
             feed.flush()
             self.assertTrue(reached.wait(10))
-            feed.write(json.dumps({"type": "summary", "accounts": [
+            feed.write(json.dumps({"type": "summary", "revision": 3, "accounts": [
                 {"ref": "codex:row", "provider": "codex", "keys": ["x1@x"]}]}) + "\n")
             feed.write('{"type":"quit"}\n')
             feed.flush()
             thread.join(20)
         self.assertEqual(lines[0]["type"], "progress")
         self.assertEqual(lines[0]["accounts"][0]["summaryRef"], "codex:row")
+        self.assertEqual(lines[0]["accounts"][0]["summaryRevision"], 3)
+
+    def test_accounts_name_the_summary_they_were_matched_against(self):
+        svc, out = self.build([("codex", "x1"), ("codex", "x2")])
+        svc.run_pass()
+        self.assertEqual([a["summaryRevision"] for m in out for a in m["accounts"]], [0, 0, 0])
+        svc.set_summary([], 2)
+        svc.emit()
+        self.assertEqual([a["summaryRevision"] for a in out[-1]["accounts"]], [2, 2])
+
+    def test_a_cancelled_timer_that_still_fires_leaves_the_newer_one(self):
+        out = []
+        timers = Timers()
+        progress = quota_providers.Progress(out.append, timers)
+        progress.add([{"id": "a"}])
+        late = timers.fire
+        progress.add([{"id": "b"}], "codex")
+        progress.add([{"id": "c"}])
+        late()
+        self.assertEqual(len(out), 2)
+        self.assertIsNotNone(progress.timer)
+        timers.elapse()
+        self.assertEqual(out[-1]["accounts"], [{"id": "c"}])
+        # Nor does one that fires after the pass has ended send anything.
+        progress.add([{"id": "d"}])
+        late = timers.fire
+        progress.end()
+        late()
+        self.assertEqual(len(out), 3)
 
 
 class Refusals(unittest.TestCase):

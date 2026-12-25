@@ -5,14 +5,15 @@ The drawer starts this only while the Agent usage panel is on and kills it when
 the panel goes off. It speaks JSON lines over stdin and stdout:
 
   in   {"type":"configure","baseUrl","adminKey","refreshIntervalMs","state":{...}}
-       {"type":"summary","accounts":[{"ref","provider","keys":[...]}]}
+       {"type":"summary","revision":n,"accounts":[{"ref","provider","keys":[...]}]}
        {"type":"refresh","force":bool}
   out  {"type":"progress","accounts":[...],"complete":[provider,...]}
        {"type":"snapshot","hub":{"state"},"accounts":[...],"nextDueAt","state":{...}}
 
 A pass reads one account after another and ends with one snapshot. Until then,
 progress carries the accounts read so far, and every account of a provider once
-none of its own is left to read.
+none of its own is left to read. Each account names the summary revision it was
+matched against, so the drawer can drop progress matched against another one.
 
 The management key arrives on stdin only, never argv or the environment, and is
 never written out: every stderr line goes through core.REDACTOR, and stdout
@@ -78,6 +79,7 @@ class Progress:
         self.new_timer = timer
         self.lock = threading.Lock()
         self.timer = None
+        self.turn = 0  # of the live timer: a cancelled one may already be firing
         self.reset()
 
     def reset(self) -> None:
@@ -102,13 +104,17 @@ class Progress:
         self.complete = []
         if self.timer is not None:
             self.timer.cancel()
-        self.timer = self.new_timer(self.gap, self.elapsed)
+        self.turn += 1
+        turn = self.turn
+        self.timer = self.new_timer(self.gap, lambda: self.elapsed(turn))
         self.timer.daemon = True
         self.timer.start()
         self.gap *= 2
 
-    def elapsed(self) -> None:
+    def elapsed(self, turn: int) -> None:
         with self.lock:
+            if self.timer is None or turn != self.turn:
+                return
             self.timer = None
             if self.records:
                 self.send()
@@ -134,7 +140,8 @@ class Service:
         self.accounts: dict[str, Account] = {}
         self.order: list[str] = []
         self.scheduler = Scheduler()
-        self.summary: list = []
+        # (revision, rows) of the last summary message.
+        self.summary: tuple = (0, [])
         # Claude 429 windows by account tag: {tag: {"until": s, "strikes": n}}.
         self.rate_windows: dict = {}
         self.lock = threading.Lock()
@@ -167,14 +174,14 @@ class Service:
             if until is not None and isinstance(tag, str):
                 self.rate_windows.setdefault(tag, {"until": until / 1000, "strikes": int(strikes or 1)})
 
-    def set_summary(self, rows) -> None:
+    def set_summary(self, rows, revision=0) -> None:
         summary = []
         for row in core.items(rows):
             row = core.obj(row)
             keys = {str(k).strip().lower() for k in core.items(row.get("keys")) if isinstance(k, str) and k.strip()}
             if isinstance(row.get("ref"), str) and keys:
                 summary.append((str(row.get("provider") or "").lower(), row["ref"], keys))
-        self.summary = summary  # at once: a pass may be reading it
+        self.summary = (revision, summary)  # at once: a pass may be reading it
 
     # -- Pass ----------------------------------------------------------------
 
@@ -308,7 +315,7 @@ class Service:
     # -- Output --------------------------------------------------------------
 
     def summary_ref(self, login) -> str | None:
-        rows = [(ref, keys) for provider, ref, keys in self.summary if provider == login.kind]
+        rows = [(ref, keys) for provider, ref, keys in self.summary[1] if provider == login.kind]
         # The manager's per-credential ID wins over a shared email (for example,
         # two Codex workspaces). Legacy summaries may still carry raw identity.
         exact = {ref for ref, keys in rows if login.manager_id in keys}
@@ -319,6 +326,8 @@ class Service:
         provider = PROVIDERS[account.login.kind]
         ctx = Ctx(account.login, self.clock(), account.memory, account.tag, self.rate_windows)
         snap = provider.snapshot(ctx)
+        # Before the match below: a summary arriving in between only makes it look old.
+        revision = self.summary[0]
         record = {
             "id": "hub-" + account.tag,
             "provider": provider.KIND,
@@ -330,6 +339,7 @@ class Service:
             "windows": snap.get("windows", []),
             "readAt": core.iso(account.read_at),
             "summaryRef": self.summary_ref(account.login),
+            "summaryRevision": revision,
         }
         for field in ("resetCredits", "history"):
             if field in snap:
@@ -404,7 +414,7 @@ def serve(stdin=None, stdout=None) -> int:
         elif kind == "summary":
             # Not behind the lock: progress from a pass already running needs the
             # matches too, or its accounts would show beside their summary rows.
-            service.set_summary(message.get("accounts"))
+            service.set_summary(message.get("accounts"), message.get("revision"))
             with service.lock:
                 if service.hub is not None and service.listed:
                     service.emit()

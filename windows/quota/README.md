@@ -135,7 +135,8 @@ Rules, after OpenUsage:
   second. An account replaces only its own earlier reading. A provider with no
   earlier reading appears once all its accounts have been read, so no bar pools
   part of them. The status and the reading's age wait for the snapshot, and
-  progress never writes the cache.
+  the cache is written from the last snapshot and summary only. A pass that ends
+  without a snapshot leaves the last good reading on screen.
 - Scheduling: the helper keeps a deadline per account and reports the
   earliest; the drawer arms one single-shot timer for it, so nothing polls. An
   account is read automatically at most every 300 s, whatever

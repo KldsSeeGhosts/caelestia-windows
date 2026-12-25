@@ -89,14 +89,24 @@ test("banner process startup does not reset failures, but a command acknowledgem
 function quotaRig() {
     const root = { enabled: true, keyRefused: false, hubWanted: true, hubOnly: true,
         hubStarting: false, loading: true, hubState: "", hubRecords: [], hubPartial: [],
-        summaryRecords: [], providers: [], selectedProviderId: "", writes: [],
+        summaryRecords: [], providers: [], savedProviders: [], summaryIdentities: [], summaryRevision: 0,
+        hubPartialPending: false, clockHolders: 1, adminKey: "test-only", mapHubAccounts: accounts => accounts,
+        selectedProviderId: "", writes: [],
         cachePath: "/fake/quota-summary.json", cacheRecord: record => record,
         defaultProviderId() { return this.providers[0]?.id || ""; },
         friendlyError: value => value, hubUpdatedAt: 0 };
-    const context = { root, hubTimer: timer(), hubStartCheck: timer(), hubProcess: { running: false, signal() {} },
+    const context = { root, hubTimer: timer(), hubStartCheck: timer(), progressHold: timer(), hubProcess: { running: false, signal() {} },
         cacheFile: { setText(text) { root.writes.push(text); } },
-        Hub: { order: rows => rows, merge: (a, b) => [...a, ...b] } };
-    install(quota, ["stopHub", "rebuild", "showRecords", "writeCache", "startHub", "hubFailed", "applyHubStatus"], context);
+        Hub: { order: rows => rows, merge: (a, b) => [...a, ...b], refusalMatches: record => !!record,
+            progress: (rows, records) => [...rows.filter(row => !records.some(r => r.id === row.id)), ...records] } };
+    install(quota, ["stopHub", "rebuild", "showRecords", "writeCache", "startHub", "hubFailed", "applyHubStatus",
+        "endHubPass", "showHubProgress"], context);
+    const args = (name, param) => root[name] = value => run(body(quota, name), { ...context, [param]: value });
+    args("mergeRecords", "hubRows");
+    args("setSummaryIdentities", "identities");
+    args("applyHubProgress", "message");
+    args("applyHubSnapshot", "message");
+    args("adoptRefusal", "record");
     return context;
 }
 
@@ -202,7 +212,7 @@ test("a real exit wins the deferred spawn check; disabling cancels it", () => {
 test("progress from a running pass changes the rows only: no cache write, status or age", () => {
     const context = quotaRig();
     const { root } = context;
-    const progressHold = { running: false, start() { this.running = true; } };
+    const progressHold = { running: false, start() { this.running = true; }, stop() { this.running = false; } };
     Object.assign(context, { progressHold, Date: { now: () => clock } });
     let clock = 0;
     const show = root.showRecords;
@@ -216,7 +226,8 @@ test("progress from a running pass changes the rows only: no cache write, status
     const progress = (...ids) => run(body(quota, "applyHubProgress"),
         { ...context, message: { accounts: ids.map(id => ({ id, provider: "codex" })), complete: [] } });
     // The saved rows from before a restart are the ones progress updates.
-    Object.assign(root, { providers: [{ id: "saved", provider: "codex" }], status: "loading", lastUpdatedAt: 5 });
+    root.savedProviders = root.providers = [{ id: "saved", provider: "codex" }];
+    Object.assign(root, { status: "loading", lastUpdatedAt: 5 });
     const shown = () => root.providers.map(r => r.id).join();
     // A closed drawer does no work for it.
     root.clockHolders = 0;
@@ -244,6 +255,80 @@ test("progress from a running pass changes the rows only: no cache write, status
     root.hubWanted = false;
     progress("late");
     assert.equal(shown(), "saved,a,b,c");
+});
+
+// A drawer showing one account a running pass has read, over a saved reading.
+function midPass() {
+    const context = quotaRig();
+    const { root } = context;
+    Object.assign(root, { abortRequests() {}, showRefusal() {}, hubStarting: false });
+    root.hubRecords = [{ id: "a", reading: "old" }, { id: "b", reading: "old" }];
+    root.rebuild();
+    context.progressHold.running = false;
+    root.applyHubProgress({ accounts: [{ id: "a", reading: "new" }], complete: [] });
+    const reading = rows => rows.map(r => r.id + ":" + r.reading).sort().join();
+    assert.equal(reading(root.providers), "a:new,b:old");
+    return { context, root, shown: () => reading(root.providers),
+        saved: () => reading(JSON.parse(root.writes.at(-1)).providers) };
+}
+
+test("the cache never holds a running pass, whoever writes it", () => {
+    for (const write of [
+        root => root.writeCache(), // the spend replies
+        root => root.rebuild(), // a summary
+        root => root.adoptRefusal({ code: "banned" }),
+    ]) {
+        const { root, saved } = midPass();
+        const before = root.writes.length;
+        write(root);
+        assert.equal(root.writes.length, before + 1);
+        assert.equal(saved(), "a:old,b:old");
+    }
+});
+
+test("however a pass ends, the drawer is back to the last good reading", () => {
+    const ends = {
+        refusal: root => root.applyHubSnapshot({ state: { refusal: { code: "banned" } } }),
+        "refused key": root => { root.keyRefused = true; root.stopHub(); },
+        "switched off": root => { root.enabled = false; root.stopHub(); },
+        crash: root => root.hubFailed(),
+        "exit after it is no longer wanted": root => { root.hubWanted = false; root.hubFailed(); },
+        "another summary": root => root.setSummaryIdentities([{ ref: "codex:x" }]),
+    };
+    for (const [name, end] of Object.entries(ends)) {
+        const { context, root, shown } = midPass();
+        root.hubPartialPending = true;
+        context.progressHold.pending = true;
+        end(root);
+        assert.equal(shown(), "a:old,b:old", name);
+        assert.deepEqual([root.hubPartial.length, root.hubPartialPending, context.progressHold.pending], [0, false, false], name);
+        // The next pass starts from the saved rows, not from the abandoned ones.
+        Object.assign(root, { enabled: true, hubWanted: true });
+        root.applyHubProgress({ accounts: [{ id: "b", reading: "new" }], complete: [] });
+        assert.equal(shown(), "a:old,b:new", name);
+    }
+    // Another endpoint ends it too.
+    assert.match(body(quota, "applyEndpoint"), /abortRequests\(\);\s+root\.endHubPass\(\);/);
+});
+
+test("progress matched against another summary never shows beside its rows", () => {
+    const { root } = quotaRig();
+    root.hubOnly = false;
+    root.setSummaryIdentities([{ ref: "codex:row" }]);
+    root.summaryRecords = [{ id: "row" }];
+    root.rebuild();
+    const ids = () => root.providers.map(r => r.id).join();
+    const progress = summaryRevision => root.applyHubProgress({ accounts: [{ id: "login", summaryRevision }], complete: [] });
+    progress(0); // read before the helper had the summary
+    assert.equal(ids(), "row");
+    // The same summary again changes nothing; matched progress shows.
+    root.setSummaryIdentities([{ ref: "codex:row" }]);
+    progress(1);
+    assert.equal(ids(), "row,login");
+    // With no summary to expect, nothing is held back.
+    const alone = quotaRig().root;
+    alone.applyHubProgress({ accounts: [{ id: "login", summaryRevision: 7 }], complete: [] });
+    assert.equal(alone.providers.map(r => r.id).join(), "login");
 });
 
 const keepalive = block(quota, "id: keepaliveProcess", "    function applyKeepaliveSummary");

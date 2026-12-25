@@ -81,8 +81,11 @@ Singleton {
     // { today | yesterday | month: { total, rows: [{ provider, cost }] } }
     property var spend: ({})
 
-    // Hub mode (see above). summaryRecords and hubRecords are the two sources;
-    // providers is their merge.
+    // Hub mode (see above). summaryRecords and hubRecords are the two sources.
+    // savedProviders is their merge, or the cached rows until there is one, and
+    // the only thing the cache is written from. providers is what the drawer
+    // shows: savedProviders, or the merge with hubPartial while a pass runs.
+    property var savedProviders: []
     property var summaryRecords: []
     property var hubRecords: []
     // hubRecords with the accounts the running pass has read so far; empty between passes.
@@ -90,6 +93,8 @@ Singleton {
     // hubPartial holds accounts the drawer has not been given yet.
     property bool hubPartialPending: false
     property var summaryIdentities: []
+    // Counts changes of summaryIdentities; the helper's accounts name the one they matched.
+    property int summaryRevision: 0
     // quota/summary answered 404: stock CLIProxyAPI, so the hub is the only source.
     property bool summaryMissing: false
     // The helper's view of the hub: "" (not started), ok, key_rejected, banned,
@@ -420,6 +425,7 @@ Singleton {
             // Another endpoint: nothing already in flight is about it. Abort so
             // its late answer cannot be read as this key's, then ask again.
             root.abortRequests();
+            root.endHubPass();
             // Find out again whether it has a summary.
             root.summaryMissing = false;
             root.summaryAnswered = false;
@@ -444,7 +450,8 @@ Singleton {
             return;
         if (!cached || !Array.isArray(cached.providers) || cached.providers.length === 0)
             return;
-        root.providers = cached.providers;
+        root.savedProviders = cached.providers;
+        root.providers = root.savedProviders;
         root.lastUpdatedAt = Number(cached.lastUpdatedAt) || 0;
         root.ttlMs = Number(cached.ttlMs) || 0;
         root.todayCostUsd = (typeof cached.todayCostUsd === "number" && Number.isFinite(cached.todayCostUsd))
@@ -516,8 +523,8 @@ Singleton {
             return;
         try {
             const cachedProviders = [];
-            for (let i = 0; i < root.providers.length; i++)
-                cachedProviders.push(root.cacheRecord(root.providers[i], i));
+            for (let i = 0; i < root.savedProviders.length; i++)
+                cachedProviders.push(root.cacheRecord(root.savedProviders[i], i));
             cacheFile.setText(JSON.stringify({
                 schemaVersion: 1,
                 lastUpdatedAt: root.lastUpdatedAt,
@@ -1096,8 +1103,8 @@ Singleton {
         root.summaryMissing = false;
         root.summaryAnswered = true;
         root.summaryRecords = ordered;
-        root.summaryIdentities = Hub.identities(summary);
-        root.hubCommand({ type: "summary", accounts: root.summaryIdentities });
+        root.setSummaryIdentities(Hub.identities(summary));
+        root.sendSummaryIdentities();
         root.todayCostUsd = (typeof summary.todayCostUsd === "number" && Number.isFinite(summary.todayCostUsd))
             ? summary.todayCostUsd : null;
         root.lastUpdatedAt = stamp;
@@ -1110,15 +1117,27 @@ Singleton {
         return true;
     }
 
-    // providers = the summary rows with the hub's detail merged in, plus the
-    // hub accounts the summary does not have. Keeps the selected provider.
+    // The summary rows with the hub's detail merged in, plus the hub accounts
+    // the summary does not have.
+    function mergeRecords(hubRows: var): var {
+        return Hub.order(Hub.merge(root.summaryRecords, hubRows));
+    }
+
+    // Called when a source changes. Source transitions and failed reads can
+    // briefly have no rows: the last useful reading, including one restored
+    // from disk, then stays.
     function rebuild(): void {
-        if (root.showRecords())
+        const merged = root.mergeRecords(root.hubRecords);
+        const kept = merged.length === 0 && root.savedProviders.length > 0;
+        if (!kept)
+            root.savedProviders = merged;
+        root.showRecords();
+        if (!kept)
             root.writeCache();
     }
 
-    // False when there is nothing to show and the last reading stays.
-    function showRecords(): bool {
+    // Shows the saved rows, or the running pass over them. Keeps the selected provider.
+    function showRecords(): void {
         const prior = root.selectedProviderId;
         let priorProvider = "";
         for (let i = 0; i < root.providers.length; i++) {
@@ -1127,11 +1146,7 @@ Singleton {
                 break;
             }
         }
-        const merged = Hub.order(Hub.merge(root.summaryRecords, root.hubPartial.length > 0 ? root.hubPartial : root.hubRecords));
-        // Source transitions and failed reads can briefly have no rows. Keep
-        // the last useful reading, including one restored from disk.
-        if (merged.length === 0 && root.providers.length > 0)
-            return false;
+        const merged = root.hubPartial.length > 0 ? root.mergeRecords(root.hubPartial) : root.savedProviders;
         root.providers = merged;
         if (!merged.some(r => r.id === prior)) {
             // A cached summary uses display-only ids. Keep the same provider
@@ -1139,7 +1154,6 @@ Singleton {
             const fallback = priorProvider ? merged.find(r => r.provider === priorProvider) : null;
             root.selectedProviderId = fallback ? fallback.id : root.defaultProviderId();
         }
-        return true;
     }
 
     // -- Hub mode --------------------------------------------------------------
@@ -1147,7 +1161,7 @@ Singleton {
     // No summary (stock CPA, or an opted-in LAN/Tailscale http hub): the hub is the only source.
     function useHubOnly(): void {
         root.summaryRecords = [];
-        root.summaryIdentities = [];
+        root.setSummaryIdentities([]);
         root.applyHubStatus();
         root.rebuild();
     }
@@ -1169,6 +1183,19 @@ Singleton {
             hubProcess.write(JSON.stringify(message) + "\n");
     }
 
+    // Progress matched against other rows would show accounts twice.
+    function setSummaryIdentities(identities: var): void {
+        if (JSON.stringify(identities) === JSON.stringify(root.summaryIdentities))
+            return;
+        root.summaryIdentities = identities;
+        root.summaryRevision++;
+        root.endHubPass();
+    }
+
+    function sendSummaryIdentities(): void {
+        root.hubCommand({ type: "summary", revision: root.summaryRevision, accounts: root.summaryIdentities });
+    }
+
     // The key goes to the helper here, over stdin, and nowhere else.
     function sendHubConfig(): void {
         root.hubCommand({
@@ -1187,7 +1214,19 @@ Singleton {
         }
     }
 
+    // However a pass ends, what it had read so far goes with it: the drawer is
+    // back to the saved rows and the next pass starts from them.
+    function endHubPass(): void {
+        const partial = root.hubPartial.length > 0;
+        root.hubPartial = [];
+        root.hubPartialPending = false;
+        progressHold.stop();
+        if (partial)
+            root.showRecords();
+    }
+
     function hubFailed(): void {
+        root.endHubPass();
         root.hubStarting = false;
         if (!root.hubWanted)
             return;
@@ -1206,10 +1245,9 @@ Singleton {
         // Switched off: keep the reading for when it comes back on. Not wanted
         // any more (the setting went off and the summary answers): drop it.
         // A refusal stops requests, not the last-good readings or their cache.
-        if (root.enabled && !root.keyRefused && (root.hubRecords.length > 0 || root.hubPartial.length > 0)) {
+        root.endHubPass();
+        if (root.enabled && !root.keyRefused && root.hubRecords.length > 0) {
             root.hubRecords = [];
-            root.hubPartial = [];
-            root.hubPartialPending = false;
             root.hubState = "";
             root.rebuild();
         }
@@ -1236,10 +1274,14 @@ Singleton {
     function applyHubProgress(message: var): void {
         if (!root.hubWanted)
             return;
+        const accounts = Array.isArray(message.accounts) ? message.accounts : [];
+        // Read before the helper had these summary rows: the snapshot brings them matched.
+        if (!root.hubOnly && accounts.some(a => a && a.summaryRevision !== root.summaryRevision))
+            return;
         const shown = root.hubPartial.length > 0 ? root.hubPartial
             : root.hubRecords.length > 0 ? root.hubRecords
-            : root.hubOnly ? root.providers : []; // the saved rows, after a restart
-        root.hubPartial = Hub.progress(shown, root.mapHubAccounts(message.accounts),
+            : root.hubOnly ? root.savedProviders : []; // from the cache, after a restart
+        root.hubPartial = Hub.progress(shown, root.mapHubAccounts(accounts),
             Array.isArray(message.complete) ? message.complete : []);
         root.hubPartialPending = true;
         root.showHubProgress();
@@ -1259,12 +1301,16 @@ Singleton {
     }
 
     function applyHubSnapshot(message: var): void {
-        if (root.adoptRefusal(message.state && message.state.refusal))
+        if (root.adoptRefusal(message.state && message.state.refusal)) {
+            root.endHubPass();
             return;
+        }
         root.hubState = String(message.hub && message.hub.state || "");
         root.hubRecords = root.mapHubAccounts(message.accounts);
+        // endHubPass, without showing the rows this replaces.
         root.hubPartial = [];
         root.hubPartialPending = false;
+        progressHold.stop();
         if (message.state && typeof message.state === "object")
             root.hubSaved = message.state;
         root.hubUpdatedAt = Date.now();
@@ -1310,7 +1356,7 @@ Singleton {
             if (hubProcess.running) {
                 root.sendHubConfig();
                 if (!root.hubOnly)
-                    root.hubCommand({ type: "summary", accounts: root.summaryIdentities });
+                    root.sendSummaryIdentities();
             } else if (root.hubStarting) {
                 hubStartCheck.start();
             }
