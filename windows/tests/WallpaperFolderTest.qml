@@ -5,6 +5,7 @@ import Quickshell.Io
 import Quickshell.Windows as Native
 import Caelestia.Config
 import Caelestia.I18n
+import Caelestia.Images
 import qs.components
 import qs.components.controls
 import qs.components.wallpaper
@@ -467,7 +468,7 @@ if (($attributes -band [IO.FileAttributes]::Hidden) -ne 0) {
     }
 
     function waitForThumbnails(carousel, paths): var {
-        const sources = paths.map(path => Qt.resolvedUrl(Paths.absolutePath(path)).toString());
+        const sources = paths.map(path => ImageThumbnails.url(Paths.absolutePath(path), Paths.cache));
         let tiles = [];
         root.waitFor(() => {
             // ListView can replace delegates while Image loads asynchronously.
