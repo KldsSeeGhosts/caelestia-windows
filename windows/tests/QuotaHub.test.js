@@ -168,3 +168,22 @@ test("a request is tagged by the key it used, without the key", () => {
     assert.equal(a.length, 16);
     assert.ok(!a.includes("SENTINEL"));
 });
+
+test("an account that reports itself is not covered by its provider's error", () => {
+    for (const status of ["ok", "disabled", "inactive"])
+        assert.equal(hub("reportsItself", { status }), true);
+    for (const account of [{ status: "error" }, { status: "" }, {}, null])
+        assert.equal(hub("reportsItself", account), false);
+});
+
+test("the hub marks switched-off logins and accounts Google wants verified", () => {
+    const summary = [row("codex", "on"), row("codex", "off"),
+        row("antigravity", "g", { quotaAuthRequired: true, errorCode: "unauthorized", quotaError: "Signed out" })];
+    const verify = row("antigravity", "hub-g", { summaryRef: "antigravity:g", errorCode: "verify_required", quotaError: "Verify" });
+    const out = hub("merge", summary, [verify], ["codex:off"]);
+    assert.deepEqual(out.map(r => !!r.disabled), [false, true, false]);
+    assert.equal(out[2].errorCode, "verify_required");
+    assert.equal(out[2].quotaError, "Verify");
+    // A row the summary read successfully keeps its own state.
+    assert.equal(hub("merge", [row("antigravity", "g")], [verify], [])[0].quotaError, undefined);
+});

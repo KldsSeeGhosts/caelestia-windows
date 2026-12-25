@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import sys
 import unittest
+from types import SimpleNamespace
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "quota"))
 sys.path.insert(0, os.path.join(ROOT, "providers"))
@@ -11,6 +12,7 @@ sys.path.insert(0, os.path.join(ROOT, "providers"))
 import antigravity  # noqa: E402
 import claude  # noqa: E402
 import codex  # noqa: E402
+import core  # noqa: E402
 from core import parse_time  # noqa: E402
 
 NOW = 1_800_000_000.0
@@ -156,6 +158,18 @@ class AntigravityMapping(unittest.TestCase):
         self.assertEqual(antigravity.map_plan({"paidTier": {"id": "g1-ultra-tier"}}), "Google AI Ultra")
         self.assertEqual(antigravity.map_plan({"currentTier": {"name": "free tier"}}), "Free Tier")
         self.assertEqual(antigravity.map_plan({"paidTier": None, "currentTier": None}), "")
+
+    def test_an_unverified_account_is_not_a_signed_out_one(self):
+        def code(status, body):
+            ctx = SimpleNamespace(memory={"project": "p", "plan": "x"})
+            response = SimpleNamespace(status=status, ok=False, json=lambda: body)
+            with self.assertRaises(core.ProviderError) as raised:
+                antigravity.read(ctx, lambda *args, **kwargs: response)
+            return raised.exception.code
+        verify = {"error": {"details": [{"reason": "VALIDATION_REQUIRED"}]}}
+        self.assertEqual(code(403, verify), "verify_required")
+        self.assertEqual(code(403, {"error": {"details": None}}), "unauthorized")
+        self.assertEqual(code(401, None), "unauthorized")
 
 
 if __name__ == "__main__":

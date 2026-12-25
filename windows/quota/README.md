@@ -212,7 +212,9 @@ Robin Ebers). No code or assets of either are included. Top to bottom, inside a
    single account). Hovering a bar lists its accounts. Accounts that are
    disabled, on cooldown or waiting for a new login stay out of the pool, and
    the count reads `2 of 3 accounts`; when none is left, their last figures show
-   faintly. A failed read shows its reason under the bars. A model-scoped limit
+   faintly. A provider whose accounts are all disabled in CPA is left out. A
+   failed read shows its reason under the bars, unless it is a signed-out account
+   beside others that still work: then only its own row says so. A model-scoped limit
    (`Opus · Week`) joins the overview once 30% or less is left. Windows are
    never invented, and a missing figure is a dash, not zero;
 3. activating a provider opens its accounts underneath, one provider at a time:

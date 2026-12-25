@@ -16,7 +16,8 @@ import "../modules/areapicker/CaptureLogic.js" as Logic
 Singleton {
     id: root
 
-    // The provider dismisses panels before the freeze; it does not start capture.
+    // The provider closes panels when that is asked for, and lists the open ones
+    // for the picker; it does not start capture.
     property var glazierProvider: Glazier
     // Set by the AreaPicker instance in shell.qml, cleared when it goes away.
     property var picker: null
@@ -28,6 +29,32 @@ Singleton {
     property var retiredPreviewFiles: []
 
     readonly property bool shellAvailable: picker !== null
+
+    // The picker is up but does not have every screen's frame yet. Its windows
+    // already take the pointer and the keyboard, which is what closes a hover
+    // drawer or a focused panel, so without a hold those would be frozen half
+    // closed. The drawers ask holdPanels() before closing for either reason.
+    readonly property bool freezing: picker?.freezing ?? false
+    property var heldCloses: []
+
+    // Returns whether `close` was put off. It then runs once the frames are in,
+    // behind the frozen image, or when the picker goes away without them.
+    function holdPanels(close: var): bool {
+        if (!freezing)
+            return false;
+        heldCloses.push(close);
+        return true;
+    }
+
+    onFreezingChanged: {
+        if (freezing || heldCloses.length === 0)
+            return;
+        const closes = heldCloses;
+        heldCloses = [];
+        for (const close of closes)
+            close();
+    }
+
     readonly property var ownedPreviewFiles: thumbnails?.ownedPreviewFiles ?? []
     onOwnedPreviewFilesChanged: rememberPreviewFiles()
     onRetiredPreviewFilesChanged: rememberPreviewFiles()
@@ -76,13 +103,16 @@ Singleton {
 
     // `name` is the upstream picker function: open, openFreeze, openClip or
     // openFreezeClip. All four honor Quick Capture settings.
+    // Open panels stay and are part of the image. `closePanels` is for callers
+    // that sit in a panel themselves, such as the launcher action.
     // The return value means accepted, not completed.
-    function screenshot(name = "open"): bool {
-        return request(name);
+    function screenshot(name = "open", closePanels = false): bool {
+        return request(name, false, closePanels);
     }
 
     function record(sound = false): bool {
-        return request("record", sound);
+        // A recording is live, so a hover panel would close as it starts.
+        return request("record", sound, true);
     }
 
     function showHistory(): bool {
@@ -90,7 +120,7 @@ Singleton {
     }
 
     // Screenshot and recording entry points share the same routing decision.
-    function request(name, sound = false): bool {
+    function request(name, sound, closePanels): bool {
         const options = name === "record" ? { recording: true, sound } : Logic.pickerOptions(name);
         if (!options)
             return false;
@@ -102,8 +132,12 @@ Singleton {
             return false;
         if (picker.opened || pending)
             return true;
-        pending = options;
         pendingSince = Date.now();
+        if (!closePanels) {
+            picker.open(false, false, pendingSince);
+            return true;
+        }
+        pending = options;
         // Close open panels first so a half-closed launcher is not frozen
         // into the image. With nothing open this
         // resolves at once and adds no delay.
@@ -122,7 +156,7 @@ Singleton {
             pending = null;
             wait.stop();
             if (picker)
-                picker.open(options.recording === true, options.sound === true);
+                picker.open(options.recording === true, options.sound === true, pendingSince);
         } else if (Date.now() - pendingSince > glazierProvider.hiddenTimeout) {
             pending = null;
             wait.stop();

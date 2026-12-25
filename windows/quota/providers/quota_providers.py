@@ -8,7 +8,7 @@ the panel goes off. It speaks JSON lines over stdin and stdout:
        {"type":"summary","revision":n,"accounts":[{"ref","provider","keys":[...]}]}
        {"type":"refresh","force":bool}
   out  {"type":"progress","accounts":[...],"complete":[provider,...]}
-       {"type":"snapshot","hub":{"state"},"accounts":[...],"nextDueAt","state":{...}}
+       {"type":"snapshot","hub":{"state"},"accounts":[...],"disabled":[ref,...],"nextDueAt","state":{...}}
 
 A pass reads one account after another and ends with one snapshot. Until then,
 progress carries the accounts read so far, and every account of a provider once
@@ -160,6 +160,7 @@ class Service:
             if changed:
                 # Another hub or key: its logins are listed afresh.
                 self.accounts.clear()
+                self.hub.disabled = []
                 self.order = []
                 self.scheduler = Scheduler(self.scheduler.interval)
                 self.listed = False
@@ -348,6 +349,10 @@ class Service:
 
     def emit(self) -> None:
         accounts = [self.account_record(self.accounts[k]) for k in self.order]
+        # Summary rows of logins switched off in the hub. A row an enabled login
+        # matched is never one of them: two logins can share an email.
+        live = {a["summaryRef"] for k, a in zip(self.order, accounts) if not self.accounts[k].missing}
+        off = {self.summary_ref(login) for login in self.hub.disabled} - live - {None}
         now = self.clock()
         windows = {tag: {"until": int(w["until"] * 1000), "strikes": w["strikes"]}
                    for tag, w in self.rate_windows.items() if w["until"] > now}
@@ -359,6 +364,7 @@ class Service:
             "schemaVersion": core.SCHEMA_VERSION,
             "hub": {"state": self.hub_state},
             "accounts": accounts,
+            "disabled": sorted(off),
             "nextDueAt": None if self.hub.refusal else int(self.scheduler.next_deadline(now) * 1000),
             "state": state,
         })

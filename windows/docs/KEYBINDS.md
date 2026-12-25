@@ -177,6 +177,10 @@ the shell picker.
 
 The picker freezes every screen first, then lets you drag a region, click a
 window to select it, or click where no window is to select the whole monitor.
+Open shell panels, such as the quota drawer, stay in the image and can be
+clicked like a window. They may close behind the frozen image. The launcher's
+**Screenshot** action closes the launcher and any other open panel first, and so
+does a recording.
 Esc or a right click cancels. Releasing the mouse copies the image and shows a
 thumbnail by default. The selection cannot span monitors. To change the
 automatic action, open **Screenshot history** and choose **Quick Capture**.

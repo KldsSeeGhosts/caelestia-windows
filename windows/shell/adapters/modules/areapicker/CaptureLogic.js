@@ -71,6 +71,20 @@ function screenWindows(stack, screen) {
     return result;
 }
 
+// The shell's open panels as targets. They are already in the screen's own
+// coordinates, but one that is still sliding can reach past the edge.
+function panelWindows(panels, screen) {
+    var result = [];
+    var entries = panels || [];
+    for (var i = 0; i < entries.length; i++) {
+        var r = entries[i].rect;
+        var local = spanRect(r.x, r.y, r.x + r.width, r.y + r.height, screen);
+        if (local.width >= 1 && local.height >= 1)
+            result.push({ id: entries[i].id, title: entries[i].title, rect: local });
+    }
+    return result;
+}
+
 // Topmost window under the point, or null.
 function hitWindow(windows, x, y) {
     for (var i = 0; i < windows.length; i++) {

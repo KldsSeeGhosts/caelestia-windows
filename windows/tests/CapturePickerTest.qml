@@ -30,6 +30,8 @@ ShellRoot {
     property int assertions: 0
     property int dismissCalls: 0
     property bool surfacesHiddenNow: true
+    property var openPanels: []
+    property int heldRuns: 0
     property string saveRoot: (Quickshell.env("CAELESTIA_STATE_DIR") || "").replace(/\\/g, "/") + "/picker-test"
     property string savedPath: ""
     // Hand-over files live in the OS temp directory. The fixture runner points
@@ -68,6 +70,7 @@ ShellRoot {
         property int hiddenTimeout: 2000
         function dismiss(): void { root.dismissCalls++; }
         function surfacesHidden(): bool { return root.surfacesHiddenNow; }
+        function panelTargets(screen): var { return root.openPanels; }
     }
 
     // Records the clipboard writes. The real clipboard is never touched.
@@ -297,9 +300,9 @@ ShellRoot {
         check(CaptureUi.shellAvailable, "screenshots don't depend on recorder readiness");
         check(CaptureUi.screenshot("bogus") === false, "an unknown picker name is refused");
 
-        // Panels are dismissed first. The picker waits until they are hidden.
+        // A caller inside a panel has it dismissed first. The picker waits until it is hidden.
         surfacesHiddenNow = false;
-        check(CaptureUi.screenshot("openFreeze") === true, "the shell route accepts a request");
+        check(CaptureUi.screenshot("openFreeze", true) === true, "the shell route accepts a request");
         check(dismissCalls === 1 && !picker.opened, "panels are dismissed and the picker waits for them");
         check(CaptureUi.screenshot("open") === true && dismissCalls === 1, "a second request while waiting is absorbed");
         surfacesHiddenNow = true;
@@ -1282,7 +1285,7 @@ ShellRoot {
         // A panel that never hides: the request times out and nothing opens.
         glazier.hiddenTimeout = 50;
         surfacesHiddenNow = false;
-        check(CaptureUi.screenshot("open") === true, "the request is accepted");
+        check(CaptureUi.screenshot("open", true) === true, "the request is accepted");
         waitFor(() => CaptureUi.pending === null, afterTimeout, "panel dismissal to time out");
     }
 
@@ -1296,7 +1299,49 @@ ShellRoot {
         check(CaptureUi.screenshot("open") === false && !picker.opened, "no picker while interaction is disabled");
         picker.interactionEnabled = true;
 
-        asyncCopyCases(0);
+        keptPanelStep();
+    }
+
+    // Win+Shift+S over an open panel: it is not dismissed, it stays until every
+    // frame is in, and it can be picked like a window.
+    function keptPanelStep(): void {
+        surfacesHiddenNow = false;
+        openPanels = [{ id: "panel:quota", title: "quota", rect: { x: -20, y: 40, width: 220, height: 300 } }];
+        const dismissed = dismissCalls;
+        check(!CaptureUi.holdPanels(() => { heldRuns++; }), "panels close normally without a picker");
+        check(CaptureUi.screenshot("open") === true && picker.opened && CaptureUi.pending === null,
+            "the picker opens at once over an open panel");
+        check(dismissCalls === dismissed, "and does not dismiss it");
+        check(CaptureUi.freezing && CaptureUi.holdPanels(() => { heldRuns++; }) && heldRuns === 0,
+            "a panel that wants to close waits for the frames");
+        waitFor(() => windows().length === Quickshell.screens.length
+            && windows().every(window => !!find(window.contentItem, "areaPickerView")), () => {
+            check(CaptureUi.freezing && heldRuns === 0, "it still waits while the picker windows come up");
+            readyAll();
+            check(!CaptureUi.freezing && heldRuns === 1, "and closes once every frame is in");
+            const area = areaOf(windows()[0]);
+            const front = area.windows[0];
+            check(front.id === "panel:quota" && front.rect.x === 0 && front.rect.width === 200,
+                "the open panel is the front target, clipped to its screen");
+            // Once the window is up: showing it can deliver a pointer position of its own.
+            pickerReady(() => {
+                area.moveTo(100, 100);
+                waitFor(() => area.rsx === 0 && area.rsy === 40 && area.sw === 200 && area.sh === 300, () => {
+                    picker.cancel();
+                    pickerClosed(heldCancelStep);
+                }, "the open panel under the pointer");
+            });
+        }, "picker windows over a panel");
+    }
+
+    // Esc before the frames are in must not leave a panel held open.
+    function heldCancelStep(): void {
+        check(CaptureUi.screenshot("open") && CaptureUi.holdPanels(() => { heldRuns++; }), "held again");
+        picker.cancel();
+        check(!CaptureUi.freezing && heldRuns === 2, "a cancelled picker releases the panels");
+        surfacesHiddenNow = true;
+        openPanels = [];
+        pickerClosed(() => asyncCopyCases(0));
     }
 
     readonly property var writeErrors: ["read-failed", "decode-failed", "allocation-failed", "clipboard-busy", "set-failed"]

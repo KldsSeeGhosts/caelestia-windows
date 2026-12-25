@@ -27,12 +27,22 @@ function order(records) {
     return out;
 }
 
+// Whether a summary account says for itself how it is doing, so that an error of
+// its provider as a whole does not apply to it.
+function reportsItself(account) {
+    return ["ok", "disabled", "inactive"].indexOf(String(account && account.status || "")) >= 0;
+}
+
 // A hub account the helper matched to a summary row by identity (email or
 // account id, compared inside the helper) adds its detail to that row: token
 // history and limit resets, and a plan when the summary has none. Every other
-// hub account is a row of its own. The summary row's windows and status stay.
-function merge(summary, hub) {
-    const out = (summary || []).map(r => Object.assign({}, r));
+// hub account is a row of its own. The summary row's windows and status stay,
+// except that the hub knows two things the summary does not say: that a login is
+// switched off (`disabled`, summary row ids), and that Google wants the account
+// verified where the summary only reports a refused read.
+function merge(summary, hub, disabled) {
+    const off = disabled || [];
+    const out = (summary || []).map(r => Object.assign({}, r, off.indexOf(r.id) >= 0 ? { disabled: true } : {}));
     const byId = {};
     for (const record of out)
         byId[record.id] = record;
@@ -48,6 +58,10 @@ function merge(summary, hub) {
             target.resetCredits = record.resetCredits;
         if (!target.planReported && record.planReported)
             target.tierLabel = record.tierLabel;
+        if (target.quotaAuthRequired && record.errorCode === "verify_required") {
+            for (const key of ["errorCode", "quotaError", "errorText", "statusMessage", "usageStatusText"])
+                target[key] = record[key];
+        }
     }
     return out;
 }

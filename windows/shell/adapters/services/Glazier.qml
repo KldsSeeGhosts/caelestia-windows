@@ -117,6 +117,23 @@ Singleton {
         }
         return true;
     }
+    // The open panels of a screen, topmost first, in that screen's coordinates.
+    // The drawers window covers its whole screen, so scene and screen agree.
+    readonly property var targetNames: ["popoutsWrapper", "launcher", "sessionWrapper", "quota", "dashboard",
+        "osdWrapper", "notifications", "utilities", "sidebar"]
+    function panelTargets(screen): var {
+        const panels = stateProvider.componentsFor(screen)?.panels;
+        const targets = [];
+        for (const name of panels ? targetNames : []) {
+            const panel = panels[name];
+            if (!panel?.visible || panel.width < 1 || panel.height < 1)
+                continue;
+            const at = panel.mapToItem(null, 0, 0);
+            targets.push({ id: "panel:" + name, title: name,
+                rect: { x: at.x, y: at.y, width: panel.width, height: panel.height } });
+        }
+        return targets;
+    }
     // Every invocation that can cold-start a host carries the shell-owned
     // options, so a host started by a command (e.g. after the user quit Glazier
     // from its tray) never re-registers its own hotkeys or drops the theme.

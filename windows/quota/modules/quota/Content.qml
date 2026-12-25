@@ -27,7 +27,8 @@ Item {
     readonly property color muted: Colours.paletteFor(Config.screen).m3onSurfaceVariant
     readonly property double staleAfter: Math.max(180000, Quota.refreshIntervalMs * 3)
     readonly property bool narrow: width < 300
-    readonly property var groups: Quota.providerGroups
+    // A provider whose accounts are all switched off in CPA has nothing to say.
+    readonly property var groups: Quota.providerGroups.filter(g => g.accounts.some(a => root.accountState(a) !== "disabled"))
     readonly property var noGroup: ({ provider: "", label: "", accounts: [] })
 
     // The one opened provider's id, or "".
@@ -201,7 +202,7 @@ Item {
         if (state === "cooldown")
             return qsTr("On cooldown until %1. Not routable.").arg(Qt.formatDateTime(new Date(account.cooldownUntil), "ddd h:mm AP"));
         if (state === "disabled")
-            return qsTr("Disabled in CPA. Not routable.") + (account.statusMessage ? " " + account.statusMessage : "");
+            return qsTr("Disabled in CPA. Not routable.");
         if (state === "auth")
             return account.quotaError || qsTr("Reconnect this provider in CPA Manager.");
         if (state === "none")
@@ -220,8 +221,11 @@ Item {
         return state === "auth" || (state === "stale" && (account.unavailable || account.quotaError || account.errorText))
             ? root.accountNotice(account, state) : "";
     }
-    function providerProblem(accounts: var): string {
-        const found = (accounts || []).map(a => ({ account: a, message: root.readProblem(a) })).filter(p => p.message);
+    // An account that is signed out while others still serve the provider only
+    // lowers the count beside the name; its own row says why.
+    function providerProblem(accounts: var, usable: int): string {
+        const found = (accounts || []).filter(a => usable === 0 || Logic.routable(root.accountState(a)))
+            .map(a => ({ account: a, message: root.readProblem(a) })).filter(p => p.message);
         if (!found.length)
             return "";
         return accounts.length > 1 ? root.accountName(found[0].account) + ": " + found[0].message : found[0].message;
@@ -532,7 +536,7 @@ Item {
                     provider: group.provider
                     label: group.label
                     note: group.accounts.length ? root.providerNote(group.accounts, usable.length) : ""
-                    problem: root.providerProblem(group.accounts)
+                    problem: root.providerProblem(group.accounts, usable.length)
                     faint: usable.length === 0
                     // Model-scoped limits wait in the accounts until they run low.
                     pools: Logic.pooledLimits(usable.length ? usable : group.accounts)
@@ -595,7 +599,7 @@ Item {
                     name: root.accountName(account)
                     plan: tier !== name ? tier : ""
                     notice: root.accountNotice(account, quotaState)
-                    quietNotice: root.onlyOld(account, quotaState)
+                    quietNotice: quotaState === "disabled" || root.onlyOld(account, quotaState)
                     nowMs: Quota.nowMs
                     narrow: root.narrow
                     family: root.family

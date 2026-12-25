@@ -88,7 +88,7 @@ test("banner process startup does not reset failures, but a command acknowledgem
 
 function quotaRig() {
     const root = { enabled: true, keyRefused: false, hubWanted: true, hubOnly: true,
-        hubStarting: false, loading: true, hubState: "", hubRecords: [], hubPartial: [],
+        hubStarting: false, loading: true, hubState: "", hubRecords: [], hubDisabled: [], hubPartial: [],
         summaryRecords: [], providers: [], savedProviders: [], summaryIdentities: [], summaryRevision: 0,
         hubPartialPending: false, clockHolders: 1, adminKey: "test-only", mapHubAccounts: accounts => accounts,
         selectedProviderId: "", writes: [],

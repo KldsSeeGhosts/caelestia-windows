@@ -90,6 +90,9 @@ Singleton {
     property var hubRecords: []
     // hubRecords with the accounts the running pass has read so far; empty between passes.
     property var hubPartial: []
+    // Ids of summary rows whose login is switched off in CLIProxyAPI. The summary
+    // still lists those, with old figures or an error.
+    property var hubDisabled: []
     // hubPartial holds accounts the drawer has not been given yet.
     property bool hubPartialPending: false
     property var summaryIdentities: []
@@ -906,7 +909,9 @@ Singleton {
     function friendlyError(code: string): string {
         switch (String(code || "").toLowerCase()) {
         case "unauthorized":
-            return qsTr("Account authorization needs attention in CPA.");
+            return qsTr("Signed out. Sign in to this account again in CPA.");
+        case "verify_required":
+            return qsTr("Google wants this account verified before it can be used.");
         case "rate_limited":
             return qsTr("The provider rate-limited the quota read.");
         case "timeout":
@@ -1007,7 +1012,9 @@ Singleton {
 
     function mapAccount(provider: var, account: var, providerRank: int, stamp: string, providerError: string): var {
         const providerId = root.normalizeProviderId(provider.id);
-        const code = root.errorCode(account.error) || providerError;
+        // The manager flags a whole provider when any one of its accounts fails
+        // ("some Codex accounts failed"). That is not an error of the others.
+        const code = root.errorCode(account.error) || (Hub.reportsItself(account) ? "" : providerError);
         const message = code ? root.friendlyError(code) : "";
         const failed = account.status === "error" || account.status === "unavailable" || code !== "";
         const disabled = account.status === "disabled" || account.status === "inactive";
@@ -1047,7 +1054,8 @@ Singleton {
             quotaUpdatedAt: stamp,
             quotaCheckedAt: stamp,
             quotaError: message,
-            quotaAuthRequired: /unauthorized|auth_required|reauth/i.test(code),
+            quotaAuthRequired: /unauthorized|auth_required|reauth|verify_required/i.test(code),
+            errorCode: code,
             dailyMetric: "tokens",
             tokensToday: 0,
             requestsToday: 0,
@@ -1120,7 +1128,7 @@ Singleton {
     // The summary rows with the hub's detail merged in, plus the hub accounts
     // the summary does not have.
     function mergeRecords(hubRows: var): var {
-        return Hub.order(Hub.merge(root.summaryRecords, hubRows));
+        return Hub.order(Hub.merge(root.summaryRecords, hubRows, root.hubDisabled));
     }
 
     // Called when a source changes. Source transitions and failed reads can
@@ -1246,8 +1254,9 @@ Singleton {
         // any more (the setting went off and the summary answers): drop it.
         // A refusal stops requests, not the last-good readings or their cache.
         root.endHubPass();
-        if (root.enabled && !root.keyRefused && root.hubRecords.length > 0) {
+        if (root.enabled && !root.keyRefused && (root.hubRecords.length > 0 || root.hubDisabled.length > 0)) {
             root.hubRecords = [];
+            root.hubDisabled = [];
             root.hubState = "";
             root.rebuild();
         }
@@ -1307,6 +1316,7 @@ Singleton {
         }
         root.hubState = String(message.hub && message.hub.state || "");
         root.hubRecords = root.mapHubAccounts(message.accounts);
+        root.hubDisabled = Array.isArray(message.disabled) ? message.disabled : [];
         // endHubPass, without showing the rows this replaces.
         root.hubPartial = [];
         root.hubPartialPending = false;

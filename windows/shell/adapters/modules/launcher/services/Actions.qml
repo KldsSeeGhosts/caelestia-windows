@@ -148,7 +148,7 @@ Searcher {
             } else if (command[0] === "chooseWallpaper") {
                 Wallpapers.choose(Wallpapers.defaultPickerTarget(list.QsWindow.window?.screen));
             } else if (command[0] === "screenshot") {
-                CaptureUi.screenshot("open");
+                CaptureUi.screenshot("open", true);
             } else if (command[0] === "screenshotHistory") {
                 list.screenState.launcher = false;
                 CaptureUi.showHistory();

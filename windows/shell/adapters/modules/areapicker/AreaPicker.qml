@@ -25,7 +25,7 @@ import "../../utils/FileUrls.js" as FileUrls
 //
 // Differences from upstream:
 // - Each window is excluded from capture, so the frozen frame holds the
-//   desktop, the bar and the border but never the picker itself.
+//   desktop, the bar, the border and any open panel but never the picker itself.
 // - The screen is always frozen first. A Windows ScreencopyView never starts
 //   capturing while it is hidden, so upstream's live mode, which hides the view
 //   and re-shows it, cannot work. CaptureUi accepts the four upstream names, and
@@ -49,6 +49,10 @@ Scope {
     // Screen name to ScreencopyView.hasContent, and whether all of them have it.
     property var ready: ({})
     property bool allReady
+    // A screenshot waits for its frames. CaptureUi keeps open panels open until then.
+    readonly property bool freezing: opened && !closing && !allReady && !recordingMode && !editPath
+    // The shell's own open panels when the frames came in, by screen name.
+    property var panelTargets: ({})
     property double openedAt
     // The editor is open on one screen. `editPlan` is the selection's export
     // plan (CaptureLogic.exportPlan) and `editPicker` the Picker that holds it.
@@ -129,12 +133,14 @@ Scope {
     readonly property var screenNames: screenList.map(screen => screen.name)
     readonly property var windows: loader.item ? loader.item.instances : []
 
-    function open(recording = false, sound = false): bool {
+    // `requestedAt` is when the user asked, so the logged time includes any wait
+    // for panels to close.
+    function open(recording = false, sound = false, requestedAt = 0): bool {
         if (!interactionEnabled)
             return false;
         if (opened)
             return true;
-        openedAt = Date.now();
+        openedAt = requestedAt || Date.now();
         closing = false;
         saving = false;
         recordingMode = recording;
@@ -142,6 +148,7 @@ Scope {
         endEditing();
         ready = ({});
         allReady = false;
+        panelTargets = ({});
         // One read-only enumeration for every screen, before any window exists.
         stack = Array.from(Hyprland.windowStack());
         openScreenNames = screenNames;
@@ -680,6 +687,11 @@ Scope {
         ready = next;
         const done = Logic.allReady(next, screenNames);
         if (done && !allReady) {
+            // Read the panels first: allReady lets them close.
+            const targets = {};
+            for (const screen of recordingMode ? [] : screenList)
+                targets[screen.name] = CaptureUi.glazierProvider.panelTargets?.(screen) ?? [];
+            panelTargets = targets;
             allReady = true;
             const elapsed = Date.now() - openedAt;
             console.log(`CAELESTIA_CAPTURE_PICKER_FREEZE ms=${elapsed} screens=${screenNames.length}`);
