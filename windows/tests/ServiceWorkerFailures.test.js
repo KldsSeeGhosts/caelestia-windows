@@ -236,7 +236,9 @@ test("progress from a running pass changes the rows only: no cache write, status
     cost = 1;
     elapse();
     assert.deepEqual([shown(), updates, progressHold.interval], ["saved,a,b,c", 2, 1000]);
-    progressHold.running = false;
+    // Nothing new since, as while an account hangs: nothing is redrawn.
+    elapse();
+    assert.deepEqual([updates, progressHold.running], [2, false]);
     assert.deepEqual([root.writes.length, root.status, root.lastUpdatedAt, root.hubRecords.length], [0, "loading", 5, 0]);
     // A line the helper wrote before it was stopped is ignored.
     root.hubWanted = false;

@@ -87,6 +87,8 @@ Singleton {
     property var hubRecords: []
     // hubRecords with the accounts the running pass has read so far; empty between passes.
     property var hubPartial: []
+    // hubPartial holds accounts the drawer has not been given yet.
+    property bool hubPartialPending: false
     property var summaryIdentities: []
     // quota/summary answered 404: stock CLIProxyAPI, so the hub is the only source.
     property bool summaryMissing: false
@@ -1207,6 +1209,7 @@ Singleton {
         if (root.enabled && !root.keyRefused && (root.hubRecords.length > 0 || root.hubPartial.length > 0)) {
             root.hubRecords = [];
             root.hubPartial = [];
+            root.hubPartialPending = false;
             root.hubState = "";
             root.rebuild();
         }
@@ -1238,6 +1241,7 @@ Singleton {
             : root.hubOnly ? root.providers : []; // the saved rows, after a restart
         root.hubPartial = Hub.progress(shown, root.mapHubAccounts(message.accounts),
             Array.isArray(message.complete) ? message.complete : []);
+        root.hubPartialPending = true;
         root.showHubProgress();
     }
 
@@ -1245,8 +1249,9 @@ Singleton {
     // progressHold covers the slide and then spaces the updates by what the last
     // one cost, so many accounts on a slow PC keep it to a tenth of the time.
     function showHubProgress(): void {
-        if (root.clockHolders === 0 || progressHold.running || root.hubPartial.length === 0)
+        if (root.clockHolders === 0 || progressHold.running || !root.hubPartialPending)
             return;
+        root.hubPartialPending = false;
         const started = Date.now();
         root.showRecords();
         progressHold.interval = Math.max(1000, (Date.now() - started) * 10);
@@ -1259,6 +1264,7 @@ Singleton {
         root.hubState = String(message.hub && message.hub.state || "");
         root.hubRecords = root.mapHubAccounts(message.accounts);
         root.hubPartial = [];
+        root.hubPartialPending = false;
         if (message.state && typeof message.state === "object")
             root.hubSaved = message.state;
         root.hubUpdatedAt = Date.now();
