@@ -341,6 +341,10 @@ Singleton {
         service.clearAll();
     }
 
+    function closeRecords(records): void {
+        service.closeRecords(records);
+    }
+
     // Only the bounded host/fixture calls this. The backend's local path is the
     // only delivery path staged in this slice; it never requests system access.
     // The summary/body are part of the confirmation: a returned id that already

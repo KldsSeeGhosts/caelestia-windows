@@ -923,7 +923,8 @@ QtObject {
         if ((record.locks?.size ?? 0) > 0)
             return;
 
-        if (root.list.indexOf(record) < 0) {
+        const batched = root._closingRecords.delete(record);
+        if (!batched && root.list.indexOf(record) < 0) {
             // Cap eviction already removed this record from the list;
             // releasing its last lock must still destroy the detached object.
             if (record.evicted === true) {
@@ -933,7 +934,8 @@ QtObject {
             return;
         }
 
-        root.list = root.list.filter(item => item !== record);
+        if (!batched)
+            root.list = root.list.filter(item => item !== record);
 
         const canDismiss = dismiss && root.currentSource(record)
             && typeof record.notification.dismiss === "function";
@@ -957,7 +959,9 @@ QtObject {
 
         record.notification = null;
         record.destroy();
-        root.historyChanged();
+        // closeRecords announces the whole batch once.
+        if (!batched)
+            root.historyChanged();
     }
 
     function dismiss(record): void {
@@ -974,8 +978,44 @@ QtObject {
     }
 
     function clearAll(): void {
-        for (const record of root.list.slice())
-            record.close();
+        root.closeRecords(root.list);
+    }
+
+    // Records closeRecords has taken out of the list but not yet closed.
+    readonly property var _closingRecords: new Set()
+
+    // Close several records with one list change instead of one per record:
+    // every binding over the list re-runs on each change. Unlocked records
+    // leave the list first, so closing them notifies nothing. Each one still
+    // goes through close(), and a dismissal handler may close, lock or deliver
+    // records meanwhile. A locked record stays listed until its last unlock.
+    function closeRecords(records): void {
+        const batch = Array.from(records);
+        const before = root.list;
+        const listed = new Set(before);
+        const removed = new Set(batch.filter(record => listed.has(record)
+            && (record.locks?.size ?? 0) === 0));
+        for (const record of removed)
+            root._closingRecords.add(record);
+
+        try {
+            if (removed.size > 0)
+                root.list = root.list.filter(record => !removed.has(record));
+            for (const record of batch)
+                record.close();
+        } finally {
+            // Locked by a handler before its turn: put it back in its place,
+            // so its last unlock removes and dismisses it as usual.
+            const kept = [...removed].filter(record => root._closingRecords.delete(record));
+            if (kept.length > 0) {
+                const current = new Set([...root.list, ...kept]);
+                root.list = [...root.list.filter(record => !listed.has(record)),
+                    ...before.filter(record => current.has(record))];
+                root.enforceHistoryCap();
+            }
+            if (kept.length < removed.size)
+                root.historyChanged();
+        }
     }
 
     // ---- Delivery confirmation (fresh-delivery only) ----------------------
@@ -1539,6 +1579,11 @@ QtObject {
             if (/[\uD800-\uDBFF]/.test(text.charAt(text.length - 1)))
                 text = text.slice(0, -1);
         }
+        // Every stage below is an identity without these two characters: HTML
+        // tags start at "<", and reference definitions and images need "[".
+        // No stage decodes entities or escapes, so none can produce either.
+        if (text.indexOf("<") < 0 && text.indexOf("[") < 0)
+            return text;
         text = root.stripHtmlMediaTags(text);
         text = root.stripMarkdownReferenceDefinitions(text);
         // An image alt may itself contain an image, or stripping markup may

@@ -45,7 +45,7 @@ def run_helper(base: str, key: str, wait_for_accounts: bool):
                 break
             lines.append(line)
             message = json.loads(line)
-            if not wait_for_accounts or message.get("accounts"):
+            if message["type"] == "snapshot" and (not wait_for_accounts or message["accounts"]):
                 break
         process.stdin.close()
         rest, err = process.communicate(timeout=10)
