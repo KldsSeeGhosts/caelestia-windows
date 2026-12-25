@@ -472,6 +472,184 @@ QtObject {
         return {service: created, backend: fakeBackend};
     }
 
+    // Counts the scanner stages a body reaches.
+    readonly property Component scanCountingComponent: Component {
+        NotificationsService {
+            property int scans: 0
+
+            function stripHtmlMediaTags(text): string {
+                scans++;
+                return String(text);
+            }
+        }
+    }
+
+    function verifyPlainBodies(): void {
+        const counting = scanCountingComponent.createObject(test);
+        const plain = "Tom & Jerry! (100%) \\ &lt;img src=x&gt; &#60;img&#62; &#91;a&#93;: b\n> done]";
+        check(counting.sanitizeBody(plain) === plain && counting.scans === 0,
+            "a body without < or [ is returned unscanned");
+        check(counting.sanitizeBody("x".repeat(counting.maxBodyLength + 5)).length === counting.maxBodyLength
+            && counting.scans === 0, "an unscanned body is still capped");
+        counting.sanitizeBody("a < b");
+        check(counting.scans > 0, "a body with < is scanned");
+        counting.scans = 0;
+        counting.sanitizeBody("a [ b");
+        check(counting.scans > 0, "a body with [ is scanned");
+        counting.destroy();
+    }
+
+    function verifyBatchClear(): void {
+        const made = makeObservationService(null, false);
+        const batch = made.service;
+        const source = made.backend;
+        let listChanges = 0;
+        let saves = 0;
+        batch.listChanged.connect(() => listChanges++);
+        batch.historyChanged.connect(() => saves++);
+        const deliver = (id, hints) => {
+            const notification = makeNotification(id, "Batch " + id, hints);
+            source.notificationReceived(notification);
+            return notification;
+        };
+        const reset = () => {
+            listChanges = 0;
+            saves = 0;
+        };
+
+        // One list change and one save, whatever the count.
+        const plain = [];
+        for (let i = 0; i < 40; i++)
+            plain.push(deliver(5000 + i));
+        reset();
+        batch.clearAll();
+        check(batch.list.length === 0, "a batch clear empties the list");
+        check(listChanges === 1, "a batch clear changes the list once, not " + listChanges);
+        check(saves === 1, "a batch clear announces one save, not " + saves);
+        check(plain.every(item => item.dismissCalls === 1) && batch.localDismissals === 40,
+            "a batch clear dismisses every local notification once");
+        reset();
+        batch.clearAll();
+        check(listChanges === 0 && saves === 0, "clearing an empty list changes nothing");
+
+        // Closing a subset, as the sidebar does.
+        const subset = [];
+        for (let i = 0; i < 6; i++)
+            subset.push(deliver(5100 + i));
+        const survivors = batch.list.filter(record => Number(record.notificationId) < 5102);
+        reset();
+        batch.closeRecords(batch.list.filter(record => !survivors.includes(record)));
+        check(listChanges === 1 && saves === 1 && batch.list.length === 2
+            && batch.list.every((record, i) => record === survivors[i] && !record.closed),
+            "closing a subset is one change and keeps the others in order");
+        check(subset.filter(item => item.dismissCalls === 1).length === 4,
+            "closing a subset dismisses only that subset");
+        batch.clearAll();
+
+        // A lock keeps its record listed, closed and undismissed.
+        const held = deliver(5200);
+        deliver(5201);
+        const heldRecord = batch.recordForNotificationId(5200);
+        const key = {};
+        heldRecord.lock(key);
+        batch.clearAll();
+        check(batch.list.length === 1 && batch.list[0] === heldRecord && heldRecord.closed
+            && held.dismissCalls === 0, "a locked record survives a batch clear");
+        batch.clearAll();
+        check(batch.list.length === 1 && held.dismissCalls === 0,
+            "a second clear does not release a lock");
+        reset();
+        heldRecord.unlock(key);
+        check(batch.list.length === 0 && held.dismissCalls === 1 && saves === 1,
+            "the last unlock removes and dismisses the record");
+
+        // A dismissal handler that delivers, closes, expires and locks others.
+        const first = deliver(5300);
+        const lateLocked = deliver(5301);
+        const expired = deliver(5302);
+        const nested = deliver(5303);
+        const trigger = deliver(5304);
+        const records = {};
+        for (const record of batch.list)
+            records[record.notificationId] = record;
+        let arrival = null;
+        trigger.closed.connect(() => {
+            records["5303"].close();
+            expired.expire();
+            records["5301"].lock(key);
+            arrival = deliver(5305);
+        });
+        const localBefore = batch.localDismissals;
+        batch.clearAll();
+        check(nested.dismissCalls === 1 && first.dismissCalls === 1 && trigger.dismissCalls === 1,
+            "a record closed by a handler is dismissed exactly once");
+        check(expired.dismissCalls === 0, "a record its owner closed meanwhile is not dismissed");
+        check(batch.localDismissals === localBefore + 3, "re-entrant closes are counted once each");
+        check(batch.list.length === 2 && arrival.dismissCalls === 0
+            && batch.list[0].notification === arrival && !batch.list[0].closed,
+            "a notification arriving during the clear is kept");
+        check(batch.list[1] === records["5301"] && records["5301"].closed
+            && lateLocked.dismissCalls === 0, "a record locked during the clear stays listed");
+        records["5301"].unlock(key);
+        check(lateLocked.dismissCalls === 1 && batch.list.length === 1,
+            "a record locked during the clear is dismissed on its unlock");
+
+        // Relisted records return to their places, below any arrival.
+        const olderLocked = deliver(5350);
+        const survivor = deliver(5351);
+        const newerLocked = deliver(5352);
+        const relister = deliver(5353);
+        const relisted = [5352, 5350].map(id => batch.recordForNotificationId(id));
+        const survivorRecord = batch.recordForNotificationId(5351);
+        relister.closed.connect(() => relisted.forEach(record => record.lock(key)));
+        batch.closeRecords(batch.list.filter(record => record !== survivorRecord
+            && record.notification !== arrival));
+        check(batch.list.length === 4 && batch.list[0] === relisted[0]
+            && batch.list[1] === survivorRecord && batch.list[2] === relisted[1]
+            && batch.list[3].notification === arrival && !survivorRecord.closed,
+            "records locked during the clear keep their places");
+        relisted.forEach(record => record.unlock(key));
+        survivorRecord.close();
+        check(batch.list.length === 1 && [olderLocked, survivor, newerLocked]
+            .every(item => item.dismissCalls === 1), "relisted records are dismissed on unlock");
+
+        // A nested clear and an unlock before the record's turn.
+        const last = deliver(5400);
+        const outer = deliver(5401);
+        const lastRecord = batch.recordForNotificationId(5400);
+        outer.closed.connect(() => {
+            lastRecord.lock(key);
+            lastRecord.close();
+            batch.clearAll();
+            lastRecord.unlock(key);
+        });
+        batch.clearAll();
+        check(batch.list.length === 0 && last.dismissCalls === 1 && arrival.dismissCalls === 1,
+            "a nested clear dismisses every record once");
+
+        // Mirrored toasts: only the separate opt-in dismisses them.
+        batch.mirrorOptIn = true;
+        grantMirror(batch, source);
+        source.systemMirrorActive = true;
+        const localCount = batch.localDismissals;
+        const hints = {"x-windows-toast-id": 7};
+        const kept = deliver(5500, hints);
+        const local = deliver(5501);
+        const protectedBefore = batch.protectedDismissals;
+        batch.clearAll();
+        check(batch.list.length === 0 && kept.dismissCalls === 0 && local.dismissCalls === 1
+            && batch.localDismissals === localCount + 1
+            && batch.protectedDismissals === protectedBefore + 1 && batch.windowsDismissals === 0,
+            "a batch clear leaves the Windows toast without the opt-in");
+        batch.windowsDismissOptIn = true;
+        const removed = deliver(5502, hints);
+        batch.clearAll();
+        check(removed.dismissCalls === 1 && batch.windowsDismissals === 1
+            && batch.protectedDismissals === protectedBefore + 1,
+            "a batch clear removes the Windows toast with the opt-in");
+        batch.destroy();
+    }
+
     // Phase one (synchronous): build the instances and start their teardown. A
     // QML destroy() is deferred to the event loop, so the outcome is verified
     // in finishAsync once the loop has run.
@@ -1627,6 +1805,9 @@ QtObject {
             "eviction is not a dismissal");
         test.evictedRecord = evictedLockedRecord;
         test.evictedLockKey = evictedLockKey;
+
+        test.verifyPlainBodies();
+        test.verifyBatchClear();
 
         // --- Replacement sends are refused, never reported unconfirmed --------
         check(service.replacementIdFromArgs(["-r", "42"]) === 42, "short -r takes a value");

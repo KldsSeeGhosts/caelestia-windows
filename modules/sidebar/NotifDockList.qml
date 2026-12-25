@@ -111,8 +111,7 @@ LazyListView {
                         return;
                     }
 
-                    for (const n of notifs.slice(0, 30))
-                        n.close();
+                    Notifs.closeRecords(notifs.slice(0, 30));
                 }
             }
 
