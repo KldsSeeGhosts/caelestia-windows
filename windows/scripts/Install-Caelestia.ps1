@@ -111,7 +111,11 @@ if (-not $VCRuntimeRoot) {
             $version = Get-ChildItem -LiteralPath $redist -Directory |
                 Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
                 Sort-Object { [version]$_.Name } -Descending | Select-Object -First 1
-            if ($version) { $VCRuntimeRoot = Join-Path $version.FullName 'x64\Microsoft.VC143.CRT' }
+            # The folder is named after the toolset: VC143 in VS 2022, VC145 in VS 2026.
+            if ($version) {
+                $VCRuntimeRoot = Get-ChildItem -Path (Join-Path $version.FullName 'x64\Microsoft.VC*.CRT') -Directory |
+                    Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
+            }
         }
     }
 }
