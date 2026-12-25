@@ -70,6 +70,8 @@ ShellRoot {
     FontLoader { source: Quickshell.shellPath("assets/rubik/Rubik.ttf") }
 
     WindowsBackground { id: desktopBackground }
+    // Picker previews over Wallpaper Engine; no window until one is needed.
+    EngineWallpaperPreview { screens: root.smoke ? [] : desktopBackground.screens }
     IdleInhibit { id: idleInhibitor }
     BatteryMonitor { active: root.parityEnabled }
     IdleMonitors { active: root.parityEnabled }

@@ -10,6 +10,7 @@
         "Test-CaptureRecording": 1,
         "Test-DragPreview": 5,
         "Test-DrawerFocusWindow": 12.7,
+        "Test-EngineWallpaperPreview": 3,
         "Test-FileManager": 4,
         "Test-HotplugTeardown": 3,
         "Test-IdleInhibitStatus": 2,

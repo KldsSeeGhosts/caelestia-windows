@@ -44,6 +44,11 @@ wallpaper window to close. It requires a successful stop request and an active
 desktop host with no active external underlay or embed refusal. This uses
 Windows' current per-display images, not the cached palette image.
 
+Picker previews also appear on the desktop while Wallpaper Engine plays. A
+temporary window above the engine and below the icons shows the picture, or a
+still of a project; it goes away when the preview ends and never changes what
+the engine plays. The project a display already plays is not covered.
+
 A Nexus project pick follows the selector, including "All displays". The bridge
 resolves all connected physical displays against Wallpaper Engine's saved
 mapping before dispatching any `openWallpaper -location` commands. An absent

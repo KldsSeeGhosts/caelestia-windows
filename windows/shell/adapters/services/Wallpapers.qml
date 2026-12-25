@@ -876,7 +876,10 @@ Singleton {
         return needle ? list.filter(w => w.relativePath.toLowerCase().includes(needle)) : list;
     }
     function previewsOnScreen(screen): bool {
-        if (!showPreview || externalWallpaperActive)
+        return !externalWallpaperActive && previewTargets(screen);
+    }
+    function previewTargets(screen): bool {
+        if (!showPreview)
             return false;
         if (!activePreview.screenName)
             return true;
@@ -884,6 +887,16 @@ Singleton {
             return false;
         return activePreview.screenId ? Native.Wallpaper.screenTargetId(screen.name) === activePreview.screenId
             : screen.name === activePreview.screenName;
+    }
+    // Wallpaper Engine's window covers the shell's own wallpaper, so a preview
+    // needs a window above it (EngineWallpaperPreview). Empty when there is
+    // nothing to preview, or when the engine already plays that project here:
+    // a still would only replace the moving wallpaper with a frozen copy.
+    function enginePreviewForScreen(screen): string {
+        if (!screen || !externalWallpaperActive || !previewTargets(screen))
+            return "";
+        const playing = String(WallpaperEngine.displays[Native.Wallpaper.screenTargetId(screen.name)]?.path ?? "");
+        return playing && Paths.samePath(playing, activePreview.path) ? "" : activePreview.desktopImage;
     }
     // Preview affects only the shell's wallpaper surface, never Windows state.
     // A listed cloud placeholder is not local: previewing its path hydrates it.
@@ -912,7 +925,10 @@ Singleton {
         const id = name ? Native.Wallpaper.screenTargetId(name) : "";
         const same = image === previewPath && name === activePreview?.screenName && id === activePreview?.screenId;
         if (!same || owner !== activePreview?.owner)
-            activePreview = {image: image, screenName: name, screenId: id, owner: owner};
+            // Engine thumbnails are small. Prefer the project's full-size still
+            // on the desktop; the palette keeps using the thumbnail.
+            activePreview = {image: image, path: String(entry.path ?? ""), desktopImage: String(entry.still || image),
+                screenName: name, screenId: id, owner: owner};
         if (!same)
             schedulePreviewColours();
     }
