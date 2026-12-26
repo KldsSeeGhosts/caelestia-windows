@@ -757,6 +757,13 @@ function Invoke-AutoHideRecoveryCase {
                 ConvertTo-Json | Set-Content -LiteralPath (Join-Path $state 'watchdog.json')
         }
     }
+    $runtime = Join-Path $profile 'runtime'
+    $status = Join-Path $runtime 'supervisor-latest\watchdog.json'
+    foreach ($invalid in @('null', '[]', '{"watchdogPid":{}}', '{"watchdogPid":2147483648}', '{"phase":')) {
+        [IO.File]::WriteAllText($status, $invalid)
+        Assert ([Caelestia.Takeover.Supervisor]::FindUnrestoredSnapshot($runtime) -eq $latest) `
+            "Malformed status blocked recovery of the newest inactive snapshot: $invalid"
+    }
     $restoreArgs = '-NoProfile -File "' + $scripts + '\Restore-Desktop.ps1"'
     [IO.File]::WriteAllText($flags, '0')
     $restore = Start-FixtureProcess $powershell ($restoreArgs + ' -ProfileRoot "' + $profile + '"') $case (Join-Path $case 'latest')
@@ -941,6 +948,8 @@ function Invoke-ReadinessCase([string]$Mode) {
             $prior = Join-Path $profile 'runtime\supervisor-prior'
             [IO.Directory]::CreateDirectory($prior) | Out-Null
             [IO.File]::WriteAllText((Join-Path $prior 'desktop-before.json'), '{"TaskbarFlags":2,"TaskbarFlagsSaved":true}')
+            # Reproduce the zero-filled heartbeat left after an unexpected shutdown.
+            [IO.File]::WriteAllBytes((Join-Path $prior 'watchdog.json'), [byte[]]::new(515))
         }
         if ($mode -ne 'launch-error') {
             Copy-Item -LiteralPath $fake -Destination (Join-Path $prefix 'qs.exe')

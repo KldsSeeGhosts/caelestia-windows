@@ -2568,7 +2568,10 @@ namespace Caelestia.Takeover {
         static bool SupervisorAlive(string statusPath) {
             try {
                 if (!File.Exists(statusPath)) return false;
-                var status = (Dictionary<string, object>)TakeoverJson.DeserializeObject(File.ReadAllText(statusPath));
+                // An interrupted write can leave a zero-filled or partial heartbeat.
+                // Treat it like a missing status so the desktop snapshot remains eligible.
+                var status = TakeoverJson.DeserializeObject(File.ReadAllText(statusPath)) as Dictionary<string, object>;
+                if (status == null) return false;
                 object phase;
                 if (status.TryGetValue("phase", out phase) && phase != null) {
                     var name = phase.ToString();
@@ -2592,7 +2595,10 @@ namespace Caelestia.Takeover {
                     }
                     return true;
                 }
-            } catch (ArgumentException) { return false; }
+            } catch (FormatException) { return false; }
+              catch (InvalidCastException) { return false; }
+              catch (OverflowException) { return false; }
+              catch (ArgumentException) { return false; }
               catch (InvalidOperationException) { return false; }
               // A reused PID owned by a protected or elevated process denies
               // access; our own watchdog never would, so it is not alive.
