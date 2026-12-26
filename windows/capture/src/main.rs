@@ -10,6 +10,7 @@ mod gfx;
 mod host;
 mod placement;
 mod recording;
+mod recording_hdr;
 mod recording_media;
 mod theme;
 mod theme_tokens;

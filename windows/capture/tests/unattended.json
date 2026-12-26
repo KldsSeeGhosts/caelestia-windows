@@ -31,6 +31,7 @@
     "recording::tests::clamps_negative_monitor_and_crops_odd_sizes",
     "recording::tests::pause_shifts_timestamps_and_is_idempotent",
     "recording::tests::audio_state_file_round_trip",
+    "recording_hdr::tests::maps_cropped_scrgb_to_bgra_on_warp",
     "recording_media::tests::jittered_packets_are_continuous_and_gaps_reanchor",
     "recording_media::tests::timestamp_fallback_uses_the_device_sample_rate",
     "recording_media::tests::downmix_preserves_stereo_and_includes_surround_center",
