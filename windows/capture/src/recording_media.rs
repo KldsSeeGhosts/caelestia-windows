@@ -4,6 +4,7 @@ use crate::capture::IRect;
 use crate::config::Config;
 use crate::export::{self, Image};
 use crate::recording::{AudioState, Clock, Command, Event};
+use crate::recording_hdr::{self, ToneMapper};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -137,13 +138,14 @@ struct VideoCapture {
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     staging: ID3D11Texture2D,
+    tone_mapper: Option<ToneMapper>,
     crop: D3D11_BOX,
     size: (u32, u32),
     monitor_size: (i32, i32),
 }
 
 impl VideoCapture {
-    fn new(region: IRect) -> Result<Self> {
+    fn new(region: IRect, events: &Sender<Event>) -> Result<Self> {
         unsafe {
             if !GraphicsCaptureSession::IsSupported()? {
                 return Err(Error::new(E_NOTIMPL, "Windows Graphics Capture is unavailable"));
@@ -173,12 +175,22 @@ impl VideoCapture {
             let dxgi: IDXGIDevice = device.cast()?;
             let direct: IDirect3DDevice = CreateDirect3D11DeviceFromDXGIDevice(&dxgi)?.cast()?;
             let size = item.Size()?;
-            let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
-                &direct,
-                DirectXPixelFormat::B8G8R8A8UIntNormalized,
-                2,
-                size,
-            )?;
+            let pool_for = |format| Direct3D11CaptureFramePool::CreateFreeThreaded(&direct, format, 2, size);
+            let hdr = recording_hdr::white_scale(mon).map(|scale| {
+                let mapper = ToneMapper::new(&device, region.w as u32, region.h as u32, scale)?;
+                pool_for(DirectXPixelFormat::R16G16B16A16Float).map(|pool| (pool, mapper))
+            });
+            let (pool, tone_mapper) = match hdr {
+                Some(Ok((pool, mapper))) => (pool, Some(mapper)),
+                fallback => {
+                    if let Some(Err(_)) = fallback {
+                        let _ = events.send(Event::Warning(
+                            "HDR conversion unavailable. Bright colors may clip in this recording.".into(),
+                        ));
+                    }
+                    (pool_for(DirectXPixelFormat::B8G8R8A8UIntNormalized)?, None)
+                }
+            };
             let session = pool.CreateCaptureSession(&item)?;
             session.SetIsCursorCaptureEnabled(true)?;
             let _ = session.SetIsBorderRequired(false);
@@ -189,7 +201,11 @@ impl VideoCapture {
                     Height: region.h as u32,
                     MipLevels: 1,
                     ArraySize: 1,
-                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    Format: if tone_mapper.is_some() {
+                        DXGI_FORMAT_R8G8B8A8_UNORM
+                    } else {
+                        DXGI_FORMAT_B8G8R8A8_UNORM
+                    },
                     SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
                     Usage: D3D11_USAGE_STAGING,
                     CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
@@ -207,6 +223,7 @@ impl VideoCapture {
                 device,
                 context,
                 staging: staging.unwrap(),
+                tone_mapper,
                 crop: D3D11_BOX {
                     left: x,
                     top: y,
@@ -251,7 +268,11 @@ impl VideoCapture {
             let surface: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
             let texture: ID3D11Texture2D = surface.GetInterface()?;
             // Only the selected pixels leave GPU memory.
-            self.context.CopySubresourceRegion(&self.staging, 0, 0, 0, 0, &texture, 0, Some(&self.crop));
+            if let Some(mapper) = &self.tone_mapper {
+                mapper.convert(&self.context, &texture, &self.crop, &self.staging);
+            } else {
+                self.context.CopySubresourceRegion(&self.staging, 0, 0, 0, 0, &texture, 0, Some(&self.crop));
+            }
             let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
             self.context.Map(&self.staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
             for y in 0..h as usize {
@@ -294,6 +315,16 @@ unsafe fn video_type(subtype: &GUID, w: u32, h: u32, fps: u32) -> Result<IMFMedi
         t.SetUINT64(&MF_MT_FRAME_RATE, ((fps as u64) << 32) | 1)?;
         t.SetUINT64(&MF_MT_PIXEL_ASPECT_RATIO, (1u64 << 32) | 1)?;
         t.SetUINT32(&MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive.0 as u32)?;
+        // Match the RGB-to-YUV conversion to the color description in H.264.
+        // Otherwise players may apply a different matrix to untagged video.
+        t.SetUINT32(&MF_MT_VIDEO_PRIMARIES, MFVideoPrimaries_BT709.0 as u32)?;
+        t.SetUINT32(&MF_MT_TRANSFER_FUNCTION, MFVideoTransFunc_709.0 as u32)?;
+        // The Media Foundation RGB32 converter uses the SD matrix up to
+        // 576 lines, including short, wide region recordings.
+        let matrix = if h > 576 { MFVideoTransferMatrix_BT709 } else { MFVideoTransferMatrix_BT601 };
+        t.SetUINT32(&MF_MT_YUV_MATRIX, matrix.0 as u32)?;
+        let range = if *subtype == MFVideoFormat_RGB32 { MFNominalRange_0_255 } else { MFNominalRange_16_235 };
+        t.SetUINT32(&MF_MT_VIDEO_NOMINAL_RANGE, range.0 as u32)?;
         Ok(t)
     }
 }
@@ -673,7 +704,7 @@ fn record(
     commands: &Receiver<Command>,
     events: &Sender<Event>,
 ) -> Result<Option<Completed>> {
-    let capture = VideoCapture::new(region)?;
+    let capture = VideoCapture::new(region, events)?;
     let dir = directory(cfg)?;
     std::fs::create_dir_all(&dir).map_err(io)?;
     let temp = temp_file(&dir, "recording")?;
@@ -906,10 +937,16 @@ mod tests {
     #[ignore = "native acceptance: Media Foundation software MP4 encoder and decoder"]
     fn software_encoder_finalizes_decodable_mp4() {
         let _runtime = Runtime::new().unwrap();
+        check_software_mp4(320, 180, MFVideoTransferMatrix_BT601);
+        check_software_mp4(960, 576, MFVideoTransferMatrix_BT601);
+        check_software_mp4(960, 578, MFVideoTransferMatrix_BT709);
+    }
+
+    fn check_software_mp4(width: u32, height: u32, matrix: MFVideoTransferMatrix) {
         let temp = temp_file(&std::env::temp_dir(), "software-test").unwrap();
-        let encoder = Encoder::new(&temp.0, 320, 180, 30, false).unwrap();
+        let encoder = Encoder::new(&temp.0, width, height, 30, false).unwrap();
         assert!(encoder.description.starts_with("Software"), "{}", encoder.description);
-        let pixels: Vec<u8> = (0..320 * 180).flat_map(|_| [40, 80, 120, 255]).collect();
+        let pixels = [0, 0, 255, 255].repeat((width * height) as usize);
         let mut mixer = Mixer::new();
         for frame in 0..6 {
             encoder.write(encoder.video, &pixels, frame * SECOND / 30, SECOND / 30).unwrap();
@@ -922,13 +959,25 @@ mod tests {
         drop(encoder);
         unsafe {
             let reader = MFCreateSourceReaderFromURL(&HSTRING::from(temp.0.as_os_str()), None).unwrap();
+            let native = reader.GetNativeMediaType(VIDEO, 0).unwrap();
+            assert_eq!(native.GetUINT32(&MF_MT_VIDEO_PRIMARIES).unwrap(), MFVideoPrimaries_BT709.0 as u32);
+            assert_eq!(native.GetUINT32(&MF_MT_TRANSFER_FUNCTION).unwrap(), MFVideoTransFunc_709.0 as u32);
+            assert_eq!(native.GetUINT32(&MF_MT_YUV_MATRIX).unwrap(), matrix.0 as u32);
             let decoded = MFCreateMediaType().unwrap();
             decoded.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).unwrap();
             decoded.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12).unwrap();
             reader.SetCurrentMediaType(VIDEO, None, &decoded).unwrap();
             let (mut flags, mut sample) = (0, None);
             reader.ReadSample(VIDEO, 0, None, Some(&mut flags), None, Some(&mut sample)).unwrap();
-            assert!(sample.is_some());
+            // The MPEG-range luma of red distinguishes the two matrices.
+            let buffer = sample.unwrap().ConvertToContiguousBuffer().unwrap();
+            let mut data = std::ptr::null_mut();
+            let mut len = 0;
+            buffer.Lock(&mut data, None, Some(&mut len)).unwrap();
+            let luma = if len == 0 { 0 } else { *data };
+            buffer.Unlock().unwrap();
+            let expected = if matrix == MFVideoTransferMatrix_BT709 { 63 } else { 82 };
+            assert!(luma.abs_diff(expected) <= 3, "height {height}, red luma {luma}, expected {expected}");
         }
     }
 }
