@@ -7,7 +7,9 @@ import qs.components
 import qs.components.controls
 import qs.components.wallpaper
 import qs.services
+import qs.modules.launcher.services
 import "LauncherActivation.js" as LauncherActivation
+import "SearchLogic.js" as SearchLogic
 
 Item {
     id: root
@@ -21,9 +23,18 @@ Item {
     required property int rounding
 
     readonly property bool showWallpapers: search.text.startsWith(`${GlobalConfig.launcher.actionPrefix}wallpaper `)
-    readonly property var currentList: showWallpapers ? wallpaperList.item : appList.item // Can be either ListView or PathView, so can't type properly
-    property string animState: showWallpapers ? "wallpapers" : "apps"
-    readonly property string requestedMode: showWallpapers ? "wallpapers" : "apps"
+    // "search" is the unified view, "apps" the original list with its command
+    // modes and field filters.
+    readonly property string requestedMode: {
+        if (showWallpapers)
+            return "wallpapers";
+        return LauncherSearch.unified ? SearchLogic.modeForText(search.text, GlobalConfig.launcher.actionPrefix,
+            GlobalConfig.launcher.specialPrefix) : "apps";
+    }
+    // Can be a ListView, a PathView or the unified view, so can't type properly
+    readonly property var currentList: requestedMode === "wallpapers" ? wallpaperList.item
+        : requestedMode === "search" ? unifiedSearch.item : appList.item
+    property string animState: requestedMode
 
     // Activation contract (#198). The search requests a query generation at
     // once; the visible view catches up only after its fade. Keyboard
@@ -37,6 +48,8 @@ Item {
             return false;
         if (requestedMode === "wallpapers")
             return wallpaperList.status === Loader.Ready && wallpaperList.visible;
+        if (requestedMode === "search")
+            return unifiedSearch.item?.presentationCurrent === true;
         return appList.item?.presentationCurrent === true;
     }
 
@@ -47,7 +60,17 @@ Item {
             wallpaperList.item.applyCurrent();
             return true;
         }
-        return appList.item?.activateCurrent(kind) === true;
+        return currentList?.activateCurrent(kind) === true;
+    }
+
+    // Keys the unified view handles before the search field. Returns true when
+    // the key was used.
+    function handleKey(event: var): bool {
+        return screenState.launcher && requestedMode === "search" && unifiedSearch.item?.handleKey(event) === true;
+    }
+
+    function handleEscape(): bool {
+        return requestedMode === "search" && unifiedSearch.item?.handleEscape() === true;
     }
 
     // kind is "normal" or "elevated". Returns true when a handler ran now.
@@ -76,6 +99,8 @@ Item {
     // Menu key / Shift+F10. Opens the selected app row's menu only when the
     // presented rows are current; it is never held for a later generation.
     function openCurrentMenu(): bool {
+        if (requestedMode === "search")
+            return unifiedSearch.item?.toggleMenu() === true;
         if (!screenState.launcher || requestedMode !== "apps" || !presentationCurrent)
             return false;
         const view = appList.item;
@@ -135,6 +160,14 @@ Item {
             }
         },
         State {
+            name: "search"
+
+            PropertyChanges {
+                root.implicitWidth: unifiedSearch.item?.implicitWidth ?? root.Tokens.sizes.launcher.itemWidth
+                root.implicitHeight: unifiedSearch.item?.implicitHeight ?? 0
+            }
+        },
+        State {
             name: "wallpapers"
 
             PropertyChanges {
@@ -185,7 +218,22 @@ Item {
             // Freeze the app delegate state while the wallpaper view takes
             // over. Otherwise "> wallpaper" starts the actions transition
             // just as its Loader destroys that transition's QML context.
-            state: root.screenState.launcher && !root.showWallpapers ? requestedState : displayState
+            state: root.screenState.launcher && root.requestedMode === "apps" ? requestedState : displayState
+        }
+    }
+
+    Loader {
+        id: unifiedSearch
+
+        active: root.animState === "search"
+        anchors.fill: parent
+
+        sourceComponent: UnifiedSearch {
+            objectName: "launcherUnifiedSearch"
+
+            search: root.search
+            screenState: root.screenState
+            maxHeight: root.maxHeight
         }
     }
 
@@ -216,8 +264,11 @@ Item {
     Row {
         id: empty
 
-        opacity: root.currentList?.count === 0 ? 1 : 0
-        scale: root.currentList?.count === 0 ? 1 : 0.5
+        // The unified view explains its own empty results.
+        readonly property bool shown: root.state !== "search" && root.currentList?.count === 0
+
+        opacity: shown ? 1 : 0
+        scale: shown ? 1 : 0.5
 
         spacing: Tokens.spacing.medium
         padding: Tokens.padding.large

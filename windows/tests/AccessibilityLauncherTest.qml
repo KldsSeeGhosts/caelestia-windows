@@ -143,24 +143,24 @@ ShellRoot {
         root.input.wait(120);
 
         const search = root.byObjectName(win.contentItem, "launcherSearch");
-        const list = root.byObjectName(win.contentItem, "combinedLauncherAppList");
         root.check(search, "launcher search field is missing");
-        root.check(list, "launcher result list is missing");
 
         root.row("launcher search holds keyboard focus on open", () => {
             root.check(search.activeFocus, "the search field did not take active focus");
         });
 
         root.row("launcher search exposes a stable accessible name", () => {
-            root.check(search.Accessible.name === "Search applications and actions",
+            root.check(search.Accessible.name === "Search apps, files and commands",
                 `Accessible.name is "${search.Accessible.name}"`);
         });
 
         // The action list is the launcher result path that needs no Windows app
         // catalog, so the real Actions service is exercised unchanged.
         search.text = "> ";
-        root.input.wait(200);
-        root.input.wait(200);
+        root.input.wait(300);
+        root.input.wait(300);
+        const list = root.byObjectName(win.contentItem, "combinedLauncherAppList");
+        root.check(list, "launcher result list is missing");
 
         root.row("launcher result list shows the action provider", () => {
             root.check(list.count > 0, "the action list is empty");

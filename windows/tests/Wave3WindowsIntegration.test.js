@@ -171,7 +171,8 @@ test("launcher app rows expose native actions and close only after elevation sta
         "Native.AppActions.openProperties(root.modelData.id, root.elevationOwner())",
         "Apps.launchEnabled === true",
         "root.elevationOwner()",
-        "root.ListView.view ?? root"
+        "property var view: ListView.view",
+        "root.view ?? root"
     ]) {
         assert.ok(appItem.includes(marker), `AppItem contains ${marker}`);
     }

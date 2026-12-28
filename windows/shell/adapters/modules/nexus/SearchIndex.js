@@ -84,6 +84,8 @@ var rows = [
     {"page":6,"path":[3],"trail":["Launcher"],"section":"General","label":"Enabled","labelCtx":"toggle label","description":"","keywords":[]},
     {"page":6,"path":[3],"trail":["Launcher"],"section":"General","label":"Show on hover","description":"Reveal when the cursor reaches the screen edge","keywords":[]},
     {"page":6,"path":[3],"trail":["Launcher"],"section":"General","label":"Action prefix","description":"Prefix used to run actions in the launcher","keywords":[]},
+    {"page":6,"path":[3],"trail":["Launcher"],"section":"Search","label":"Search everything","description":"Search apps, files, windows and commands together, with a preview","keywords":[]},
+    {"page":6,"path":[3],"trail":["Launcher"],"section":"Search","label":"Search files with Arke","description":"Needs Arke running with its search turned on","keywords":[]},
     {"page":6,"path":[3],"trail":["Launcher"],"section":"Display","label":"Max items shown","description":"","keywords":[]},
     {"page":6,"path":[3],"trail":["Launcher"],"section":"Display","label":"Max wallpapers","description":"","keywords":[]},
     {"page":6,"path":[3],"trail":["Launcher"],"section":"Display","label":"Drag threshold","description":"Pixels dragged before the launcher opens","keywords":[]},

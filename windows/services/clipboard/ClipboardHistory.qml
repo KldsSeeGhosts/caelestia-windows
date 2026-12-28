@@ -69,6 +69,14 @@ Singleton {
         }
     }
 
+    // The launcher shows the history while it already owns the foreground, so
+    // it names the application it covers as the paste destination.
+    function retainFor(address: string): void {
+        if (available && retainedReaders === 0 && !overlayActive)
+            backend.item.setPasteDestinationHint(address);
+        retain();
+    }
+
     function release(): void {
         retainedReaders = Math.max(0, retainedReaders - 1);
         if (available && retainedReaders === 0 && !overlayActive)

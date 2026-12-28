@@ -26,6 +26,9 @@ qml_module(caelestia-windows
         Lock/lockinput.hpp
         Lock/windowslock.hpp
         Lock/windowslock.cpp
+        Search/arkereply.hpp
+        Search/launcherfiles.hpp
+        Search/launcherfiles.cpp
     LIBRARIES
         Qt::Gui
         Qt::Quick
@@ -55,6 +58,7 @@ target_include_directories(caelestia-windows PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/DisplayPower"
     "${CMAKE_CURRENT_SOURCE_DIR}/Focus"
     "${CMAKE_CURRENT_SOURCE_DIR}/Lock"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Search"
 )
 
 if(CAELESTIA_WINDOWS_TESTS)
@@ -88,6 +92,11 @@ if(CAELESTIA_WINDOWS_TESTS)
     target_include_directories(lockinput-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Lock")
     target_link_libraries(lockinput-tests PRIVATE Qt::Core Qt::Test)
 
+    add_executable(launcherfiles-tests Search/test/launcherfiles_test.cpp Search/launcherfiles.cpp Search/launcherfiles.hpp)
+    target_include_directories(launcherfiles-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Search")
+    target_compile_definitions(launcherfiles-tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(launcherfiles-tests PRIVATE Qt::Core Qt::Gui Qt::Qml Qt::Test)
+
     add_executable(knownfolders-tests test/knownfolders_test.cpp knownfolders.hpp)
     target_include_directories(knownfolders-tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
     target_link_libraries(knownfolders-tests PRIVATE Qt::Core Qt::Qml Qt::Test shell32 ole32)
@@ -118,7 +127,7 @@ if(CAELESTIA_WINDOWS_TESTS)
     target_compile_definitions(dragfile-tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN CAELESTIA_DRAGFILE_HOOKS)
     target_link_libraries(dragfile-tests PRIVATE Qt::Core Qt::Test)
 
-    foreach(fixture clipboard-logic clipboard-qml displaypower focus-follows-mouse lockinput knownfolders windowsfocusguard wasapi-format imagedrag dragfile)
+    foreach(fixture clipboard-logic clipboard-qml displaypower focus-follows-mouse lockinput launcherfiles knownfolders windowsfocusguard wasapi-format imagedrag dragfile)
         add_test(NAME ${fixture} COMMAND ${fixture}-tests)
         set_tests_properties(${fixture} PROPERTIES TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     endforeach()

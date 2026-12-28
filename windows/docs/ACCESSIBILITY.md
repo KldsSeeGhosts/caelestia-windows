@@ -7,8 +7,8 @@ a capability and limitations reference, not screen-reader certification.
 ## Keyboard and accessible metadata
 
 - Launcher results expose named `ListItem` rows for apps, actions, schemes,
-  variants, wallpapers and calculator results. The search field is named
-  "Search applications and actions". Up/Down changes selectable/selected state
+  variants, wallpapers, calculator results, files, windows and clipboard
+  entries. The search field is named "Search apps, files and commands". Up/Down changes selectable/selected state
   while keyboard focus stays in search; Return activates and Escape closes.
   The search caret and selection highlight are visible, but neither the field
   nor result rows has a separate focus ring.

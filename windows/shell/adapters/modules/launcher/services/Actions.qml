@@ -90,7 +90,7 @@ Searcher {
             root.refuseShellAction(message);
         }
 
-        function runShellAction(list: AppList): void {
+        function runShellAction(list: var): void {
             const validated = ShellActionSchema.validateShellAction(modelData);
             if (!validated.ok) {
                 refuseShellAction(validated.error);
@@ -117,7 +117,7 @@ Searcher {
             root.reportShellAction(session, status, result?.error);
         }
 
-        function onClicked(list: AppList): void {
+        function onClicked(list: var): void {
             if (!enabled || modelData.decodeValid === false
                 || (!GlobalConfig.launcher.enableDangerousActions && root.isDangerous(modelData)))
                 return;

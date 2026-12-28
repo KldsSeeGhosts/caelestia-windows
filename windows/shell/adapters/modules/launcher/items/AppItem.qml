@@ -22,6 +22,11 @@ Item {
     required property var modelData
     required property int index
     required property ScreenState screenState
+    // The unified search nests this row in its own delegate, where the attached
+    // ListView properties are not set, and shows the key hints once below.
+    property var view: ListView.view
+    property bool current: ListView.isCurrentItem
+    property bool showKeyHint: true
 
     implicitHeight: Tokens.sizes.launcher.itemHeight
 
@@ -32,7 +37,7 @@ Item {
     // screen reader, so give every result one named list row.
     Accessible.role: Accessible.ListItem
     Accessible.selectable: true
-    Accessible.selected: root.ListView.isCurrentItem
+    Accessible.selected: root.current
     Accessible.name: {
         const name = root.modelData?.name ?? "";
         const detail = root.modelData?.comment || root.modelData?.genericName || "";
@@ -57,7 +62,7 @@ Item {
     readonly property string identityLabel: ElevationLogic.adminWindowLabel(root.modelData)
 
     function elevationOwner(): var {
-        return root.ListView.view ?? root;
+        return root.view ?? root;
     }
 
     function readActionInfo(): var {
@@ -173,12 +178,12 @@ Item {
         return outcome.status === "started";
     }
 
-    ListView.onIsCurrentItemChanged: {
-        if (root.ListView.isCurrentItem && root.asyncInfo)
+    onCurrentChanged: {
+        if (root.current && root.asyncInfo)
             root.ensureActionInfo();
     }
     Component.onCompleted: {
-        if (root.ListView.isCurrentItem && root.asyncInfo)
+        if (root.current && root.asyncInfo)
             Qt.callLater(root.ensureActionInfo);
     }
 
@@ -202,7 +207,7 @@ Item {
 
         function onCatalogGenerationChanged(): void {
             // Re-read lazily: only rows a user is looking at need it.
-            if (root.actionInfo !== null && (root.ListView.isCurrentItem || menuLoader.active))
+            if (root.actionInfo !== null && (root.current || menuLoader.active))
                 Qt.callLater(root.ensureActionInfo);
         }
     }
@@ -275,7 +280,7 @@ Item {
                 return;
             // The list launches only a row of the presented generation, so a
             // stale app row cannot launch while the next mode fades in (#198).
-            const view = root.ListView.view;
+            const view = root.view;
             if (typeof view?.activateIndex === "function")
                 view.activateIndex(root.index, "normal");
             else
@@ -412,7 +417,7 @@ Item {
 
                 objectName: "appItemKeyHint"
                 anchors.verticalCenter: parent.verticalCenter
-                visible: root.ListView.isCurrentItem || root.hint.state !== ""
+                visible: (root.current && root.showKeyHint) || root.hint.state !== ""
                 text: root.hintText()
                 font: Tokens.font.body.small
                 color: root.hint.state === "refused" ? Colours.paletteFor(Config.screen).m3error : Colours.paletteFor(Config.screen).m3outline
@@ -443,7 +448,7 @@ Item {
                 type: Controls.IconButton.Text
                 icon: "more_vert"
                 isRound: true
-                opacity: root.ListView.isCurrentItem || hovered ? 1 : 0.45
+                opacity: root.current || hovered ? 1 : 0.45
                 Accessible.name: Tr.tr("More actions for %1").arg(root.modelData?.name ?? "")
                 onClicked: {
                     const point = overflow.mapToItem(root, 0, overflow.height);

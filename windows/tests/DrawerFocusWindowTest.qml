@@ -362,7 +362,8 @@ ShellRoot {
             ? Math.min(GlobalConfig.launcher.maxWallpapers, Math.max(0, Math.floor(availableWidth / wallpaperItemWidth)))
             : 0;
         const wallpaperListWidth = Math.max(Tokens.sizes.launcher.itemWidth * 1.2, wallpaperCount * wallpaperItemWidth);
-        return Math.max(Tokens.sizes.launcher.itemWidth, wallpaperListWidth) + Tokens.padding.large * 2;
+        const searchWidth = Math.min(Tokens.sizes.launcher.itemWidth * 1.5, availableWidth);
+        return Math.max(Tokens.sizes.launcher.itemWidth, searchWidth, wallpaperListWidth) + Tokens.padding.large * 2;
     }
 
     function launcherBandGeometryFor(screenWidth: real, panelX: real, borderThickness: real,
@@ -646,6 +647,9 @@ ShellRoot {
             "shear fixture: sheared cards use banded input slices instead of one rectangular mask");
 
         GlobalConfig.launcher.enabled = true;
+        // The list stages below cover the original app list. The combined
+        // search has its own stages at the end.
+        GlobalConfig.windows = { launcher: { unifiedSearch: false } };
         GlobalConfig.session.enabled = true;
         GlobalConfig.sidebar.enabled = true;
         GlobalConfig.dashboard.enabled = true;
@@ -1222,6 +1226,42 @@ ShellRoot {
             if (dashboard.offsetScale < 1)
                 return;
             checkDrawerHostGrab("drawers closed");
+            GlobalConfig.windows = { launcher: { unifiedSearch: true, fileSearch: false } };
+            resetNativeGeometryBaseline();
+            stressSettledFrames = 0;
+            lastFilterHeight = -1;
+            content.screenState.launcher = true;
+            step = 60;
+        } else if (step === 60 || step === 61) {
+            // Combined search: the preview widens the card inside the same band.
+            const label = step === 60 ? "unified open" : "unified typing";
+            const launcher = content.interactionWrapper.panels.launcher;
+            const unified = findObject(focusWindow.contentHost, "launcherUnifiedSearch");
+            if (focusWindow.surface === "launcher") {
+                ensureNativeGeometryBaseline(label);
+                checkNativeGeometryStable(label);
+                if (focusWindow.inputItem?.contentItem)
+                    checkInputTracking(label);
+            }
+            const target = (unified?.implicitWidth ?? 0) + Tokens.padding.large * 2;
+            const settled = unified && launcher.offsetScale <= 0.001 && launcherSearch()?.activeFocus
+                && Math.abs(launcher.width - target) <= 1 && Math.abs(launcher.height - lastFilterHeight) <= 0.01;
+            lastFilterHeight = launcher.height;
+            stressSettledFrames = settled ? stressSettledFrames + 1 : 0;
+            if (stressSettledFrames < 3)
+                return;
+            checkOpen("launcher", label);
+            checkSearchInside(launcherSearch(), label);
+            check(launcher.width <= launcher.maximumFocusWidth + 0.01, label + ": the card fits the companion band");
+            check(unified.compact === (step === 60), label + ": scopes and preview appear only while searching");
+            stressSettledFrames = 0;
+            lastFilterHeight = -1;
+            input.keyClick(step === 60 ? Qt.Key_F : Qt.Key_Escape);
+            step++;
+        } else if (step === 62) {
+            if (content.screenState.launcher || focusWindow.surface !== "")
+                return;
+            checkLauncherReleased("unified closed");
             step = 15;
         } else if (step === 15) {
             finish();
