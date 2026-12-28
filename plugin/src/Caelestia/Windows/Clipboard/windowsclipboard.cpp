@@ -306,8 +306,17 @@ bool WindowsClipboard::modifiersReleased() {
         && !down(VK_SHIFT) && !down(VK_LSHIFT) && !down(VK_RSHIFT);
 }
 
+void WindowsClipboard::setPasteDestinationHint(const QString& address) {
+    bool ok = false;
+    const auto handle = address.toULongLong(&ok, 16);
+    m_pasteDestinationHint = ok ? reinterpret_cast<HWND>(static_cast<quintptr>(handle)) : nullptr;
+}
+
 void WindowsClipboard::capturePasteDestination() {
     m_pasteDestination = identify(GetForegroundWindow());
+    if (m_pasteDestination.process == GetCurrentProcessId())
+        m_pasteDestination = identify(m_pasteDestinationHint);
+    m_pasteDestinationHint = nullptr;
     m_pasteDestinationCaptured = m_pasteDestination.hwnd != nullptr
         && m_pasteDestination.process != GetCurrentProcessId();
     if (!m_pasteDestinationCaptured)

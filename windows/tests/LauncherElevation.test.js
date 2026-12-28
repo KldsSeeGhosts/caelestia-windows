@@ -149,7 +149,7 @@ test("Menu and Shift+F10 open the row menu; other chords do not", () => {
     assert.match(pressed.slice(menu), /if \(!event\.isAutoRepeat\)\s+list\.openCurrentMenu\(\);/);
     assert.ok(content.includes("menuKey: Qt.Key_Menu") && content.includes("f10Key: Qt.Key_F10"));
     assert.ok(contentList.includes("LauncherActivation.resolveMenu("));
-    assert.match(contentList, /function openCurrentMenu\(\): bool \{\n        if \(!screenState\.launcher \|\| requestedMode !== "apps" \|\| !presentationCurrent\)/);
+    assert.match(contentList, /function openCurrentMenu\(\): bool \{\n        if \(requestedMode === "search"\)\n            return unifiedSearch\.item\?\.toggleMenu\(\) === true;\n        if \(!screenState\.launcher \|\| requestedMode !== "apps" \|\| !presentationCurrent\)/);
 });
 
 test("the selected row shows its keyboard hint and an overflow button", () => {
@@ -165,7 +165,7 @@ test("the selected row shows its keyboard hint and an overflow button", () => {
         'Tr.tr("Enter open")',
         'Tr.tr("Ctrl+Shift+Enter admin")',
         'Tr.tr("Waiting for administrator approval")',
-        "visible: root.ListView.isCurrentItem || root.hint.state !== \"\"",
+        "visible: (root.current && root.showKeyHint) || root.hint.state !== \"\"",
         "function openContextMenuFromKeyboard(): void"
     ])
         assert.ok(appItem.includes(marker), `AppItem contains ${marker}`);
@@ -309,7 +309,7 @@ test("async appInfoUpdated folds into the row's info only when it matches", () =
     }
     // Rows read info on selection only from a non-blocking runtime.
     assert.ok(appItem.includes("Native.AppActions.catalogGeneration !== undefined"));
-    assert.match(appItem, /if \(root\.ListView\.isCurrentItem && root\.asyncInfo\)\n\s+root\.ensureActionInfo\(\);/);
+    assert.match(appItem, /if \(root\.current && root\.asyncInfo\)\n\s+root\.ensureActionInfo\(\);/);
     // Pending Properties shows disabled instead of disappearing.
     assert.ok(appItem.includes("root.actionInfo?.propertiesPending === true"));
 });

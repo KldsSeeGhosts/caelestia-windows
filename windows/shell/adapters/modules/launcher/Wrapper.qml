@@ -38,7 +38,9 @@ Item {
             ? Math.min(Config.launcher.maxWallpapers, Math.max(0, Math.floor(availableWidth / wallpaperItemWidth)))
             : 0;
         const wallpaperListWidth = Math.max(Tokens.sizes.launcher.itemWidth * 1.2, wallpaperCount * wallpaperItemWidth);
-        return Math.max(Tokens.sizes.launcher.itemWidth, wallpaperListWidth) + Tokens.padding.large * 2;
+        // UnifiedSearch widens to at most this for its preview.
+        const searchWidth = Math.min(Tokens.sizes.launcher.itemWidth * 1.5, availableWidth);
+        return Math.max(Tokens.sizes.launcher.itemWidth, searchWidth, wallpaperListWidth) + Tokens.padding.large * 2;
     }
 
     property real offsetScale: shouldBeActive ? 0 : 1

@@ -60,6 +60,11 @@ public:
     // destination from the currently focused external window. The shared
     // session flag is updated immediately on both edges, not through the queue.
     Q_INVOKABLE void setActive(bool active);
+    // For a host that already owns the foreground when it opens the history
+    // (the launcher). `address` is the hexadecimal handle of the application it
+    // covers. The next setActive(true) uses it once, and only when this process
+    // is in the foreground.
+    Q_INVOKABLE void setPasteDestinationHint(const QString& address);
     Q_INVOKABLE void copy(const QString& id);
     Q_INVOKABLE void paste(const QString& id);
     Q_INVOKABLE void remove(const QString& id);
@@ -125,6 +130,7 @@ private:
     // picker opens, not when paste() is called (the picker is foreground
     // then), and never updated by background foreground sampling.
     NativeWindow m_pasteDestination;
+    HWND m_pasteDestinationHint = nullptr;
     QString m_pendingPasteId;
     QElapsedTimer m_pasteWait;
     QElapsedTimer m_modifierWait;

@@ -257,6 +257,23 @@ QtObject {
         onTriggered: root.flushCloses(100)
     }
 
+    // For a surface that holds the keyboard focus itself, such as the
+    // launcher. It must activate the target before it closes: closing hands
+    // focus back to the previous application, and Windows then refuses the
+    // shell's later request.
+    function activateNow(id: string): bool {
+        const native = windows[id]?.native;
+        if (!actionsEnabled || !native || !resolveTarget(id, native))
+            return false;
+        try {
+            native.activate();
+            return true;
+        } catch (error) {
+            console.warn("Caelestia: running-app activation could not be dispatched.");
+            return false;
+        }
+    }
+
     function request(id: string, action: string): void {
         if (!actionsEnabled || !["activate", "minimize", "close"].includes(action))
             return;

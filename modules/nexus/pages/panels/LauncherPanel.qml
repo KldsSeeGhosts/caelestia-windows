@@ -12,6 +12,17 @@ PageBase {
     title: Tr.tr("Launcher")
     isSubPage: true
 
+    // GlobalConfig.windows is one map: assigning a nested member does not
+    // persist, so copy it and write it back whole.
+    function setWindowsLauncherOption(key: string, value: var): void {
+        const windows = JSON.parse(JSON.stringify(GlobalConfig.windows ?? {}));
+        const current = windows.launcher && typeof windows.launcher === "object" && !Array.isArray(windows.launcher) ? windows.launcher : {};
+        windows.launcher = Object.assign({}, current, {
+            [key]: value
+        });
+        GlobalConfig.windows = windows;
+    }
+
     ColumnLayout {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
@@ -58,6 +69,28 @@ PageBase {
                 if (GlobalConfig.launcher.actionPrefix === ">")
                     clear();
             }
+        }
+
+        // Search
+        SectionHeader {
+            text: Tr.tr("Search")
+        }
+
+        ToggleRow {
+            first: true
+            text: Tr.tr("Search everything")
+            subtext: Tr.tr("Search apps, files, windows and commands together, with a preview")
+            checked: GlobalConfig.windows?.launcher?.unifiedSearch !== false
+            onToggled: root.setWindowsLauncherOption("unifiedSearch", checked)
+        }
+
+        ToggleRow {
+            last: true
+            text: Tr.tr("Search files with Arke")
+            subtext: Tr.tr("Needs Arke running with its search turned on")
+            enabled: GlobalConfig.windows?.launcher?.unifiedSearch !== false
+            checked: GlobalConfig.windows?.launcher?.fileSearch !== false
+            onToggled: root.setWindowsLauncherOption("fileSearch", checked)
         }
 
         // Display

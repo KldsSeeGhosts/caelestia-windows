@@ -156,8 +156,11 @@ ShellRoot {
         return null;
     }
 
+    // The unified view keeps the original list's activation contract. With
+    // unifiedSearch off the original list serves every query.
     function appList(): var {
-        return root.byObjectName(win.contentItem, "combinedLauncherAppList");
+        return root.byObjectName(win.contentItem, "combinedLauncherAppList")
+            ?? root.byObjectName(win.contentItem, "launcherUnifiedSearch");
     }
 
     function row(name, fn): void {
@@ -422,7 +425,7 @@ ShellRoot {
             root.search.text = "alpha";
             root.input.keyClick(Qt.Key_Return);
             root.settle();
-            root.check(root.contentList.animState === "apps", `view is ${root.contentList.animState}`);
+            root.check(root.contentList.animState === (LauncherSearch.unified ? "search" : "apps"), `view is ${root.contentList.animState}`);
             root.check(root.launches() === "fixture.alpha", `launches were "${root.launches()}"`);
         });
 

@@ -56,6 +56,10 @@ Item {
         service.setActive(active);
     }
 
+    function setPasteDestinationHint(address: string): void {
+        service.setPasteDestinationHint(address);
+    }
+
     function copy(id: string): void {
         service.copy(id);
     }

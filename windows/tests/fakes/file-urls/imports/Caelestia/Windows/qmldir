@@ -1,3 +1,4 @@
 module Caelestia.Windows
 singleton KnownFolders 1.0 KnownFolders.qml
 CaptureHost 1.0 CaptureHost.qml
+LauncherFiles 1.0 LauncherFiles.qml

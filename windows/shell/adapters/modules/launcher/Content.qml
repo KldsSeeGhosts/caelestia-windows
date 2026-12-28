@@ -84,7 +84,7 @@ Item {
         // Windows port: the field has no visible label, so screen
         // readers otherwise announce an unnamed edit field.
         Accessible.role: Accessible.EditableText
-        Accessible.name: "Search applications and actions"
+        Accessible.name: "Search apps, files and commands"
 
         anchors.left: parent.left
         anchors.right: parent.right
@@ -95,7 +95,8 @@ Item {
         topPadding: Math.round((Tokens.padding.medium + Tokens.padding.large) / 2)
         bottomPadding: Math.round((Tokens.padding.medium + Tokens.padding.large) / 2)
 
-        placeholderText: Tr.tr("Type \"%1\" for commands").arg(GlobalConfig.launcher.actionPrefix)
+        placeholderText: LauncherSearch.unified ? Tr.tr("Search, or type \"%1\" for commands").arg(GlobalConfig.launcher.actionPrefix)
+            : Tr.tr("Type \"%1\" for commands").arg(GlobalConfig.launcher.actionPrefix)
 
         // Return and keypad Enter. The presented list owns the handler.
         onAccepted: list.activateCurrent("normal")
@@ -115,7 +116,10 @@ Item {
                 list.currentList?.incrementCurrentIndex();
         }
 
-        Keys.onEscapePressed: root.screenState.launcher = false
+        Keys.onEscapePressed: {
+            if (!list.handleEscape())
+                root.screenState.launcher = false;
+        }
 
         Keys.onPressed: event => {
             if (root.isElevationKeyEvent(event)) {
@@ -128,6 +132,10 @@ Item {
                 event.accepted = true;
                 if (!event.isAutoRepeat)
                     list.openCurrentMenu();
+                return;
+            }
+            if (list.handleKey(event)) {
+                event.accepted = true;
                 return;
             }
             if (!GlobalConfig.launcher.vimKeybinds)

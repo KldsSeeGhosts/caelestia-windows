@@ -20,7 +20,8 @@ servers rather than real provider accounts.
   workspace dispatch and wallpaper-target service contracts. The staged-model
   lane additionally runs five QML scenarios, 36 assertions and five behavioral
   mutation controls against production components with synthetic providers.
-- `-Suite Shell`: launcher/notification accessibility contracts, a smoke
+- `-Suite Shell`: launcher/notification accessibility contracts, the launcher's
+  combined search with a synthetic file provider, a smoke
   that `PanelWindow.excludeFromCapture` and `Hyprland.windowStack()` are
   reachable from QML, drag previews, teardown, idle status, launcher hover,
   the prewarmed
@@ -30,10 +31,10 @@ servers rather than real provider accounts.
   file-URL round trips and preview/copy boundaries with synthetic files.
 - `-Suite Scheme`: the real pinned colour generator's worker protocol,
   image downscaling, caching and wallpaper-input handling.
-- `Build-Prototype.ps1 -PluginTests` plus CTest: eleven native plugin fixtures
+- `Build-Prototype.ps1 -PluginTests` plus CTest: twelve native plugin fixtures
   for settings-layer migration, log-redaction policy, clipboard logic and QML
   transport, display-power messages, focus-follows-mouse policy, known
-  folders, focus guarding, WASAPI format/downmix decisions, the wallpaper
+  folders, focus guarding, launcher file replies, WASAPI format/downmix decisions, the wallpaper
   thumbnail cache and the screenshot thumbnail's drag data and picture. OS
   mutation boundaries are injected or consumed by recording test windows. The
   thumbnail drag also has an opt-in data-object test (`-DCAELESTIA_WINDOWS_DESKTOP_TESTS=ON`, not in CTest, replaces

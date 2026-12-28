@@ -128,6 +128,11 @@ windows/keyboard_hook.hpp`) is sent. The shell's low-level keyboard hook
 ignores events that carry the marker, so the paste cannot re-enter Caelestia's
 own hotkey or taskbar-suppression hooks.
 
+The launcher's Clipboard scope opens the history with `retainFor(address)`.
+The launcher already has focus by then, so it passes the window that was active
+before it opened through `setPasteDestinationHint(address)`. The hint is used
+once, and only while the shell itself is the foreground process.
+
 The paste destination is an immutable `HWND`/process/thread identity captured
 when the picker opens (before its panel takes focus), not a background sample
 and not the foreground at paste time. Before injecting, the native type
